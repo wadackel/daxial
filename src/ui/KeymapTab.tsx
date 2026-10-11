@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
+import type { Layer } from '../gen/keymap_pb.js'
 import { isModifierCode, keyParameterFromEvent } from '../keys/from-event'
 import { describeBinding } from '../keymap/describe'
 import { type BindingValue, paramEditors } from '../keymap/params'
@@ -24,7 +25,13 @@ const ARROWS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDow
 const isTyping = (target: EventTarget) =>
   target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
 
-export function KeymapTab({ keyboard, store, busy, layerId, onLayerChange }: Props) {
+export function KeymapTab(props: Props) {
+  const layer = props.keyboard.keymap.layers.find((candidate) => candidate.id === props.layerId) ?? props.keyboard.keymap.layers[0]
+  if (!layer) return <p className="p-6 text-sm text-fg-muted">This keyboard reports no layers.</p>
+  return <KeymapScreen {...props} layer={layer} />
+}
+
+function KeymapScreen({ keyboard, store, busy, layer, onLayerChange }: Props & { layer: Layer }) {
   const layers = layerLabels(keyboard)
   const [selected, setSelected] = useState<number[]>([])
   const [listening, setListening] = useState(false)
@@ -35,9 +42,7 @@ export function KeymapTab({ keyboard, store, busy, layerId, onLayerChange }: Pro
   // A modifier is assigned only if it was pressed and released with nothing in between.
   const loneModifier = useRef<string | null>(null)
 
-  const layer = keyboard.keymap.layers.find((candidate) => candidate.id === layerId) ?? keyboard.keymap.layers[0]
   const keys = keyboard.layouts.layouts[keyboard.layouts.activeLayoutIndex]?.keys ?? []
-  if (!layer) return <p className="p-6 text-sm text-fg-muted">This keyboard reports no layers.</p>
 
   const context = describeContext(keyboard)
   const layerLabel = layers.find((each) => each.id === layer.id)?.label ?? ''
