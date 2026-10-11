@@ -128,7 +128,7 @@ export function KeyboardView({ keys, layer, context, selected, marked, listening
   return (
     <div
       ref={stage}
-      className={`relative flex min-h-0 flex-1 flex-col items-center justify-center gap-7 ${multiple ? 'select-none' : ''}`}
+      className={`relative flex min-h-0 flex-1 flex-col items-center justify-center gap-7 ${multiple ? 'select-none px-7 py-6' : ''}`}
       onMouseDown={onMouseDown}
       onMouseMove={onMouseMove}
       onMouseUp={endDrag}

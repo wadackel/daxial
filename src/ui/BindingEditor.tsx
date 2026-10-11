@@ -32,6 +32,8 @@ export { NumberField }
 function DescribedParam(props: {
   live?: boolean
   title: string
+  /** Show `title` rather than the name the firmware gives the parameter. */
+  named?: boolean
   descriptors: ParamDescriptor[]
   value: number
   layers: LayerLabel[]
@@ -69,7 +71,7 @@ function DescribedParam(props: {
       {takesLayer && (
         <div className="field">
           <label htmlFor={`${id}-layer`} className="label">
-            {props.descriptors[0].name || props.title}
+            {(props.named ? '' : props.descriptors[0].name) || props.title}
           </label>
           <select
             id={`${id}-layer`}
@@ -102,8 +104,8 @@ function DescribedParam(props: {
         )
       })}
       {takesKey && (
-        <div className="stack" role="group" aria-label={props.descriptors[0].name || props.title}>
-          <span className="caps">{props.descriptors[0].name || props.title}</span>
+        <div className="stack" role="group" aria-label={(props.named ? '' : props.descriptors[0].name) || props.title}>
+          <span className="caps">{(props.named ? '' : props.descriptors[0].name) || props.title}</span>
           <KeycodePicker value={props.value} disabled={props.disabled} onChange={props.onChange} />
         </div>
       )}
@@ -133,6 +135,10 @@ export function BindingEditor({ value, behaviors, layers, disabled, liveNumbers,
   }
   const editors = behavior ? paramEditors(behavior, value, context) : null
   const twoAxis = behavior ? twoAxisKind(behavior.displayName) : undefined
+  // A behavior that takes a key as its second parameter is a hold-tap: the first is what holding does.
+  const takesKey = (editor: ParamEditor | undefined) =>
+    editor?.kind === 'described' && editor.descriptors.some((descriptor) => descriptor.valueType.case === 'hidUsage')
+  const holdTap = !!editors && editors.param1.kind !== 'none' && takesKey(editors.param2)
 
   const renderParam = (slot: ParamSlot, title: string, editor: ParamEditor) => {
     if (editor.kind === 'none') return null
@@ -154,6 +160,7 @@ export function BindingEditor({ value, behaviors, layers, disabled, liveNumbers,
       <DescribedParam
         key={slot}
         title={title}
+        named={holdTap}
         descriptors={editor.descriptors}
         value={value[slot]}
         layers={layers}
@@ -190,8 +197,8 @@ export function BindingEditor({ value, behaviors, layers, disabled, liveNumbers,
       ) : (
         editors && (
           <>
-            {renderParam('param1', 'Parameter 1', editors.param1)}
-            {renderParam('param2', 'Parameter 2', editors.param2)}
+            {renderParam('param1', holdTap ? 'When held' : 'Parameter 1', editors.param1)}
+            {renderParam('param2', holdTap ? 'When tapped' : 'Parameter 2', editors.param2)}
           </>
         )
       )}

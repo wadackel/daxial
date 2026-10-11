@@ -1,4 +1,4 @@
-import { type KeyboardEvent as ReactKeyboardEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import { isModifierCode, keyParameterFromEvent } from '../keys/from-event'
 import { describeBinding } from '../keymap/describe'
@@ -105,7 +105,10 @@ export function KeymapTab({ keyboard, store, busy, layerId, onLayerChange }: Pro
     )
   }
 
-  const onKeyDown = (event: ReactKeyboardEvent) => {
+  // Shortcuts belong to the screen, not to whichever control has focus: after a click on empty
+  // space nothing has focus, and the arrows must still move across the keys.
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    if (event.target instanceof Element && event.target.closest('[role=dialog], [role=alertdialog]')) return
     if (listening) {
       event.preventDefault()
       event.stopPropagation()
@@ -121,7 +124,7 @@ export function KeymapTab({ keyboard, store, busy, layerId, onLayerChange }: Pro
       setListening(false)
       return
     }
-    if (isTyping(event.target)) return
+    if (event.target === null || isTyping(event.target)) return
     const command = event.metaKey || event.ctrlKey
     if (command) {
       if (event.key === 'a') {
@@ -166,15 +169,26 @@ export function KeymapTab({ keyboard, store, busy, layerId, onLayerChange }: Pro
     } else if (/^[0-9]$/.test(event.key) && layers[Number(event.key)]) {
       selectLayer(layers[Number(event.key)].id)
     }
-  }
-  const onKeyUp = (event: ReactKeyboardEvent) => {
+  })
+  const onKeyUp = useEffectEvent((event: KeyboardEvent) => {
     if (!listening || loneModifier.current !== event.code) return
     loneModifier.current = null
     const value = keyParameterFromEvent(event)
     if (value === null) return
     assignKey(value)
     setListening(false)
-  }
+  })
+  useEffect(() => {
+    const down = (event: KeyboardEvent) => onKeyDown(event)
+    const up = (event: KeyboardEvent) => onKeyUp(event)
+    // Capture, so a key being assigned never reaches the control that has focus.
+    window.addEventListener('keydown', down, true)
+    window.addEventListener('keyup', up, true)
+    return () => {
+      window.removeEventListener('keydown', down, true)
+      window.removeEventListener('keyup', up, true)
+    }
+  }, [])
 
   const single = selected.length === 1 ? selected[0] : null
   const binding = single === null ? undefined : layer.bindings[single]
@@ -205,8 +219,7 @@ export function KeymapTab({ keyboard, store, busy, layerId, onLayerChange }: Pro
   )
 
   return (
-    // Shortcuts for the whole screen, on top of its focusable controls.
-    <div ref={screen} className="body" tabIndex={-1} onKeyDown={onKeyDown} onKeyUp={onKeyUp}>
+    <div ref={screen} className="body">
       <Rail label="Layers">
         <RailGroup title="Layers">
           {layers.map((each, position) => (
@@ -245,7 +258,8 @@ export function KeymapTab({ keyboard, store, busy, layerId, onLayerChange }: Pro
         </div>
       </Rail>
 
-      <main className="panel main">
+      {/* The keyboard's own area carries the padding, so a drag can start at the panel's very edge. */}
+      <main className="panel main !p-0">
         <KeyboardView
           keys={keys}
           layer={layer}

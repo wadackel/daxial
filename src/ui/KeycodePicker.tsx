@@ -71,7 +71,7 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
         </div>
       )}
 
-      <div className="grid max-h-64 grid-cols-6 content-start gap-1.5 overflow-y-auto p-0.5" role="group" aria-label="Key choices">
+      <div className="flex max-h-64 flex-wrap content-start gap-1.5 overflow-y-auto p-0.5" role="group" aria-label="Key choices">
         {visible.map((keycode) => (
           <button
             key={keycode.value}
@@ -80,12 +80,12 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
             aria-pressed={keycode.value === baseValue}
             disabled={disabled}
             onClick={() => emit(keycode.value, extraMods)}
-            className={`pick truncate px-1 ${keycode.value === baseValue ? 'on' : ''}`}
+            className={`pick min-w-[46px] px-2 ${keycode.value === baseValue ? 'on' : ''}`}
           >
             {keycode.label}
           </button>
         ))}
-        {visible.length === 0 && <p className="help col-span-6">No key matches “{query}”.</p>}
+        {visible.length === 0 && <p className="help">No key matches “{query}”.</p>}
       </div>
 
       <div className="stack gap-2">
