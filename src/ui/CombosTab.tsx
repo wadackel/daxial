@@ -174,6 +174,8 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
     apply({ keyPositions })
   }
 
+  const sameKeys = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((position) => b.includes(position))
+  const twin = shownKeys.length < COMBO_LIMITS.minKeyPositions ? undefined : slots.find((each, index) => index !== slot && each && !isEmptyCombo(each) && sameKeys(each.keyPositions, shownKeys))
   const chosen = shownKeys.length
   const short = COMBO_LIMITS.minKeyPositions - chosen
   const source = empty ? ComboSource.EMPTY : (combo?.source ?? ComboSource.EMPTY)
@@ -205,7 +207,7 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
               + New combo
             </button>
           )}
-          {firstEmpty === -1 && <span className="help px-3 pt-2">Every combo is in use. Delete one to make room.</span>}
+          {firstEmpty === -1 && <span className="help px-3 pt-2">All {slots.length} combos exist. Delete one to make room.</span>}
         </RailGroup>
         <RailGroup title="All combos">
           <RailItem selected={timing} onSelect={() => select('timing')}>
@@ -301,7 +303,12 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
                       type="button"
                       className="btn primary"
                       disabled={busy || chosen < COMBO_LIMITS.minKeyPositions}
-                      onClick={() => void write((combos) => combos.setCombo(slot, config)).then(() => setDraft({ slot, keyPositions: [], binding: null }))}
+                      onClick={() =>
+                        void write((combos) => combos.setCombo(slot, config)).then(() => {
+                          setDraft({ slot, keyPositions: [], binding: null })
+                          focusSelected()
+                        })
+                      }
                     >
                       Add combo
                     </button>
@@ -350,6 +357,12 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
                   </div>
                 </div>
               </div>
+            )}
+
+            {twin && (
+              <p className="note" role="status">
+                {twin.name || 'Another combo'} uses the same keys. On a layer both work on, only one of them can run.
+              </p>
             )}
 
             <Section title="What it does">

@@ -72,7 +72,7 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
           // Leaving the search hands the focus to the keys below it, not to nowhere.
           const leave = () => {
             setQuery('')
-            requestAnimationFrame(() => (choices.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? choices.current?.querySelector<HTMLElement>('button'))?.focus())
+            requestAnimationFrame(() => (choices.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? choices.current?.querySelector<HTMLElement>('button'))?.focus({ preventScroll: true }))
           }
           if (event.key === 'Escape') leave()
           else if (event.key === 'Enter' && !disabled && query.trim() !== '' && visible[0]) {

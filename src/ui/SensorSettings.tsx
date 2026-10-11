@@ -47,6 +47,7 @@ export function SensorSettings({ store, busy, revision }: Props) {
       try {
         await api.reset(owner, DAX_TRACKBALL_CPI_KEY)
         store.clearPending(DAX_TRACKBALL_IDENTIFIER)
+        store.bumpRevision()
       } finally {
         await refresh(session)
       }

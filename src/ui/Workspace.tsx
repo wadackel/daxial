@@ -9,6 +9,7 @@ import { CombosTab } from './CombosTab'
 import { type Command, CommandPalette } from './CommandPalette'
 import { layerLabels } from './context'
 import { EncodersTab } from './EncodersTab'
+import { FieldEpoch } from './field-epoch'
 import { GesturesTab } from './GesturesTab'
 import { KeymapTab } from './KeymapTab'
 import { Kbd } from './kit'
@@ -92,7 +93,9 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
       event.preventDefault()
       // A field applies on leaving it. What is being typed goes in first, so Save keeps it too; whether
       // there is anything to save is only known once that write is through.
-      if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur()
+      const field = isTyping(document.activeElement) ? (document.activeElement as HTMLElement) : null
+      field?.blur()
+      field?.focus()
       void store.settled().then(() => {
         const { keyboard: current, pendingFeatures: pending, error: refused } = store.getState()
         // A write the keyboard refused must stay on show, not be followed by "saved".
@@ -100,6 +103,9 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
       })
     } else if (command && event.shiftKey && key === 'z') {
       event.preventDefault()
+      // Discard also drops what is being typed, as Escape in the field would; otherwise leaving
+      // the field afterwards would write it.
+      if (isTyping(document.activeElement)) document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
       if (canSave) void store.discardChanges()
     } else if (command && (event.key === ']' || event.key === '[')) {
       event.preventDefault()
@@ -151,6 +157,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
   return (
     <div className="app">
       {/* Everything behind an open dialog is out of reach, so Tab cannot leave the dialog for it. */}
+      <FieldEpoch value={revision}>
       <div className="contents" inert={overlay !== null}>
       <header className="panel top shrink-0">
         <div className="dev">
@@ -222,6 +229,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
       {tab === 'Macros' && <MacrosTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
 
       </div>
+      </FieldEpoch>
 
       {overlay === 'commands' && <CommandPalette commands={commands} onClose={() => setOverlay(null)} />}
       {overlay === 'shortcuts' && <ShortcutsDialog onClose={() => setOverlay(null)} />}

@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react'
+import { FieldEpoch } from './field-epoch'
 import type { LayerLabel } from './context'
 
 /**
@@ -150,10 +151,11 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
   // A live field has already passed on what was typed, so the value to go back to is the one the edit began with.
   const before = useRef(value)
   const [focused, setFocused] = useState(false)
-  // A value that changes from outside (a discard, a reset) replaces whatever was left in the field.
-  const [shown, setShown] = useState(value)
-  if (shown !== value) {
-    setShown(value)
+  // A value that changes from outside, or a save, discard or reset, replaces whatever was left in the field.
+  const epoch = useContext(FieldEpoch)
+  const [shown, setShown] = useState({ value, epoch })
+  if (shown.value !== value || shown.epoch !== epoch) {
+    setShown({ value, epoch })
     if (!focused) setTyped(null)
   }
   const parse = (text: string) => {
@@ -195,7 +197,10 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
           }}
           onChange={(event) => {
             setTyped(event.target.value)
-            if (live) commit(event.target.value)
+            if (!live) return
+            // What is in use always matches a number the field accepts: while the text is refused,
+            // that is the value the edit began with, never the last digits that happened to fit.
+            commit(parse(event.target.value) === null ? String(before.current) : event.target.value)
           }}
           onBlur={(event) => {
             setFocused(false)
@@ -207,7 +212,8 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
             if (!live) commit(event.target.value)
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Enter') event.currentTarget.blur()
+            // Enter applies in place: the focus stays where the user is working.
+            if (event.key === 'Enter' && !live) commit(event.currentTarget.value)
             if (event.key === 'Escape') {
               const back = live ? before.current : value
               setTyped(String(back))
@@ -259,6 +265,13 @@ interface TextFieldProps {
 export function TextField({ label, value, placeholder, disabled, hint, check, autoFocus, onCancel, onCommit }: TextFieldProps) {
   const id = useId()
   const [typed, setTyped] = useState<string | null>(null)
+  const [focused, setFocused] = useState(false)
+  const epoch = useContext(FieldEpoch)
+  const [shown, setShown] = useState({ value, epoch })
+  if (shown.value !== value || shown.epoch !== epoch) {
+    setShown({ value, epoch })
+    if (!focused) setTyped(null)
+  }
   const text = typed ?? value
   const problem = typed === null ? null : (check?.(typed) ?? null)
   const commit = () => {
@@ -282,10 +295,15 @@ export function TextField({ label, value, placeholder, disabled, hint, check, au
         aria-invalid={problem !== null}
         aria-describedby={`${id}-hint`}
         onChange={(event) => setTyped(event.target.value)}
-        onBlur={commit}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false)
+          commit()
+        }}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return
-          if (event.key === 'Enter' && problem === null) event.currentTarget.blur()
+          // Enter applies in place: the focus stays where the user is working.
+          if (event.key === 'Enter') commit()
           if (event.key === 'Escape') {
             setTyped(null)
             onCancel?.()

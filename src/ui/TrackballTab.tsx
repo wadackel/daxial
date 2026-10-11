@@ -74,6 +74,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
         await api(session).reset(id)
         // A reset is stored at once; the other card may still hold an edit.
         store.clearPending(RIP_IDENTIFIER, String(id))
+        store.bumpRevision()
       } finally {
         await refresh(session)
       }

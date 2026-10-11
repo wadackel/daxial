@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
-import { bindingPhrase, type DescribeContext } from '../keymap/describe'
-import { type BindingValue, normalizeBinding } from '../keymap/params'
+import { bindingPhrase, type DescribeContext, isMacroSlot } from '../keymap/describe'
+import { type BindingValue, normalizeBinding, paramEditors } from '../keymap/params'
 import { HID_PAGE_KEYBOARD, keycodeLabel } from '../keys/keycodes'
 import {
   MACRO_LIMITS,
@@ -146,7 +146,9 @@ function StepEditor(props: {
 }
 
 /** Like the combos list, a row that starts a new one. A macro needs its name first, so the row opens a field. */
-function NewMacro(props: { maxBytes: number; full: boolean; busy: boolean; startOpen: boolean; onCreate(name: string): Promise<boolean> }) {
+const TAKEN = 'A macro has that name already.'
+
+function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; busy: boolean; startOpen: boolean; onCreate(name: string): Promise<boolean> }) {
   const [open, setOpen] = useState(props.startOpen)
   const [name, setName] = useState('')
   const opener = useRef<HTMLButtonElement>(null)
@@ -157,8 +159,8 @@ function NewMacro(props: { maxBytes: number; full: boolean; busy: boolean; start
     closed.current = false
     opener.current?.focus()
   }, [open])
-  const problem = name.trim() === '' ? null : tooLongFor(props.maxBytes)(name)
-  if (props.full) return <span className="help px-3 pt-2">Every macro is in use. Delete one to make room.</span>
+  const problem = name.trim() === '' ? null : props.taken.includes(name.trim()) ? TAKEN : tooLongFor(props.maxBytes)(name)
+  if (props.full) return <span className="help px-3 pt-2">The keyboard holds no more macros. Delete one to make room.</span>
   if (!open) {
     return (
       <button ref={opener} type="button" aria-expanded={false} className="row add" onClick={() => setOpen(true)}>
@@ -291,6 +293,25 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
     return next !== undefined
   }
 
+  // Only the keymap is at hand here; combos, gestures and encoder turns are read by their own screens.
+  const playedBy = (macroSlot: number) => {
+    const params = { layerIds: layers.map((layer) => layer.id) }
+    const behaviors = new Map(keyboard.behaviors.map((behavior) => [behavior.id, behavior]))
+    const places = keyboard.keymap.layers.flatMap((layer, position) => {
+      const count = layer.bindings.filter((binding) => {
+        const behavior = behaviors.get(binding.behaviorId)
+        if (!behavior) return false
+        const editors = paramEditors(behavior, binding, params)
+        return (['param1', 'param2'] as const).some((slot) => {
+          const editor = editors[slot]
+          return editor.kind === 'described' && editor.descriptors.some(isMacroSlot) && binding[slot] === macroSlot
+        })
+      }).length
+      return count === 0 ? [] : [`${count} on ${layers[position]?.label ?? `layer ${position}`}`]
+    })
+    return places.length === 0 ? 'No key on the keymap plays it yet.' : `Keys that play it: ${places.join(', ')}.`
+  }
+
   const starter = keyboard.behaviors.find((behavior) => behavior.displayName === 'Key Press') ?? keyboard.behaviors[0]
   const starterBinding: BindingValue = starter
     ? normalizeBinding(starter, { behaviorId: starter.id, param1: 0, param2: 0 }, { layerIds: layers.map((layer) => layer.id) })
@@ -335,10 +356,16 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
           <NewMacro
             key={list.macros.length === 0 ? 'first' : 'more'}
             maxBytes={nameBytes}
+            taken={list.macros.map((each) => each.name)}
             full={list.macros.length >= settings.maxEntries}
             busy={busy}
             startOpen={list.macros.length === 0}
-            onCreate={(name) => storeAtOnce((macros) => macros.createMacro(name))}
+            onCreate={(name) =>
+              storeAtOnce((macros) => macros.createMacro(name)).then((created) => {
+                if (created) requestAnimationFrame(() => (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus())
+                return created
+              })
+            }
           />
         </RailGroup>
         <RailGroup title="All macros">
@@ -392,7 +419,8 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
         <>
           <main className="panel main" aria-label={`Macro ${macro.summary.name}`}>
             <ScreenHead title={macro.summary.name}>
-              Runs these steps in order. To use it, give a key, a combo or a gesture the Runtime Macro behavior and choose <strong className="text-fg">{macro.summary.name}</strong>.
+              Runs these steps in order. To use it, give a key, a combo or a gesture the Runtime Macro behavior and choose <strong className="text-fg">{macro.summary.name}</strong>.{' '}
+              <span>{playedBy(macro.slot)}</span>
             </ScreenHead>
 
             <div className="max-w-[680px]">
@@ -406,7 +434,13 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                     ? `Renaming needs one free macro, and all ${settings.maxEntries} are in use. Delete one first.`
                     : 'Stored for good as soon as it is written. Discard does not undo it. Renaming makes it a new macro: choose it again on the keys, combos and gestures that run it.'
                 }
-                check={(typed) => (typed.trim() === '' ? 'A macro needs a name.' : tooLongFor(nameBytes)(typed))}
+                check={(typed) =>
+                  typed.trim() === ''
+                    ? 'A macro needs a name.'
+                    : typed.trim() !== macro.summary.name && list.macros.some((each) => each.name === typed.trim())
+                      ? TAKEN
+                      : tooLongFor(nameBytes)(typed)
+                }
                 onCommit={(typed) => void storeAtOnce((macros) => macros.renameMacro(macro.summary.name, typed.trim()))}
               />
             </div>

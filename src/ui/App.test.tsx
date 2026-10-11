@@ -137,13 +137,18 @@ describe('App', () => {
     await user.clear(tap)
     await user.type(tap, '5000')
     expect(screen.getByText('A whole number between 0 and 1000')).toBeDefined()
-    // This field feeds its draft on every valid keystroke, so on leaving it shows what the draft holds.
+    // This field feeds its draft as it is typed, but never with part of a refused number: the draft
+    // went back to where the edit began, and on leaving the field shows that.
+    expect(screen.getByRole('button', { name: 'Write to keyboard' })).toHaveProperty('disabled', true)
     await user.tab()
-    expect(tap).toHaveProperty('value', '500')
+    expect(tap).toHaveProperty('value', '20')
     // Escape goes back to where the edit began.
     await user.click(tap)
-    await user.keyboard('1{Escape}')
-    expect(tap).toHaveProperty('value', '500')
+    await user.keyboard('1')
+    expect(screen.getByRole('button', { name: 'Write to keyboard' })).toHaveProperty('disabled', false)
+    await user.keyboard('{Escape}')
+    expect(tap).toHaveProperty('value', '20')
+    expect(screen.getByRole('button', { name: 'Write to keyboard' })).toHaveProperty('disabled', true)
   })
 
   it('renames the selected layer and offers to save it', async () => {
@@ -458,8 +463,9 @@ describe('App', () => {
     await screen.findByRole('main', { name: 'Macro twin' })
     await user.click(screen.getByRole('button', { name: '+ New macro' }))
     await user.type(screen.getByRole('textbox', { name: 'New macro' }), 'twin{Enter}')
-    expect((await screen.findByRole('alert')).textContent).toContain('A macro with that name already exists')
-    // The refused name is still there to correct.
+    // A name that is taken is refused in the field, before the keyboard is asked.
+    expect(screen.getByText('A macro has that name already.')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Create' })).toHaveProperty('disabled', true)
     expect(screen.getByRole('textbox', { name: 'New macro' })).toHaveProperty('value', 'twin')
   })
 

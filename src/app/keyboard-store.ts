@@ -201,6 +201,11 @@ export class KeyboardStore {
     this.update({ pendingFeatures: this.pending.size > 0 })
   }
 
+  /** Tells the screens the keyboard was settled by something other than Save or Discard, such as a reset. */
+  bumpRevision(): void {
+    this.update({ revision: this.state.revision + 1 })
+  }
+
   saveChanges(): Promise<void> {
     return this.run(async (session, keyboard) => {
       await session.studio.saveChanges()
