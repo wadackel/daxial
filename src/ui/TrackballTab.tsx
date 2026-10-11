@@ -1,4 +1,3 @@
-import { useEffect, useRef } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { hasSensorSettings } from '../subsystems/dax-trackball'
@@ -23,8 +22,11 @@ const api = (session: DeviceSession) => {
 
 const loadProcessors = (session: DeviceSession) => api(session).listProcessors()
 
-/** Three significant digits, so a small ratio still reads as a number: 1/3000 is ×0.000333. */
-const ratio = (processor: Processor) => `×${Number((processor.scaleMultiplier / processor.scaleDivisor).toPrecision(3))}`
+/** Three significant digits below a thousand, so a small ratio still reads as a number: 1/3000 is ×0.000333. */
+const ratio = (processor: Processor) => {
+  const value = processor.scaleMultiplier / processor.scaleDivisor
+  return `×${value >= 1000 ? Math.round(value) : Number(value.toPrecision(3))}`
+}
 
 const humanize = (name: string) => {
   const words = name
@@ -39,9 +41,6 @@ const humanize = (name: string) => {
 export function TrackballTab({ keyboard, store, busy, revision }: Props) {
   const { data: processors, refresh } = useDeviceData(store, revision, loadProcessors)
   const layers = layerLabels(keyboard)
-  // The cards edited since the last Save or Discard; the keyboard does not report this per card.
-  const edited = useRef(new Set<number>())
-  useEffect(() => edited.current.clear(), [revision])
 
   if (!processors || processors.length === 0) {
     return (
@@ -57,11 +56,14 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
     store.use(async (session) => {
       try {
         await api(session).set(id, setting, value)
-        edited.current.add(id)
-        store.markPending(RIP_IDENTIFIER, {
-          save: (current) => api(current).saveAll(),
-          discard: (current) => api(current).discardAll(),
-        })
+        store.markPending(
+          RIP_IDENTIFIER,
+          {
+            save: (current) => api(current).saveAll(),
+            discard: (current) => api(current).discardAll(),
+          },
+          String(id),
+        )
       } finally {
         await refresh(session)
       }
@@ -70,9 +72,8 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
     store.use(async (session) => {
       try {
         await api(session).reset(id)
-        // A reset is stored at once. If no other card holds an edit, nothing is left to save.
-        edited.current.delete(id)
-        if (edited.current.size === 0) store.clearPending(RIP_IDENTIFIER)
+        // A reset is stored at once; the other card may still hold an edit.
+        store.clearPending(RIP_IDENTIFIER, String(id))
       } finally {
         await refresh(session)
       }

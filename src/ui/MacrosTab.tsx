@@ -189,19 +189,17 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
   const [selected, setSelected] = useState<number | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
   const [timing, setTiming] = useState(false)
-  // The tap time has no unsaved mark of its own on the keyboard, so an edit to it is remembered here.
-  const tapTimeEdited = useRef(false)
-  useEffect(() => {
-    tapTimeEdited.current = false
-  }, [revision])
   // Where the focus goes once the steps are read back after a move.
   const focusAfterMove = useRef<string | null>(null)
   const stepList = useRef<HTMLOListElement>(null)
   useEffect(() => {
-    if (focusAfterMove.current === null) return
-    stepList.current?.querySelector<HTMLElement>(`[data-move="${focusAfterMove.current}"]:not(:disabled), [data-step="${focusAfterMove.current.split(':')[1]}"]`)?.focus()
+    // The buttons are off while the keyboard is busy; the move button comes back only after that.
+    if (focusAfterMove.current === null || busy) return
+    const [, index] = focusAfterMove.current.split(':')
+    const find = (selector: string) => stepList.current?.querySelector<HTMLElement>(selector)
+    ;(find(`[data-move="${focusAfterMove.current}"]:not(:disabled)`) ?? find(`[data-step="${index}"]`))?.focus()
     focusAfterMove.current = null
-  }, [data])
+  }, [data, busy])
   const layers = layerLabels(keyboard)
   const context = describeContext(keyboard)
 
@@ -226,15 +224,19 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
     setTiming(false)
   }
 
-  const run = <T,>(change: (macros: RuntimeMacroApi) => Promise<T>, pending: boolean) =>
+  const run = <T,>(change: (macros: RuntimeMacroApi) => Promise<T>, pending: 'steps' | 'tap time' | null) =>
     store.use(async (session) => {
       try {
         const value = await change(api(session))
         if (pending) {
-          store.markPending(RUNTIME_MACRO_IDENTIFIER, {
-            save: (current) => api(current).save(),
-            discard: (current) => api(current).discard(),
-          })
+          store.markPending(
+            RUNTIME_MACRO_IDENTIFIER,
+            {
+              save: (current) => api(current).save(),
+              discard: (current) => api(current).discard(),
+            },
+            pending,
+          )
         }
         return value
       } finally {
@@ -242,16 +244,17 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
       }
     })
   /** Steps and the tap time stay in RAM until the shared Save. */
-  const edit = (change: (macros: RuntimeMacroApi) => Promise<void>) => void run(change, true)
+  const edit = (change: (macros: RuntimeMacroApi) => Promise<void>, part: 'steps' | 'tap time' = 'steps') => void run(change, part)
   /** Creating, renaming and deleting are stored by the keyboard at once. */
   const storeAtOnce = async (change: (macros: RuntimeMacroApi) => Promise<number | null>) => {
     const next = await run(async (macros) => {
       const slot = await change(macros)
-      // Storing a macro takes its steps with it. If that leaves nothing in RAM only, there is nothing to save.
-      const { macros: left } = await macros.listMacros()
-      if (!tapTimeEdited.current && left.every((each) => !each.hasUnsavedChanges)) store.clearPending(RUNTIME_MACRO_IDENTIFIER)
+      // Storing a macro takes its steps with it. If no macro is left with steps in RAM only, the steps
+      // need no save; an edited tap time still does.
+      const left = await macros.listMacros().catch(() => null)
+      if (left?.macros.every((each) => !each.hasUnsavedChanges)) store.clearPending(RUNTIME_MACRO_IDENTIFIER, 'steps')
       return slot
-    }, false)
+    }, null)
     if (next !== undefined) select(next)
     return next !== undefined
   }
@@ -334,10 +337,7 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
               max={MACRO_LIMITS.maxTapMs}
               hint="How long a tap step holds its key."
               disabled={busy}
-              onCommit={(tapMs) => {
-                tapTimeEdited.current = true
-                edit((macros) => macros.setTapMs(tapMs))
-              }}
+              onCommit={(tapMs) => edit((macros) => macros.setTapMs(tapMs), 'tap time')}
             />
           </div>
         </main>

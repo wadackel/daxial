@@ -52,6 +52,7 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
 export class KeyboardStore {
   private state: StoreState = { ...DISCONNECTED }
   private readonly pending = new Map<string, PendingChanges>()
+  private readonly pendingParts = new Map<string, Set<string>>()
   private session: DeviceSession | null = null
   /** Bumped by every connect and disconnect, so a connect that was overtaken can tell and back out. */
   private generation = 0
@@ -145,15 +146,29 @@ export class KeyboardStore {
     return this.run(async (session) => void (result = await operation(session))).then(() => result)
   }
 
-  /** Call after a RAM-only write to a subsystem; cleared by the next save or discard. */
-  markPending(key: string, changes: PendingChanges): void {
+  /**
+   * Call after a RAM-only write to a subsystem; cleared by the next save or discard. `part` names
+   * what was edited when a subsystem can have one piece stored while another still waits.
+   */
+  markPending(key: string, changes: PendingChanges, part = ''): void {
     this.pending.set(key, changes)
+    this.pendingParts.set(key, (this.pendingParts.get(key) ?? new Set()).add(part))
     this.update({ pendingFeatures: true })
   }
 
-  /** Call when a subsystem's RAM-only edits were stored by another route, so nothing is left to save. */
-  clearPending(key: string): void {
+  /**
+   * Call when RAM-only edits were stored by another route. With `part`, only that piece is settled
+   * and the subsystem stays pending while another piece of it is; without, all of it is settled.
+   * The record lives here, not in a screen, because a screen forgets when its tab is left.
+   */
+  clearPending(key: string, part?: string): void {
+    const parts = this.pendingParts.get(key)
+    if (part !== undefined && parts) {
+      parts.delete(part)
+      if (parts.size > 0) return
+    }
     this.pending.delete(key)
+    this.pendingParts.delete(key)
     this.update({ pendingFeatures: this.pending.size > 0 })
   }
 
@@ -231,12 +246,14 @@ export class KeyboardStore {
     for (const [key, changes] of [...this.pending]) {
       await settle(changes)
       this.pending.delete(key)
+      this.pendingParts.delete(key)
     }
     this.update({ pendingFeatures: this.pending.size > 0, revision: this.state.revision + 1 })
   }
 
   private reset(error: string | null): void {
     this.pending.clear()
+    this.pendingParts.clear()
     this.update({ ...DISCONNECTED, error })
   }
 

@@ -92,7 +92,10 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
             if (step === undefined || !(event.target instanceof HTMLElement) || !event.target.classList.contains('cell')) return
             // Two turns a row, so a row up or down is two cells away within the same encoder.
             const cells = [...(event.target.closest('[role=table]')?.querySelectorAll<HTMLElement>('.cell') ?? [])]
-            const next = cells[cells.indexOf(event.target) + step]
+            const at = cells.indexOf(event.target)
+            // Left and right stay within the row.
+            if ((step === -1 && at % 2 === 0) || (step === 1 && at % 2 === 1)) return
+            const next = cells[at + step]
             if (!next) return
             event.preventDefault()
             next.focus()

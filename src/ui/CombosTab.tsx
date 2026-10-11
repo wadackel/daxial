@@ -142,7 +142,10 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
       try {
         await change(api(session))
         // A change that is stored at once takes every combo edit made so far with it.
-        if (!pending) return store.clearPending(RUNTIME_COMBO_IDENTIFIER)
+        if (!pending) {
+          setLoose(null)
+          return store.clearPending(RUNTIME_COMBO_IDENTIFIER)
+        }
         store.markPending(RUNTIME_COMBO_IDENTIFIER, {
           save: (current) => api(current).save(),
           discard: (current) => api(current).discard(),

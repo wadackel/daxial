@@ -65,7 +65,7 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
             requestAnimationFrame(() => choices.current?.querySelector<HTMLElement>('[aria-pressed="true"], button')?.focus())
           }
           if (event.key === 'Escape') leave()
-          else if (event.key === 'Enter' && query.trim() !== '' && visible[0]) {
+          else if (event.key === 'Enter' && !disabled && query.trim() !== '' && visible[0]) {
             emit(visible[0].value, extraMods)
             leave()
           }

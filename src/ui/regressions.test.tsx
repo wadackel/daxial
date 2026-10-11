@@ -227,3 +227,34 @@ describe('arrow keys outside the keymap', () => {
     expect(key('Key 6: Y').getAttribute('aria-pressed')).toBe('true')
   })
 })
+
+describe('what is still unsaved survives a visit to another screen', () => {
+  it('keeps one trackball card unsaved when the other is reset after coming back', async () => {
+    const user = await connect('Trackball')
+    const divisor = (await screen.findAllByRole('spinbutton', { name: 'Divide by' }))[0]
+    await user.clear(divisor)
+    await user.type(divisor, '3{Enter}')
+    await screen.findByText('Unsaved changes')
+    await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+    await user.click(screen.getByRole('tab', { name: 'Trackball' }))
+    const scroll = within(await screen.findByRole('region', { name: 'Scroll' }))
+    await user.click(scroll.getByRole('button', { name: 'Reset' }))
+    await user.click(scroll.getByRole('button', { name: 'Reset for good' }))
+    await vi.waitFor(() => expect(scroll.queryByRole('button', { name: 'Reset for good' })).toBeNull())
+    expect(screen.getByText('Unsaved changes')).toBeDefined()
+  })
+
+  it('keeps an edited macro tap time unsaved when a macro is created after coming back', async () => {
+    const user = await connect('Macros')
+    await user.click(await screen.findByRole('button', { name: 'Timing' }))
+    const tap = screen.getByRole('spinbutton', { name: 'Tap time' })
+    await user.clear(tap)
+    await user.type(tap, '45{Enter}')
+    await screen.findByText('Unsaved changes')
+    await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+    await user.click(screen.getByRole('tab', { name: 'Macros' }))
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'm{Enter}')
+    await screen.findByRole('main', { name: 'Macro m' })
+    expect(screen.getByText('Unsaved changes')).toBeDefined()
+  })
+})
