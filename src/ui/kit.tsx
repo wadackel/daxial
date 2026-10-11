@@ -132,8 +132,8 @@ interface NumberFieldProps {
 }
 
 /**
- * While focused the field shows what was typed; otherwise it shows the real
- * value, so a rejected or normalized entry never lingers on screen.
+ * While being edited the field shows what was typed; otherwise it shows the real value. A number
+ * out of range stays with its reason; one the keyboard normalizes is replaced by the real value.
  * Shift with Up or Down steps by ten; Escape puts the real value back.
  */
 export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, live, onCommit }: NumberFieldProps) {
@@ -170,12 +170,15 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
           value={typed ?? String(value)}
           disabled={disabled}
           aria-invalid={invalid}
-          onFocus={() => setTyped(String(value))}
+          onFocus={() => typed === null && setTyped(String(value))}
           onChange={(event) => {
             setTyped(event.target.value)
             if (live) commit(event.target.value)
           }}
           onBlur={(event) => {
+            // A number that cannot be sent stays, with its reason, until it is fixed or Escape drops it.
+            // An emptied field is an edit given up, and gets its value back.
+            if (parse(event.target.value) === null && event.target.value.trim() !== '') return
             setTyped(null)
             if (!live) commit(event.target.value)
           }}
@@ -184,6 +187,7 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
             if (event.key === 'Escape') {
               setTyped(String(value))
               if (live) commit(String(value))
+              event.currentTarget.select()
             }
             // The browser steps by one on its own; Shift makes it ten.
             if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
@@ -194,10 +198,8 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
         />
         {unit && <span>{unit}</span>}
       </div>
-      {invalid && min !== undefined && max !== undefined ? (
-        <span className="err">
-          Between {min} and {max}
-        </span>
+      {invalid ? (
+        <span className="err">{min !== undefined && max !== undefined ? `A whole number between ${min} and ${max}` : 'A whole number'}</span>
       ) : (
         (hint || changed) && (
           <span className="help">

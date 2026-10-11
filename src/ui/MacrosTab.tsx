@@ -105,7 +105,7 @@ function StepEditor(props: {
             disabled={props.busy}
             onChange={(next) => props.onChange(bindingStep(next, binding))}
           />
-          <BindingEditor value={binding} behaviors={props.keyboard.behaviors} layers={props.layers} disabled={props.busy} onChange={(next) => props.onChange(bindingStep(kind, next))} />
+          <BindingEditor value={binding} behaviors={props.keyboard.behaviors} layers={props.layers} macros={props.keyboard.macros} disabled={props.busy} onChange={(next) => props.onChange(bindingStep(kind, next))} />
         </>
       )
     }
@@ -148,16 +148,30 @@ function StepEditor(props: {
   }
 }
 
-function NewMacroForm(props: { maxBytes: number; full: boolean; busy: boolean; onCreate(name: string): Promise<boolean> }) {
+/** Like the combos list, a row that starts a new one. A macro needs its name first, so the row opens a field. */
+function NewMacro(props: { maxBytes: number; full: boolean; busy: boolean; startOpen: boolean; onCreate(name: string): Promise<boolean> }) {
+  const [open, setOpen] = useState(props.startOpen)
   const [name, setName] = useState('')
   const problem = name.trim() === '' ? null : tooLongFor(props.maxBytes)(name)
+  if (props.full) return <span className="help px-3 pt-2">Every macro is in use. Delete one to make room.</span>
+  if (!open) {
+    return (
+      <button type="button" className="row add" onClick={() => setOpen(true)}>
+        + New macro
+      </button>
+    )
+  }
   return (
     <form
       className="field px-3 pt-2"
       onSubmit={(event) => {
         event.preventDefault()
         if (name.trim() === '' || problem) return
-        void props.onCreate(name.trim()).then((created) => created && setName(''))
+        void props.onCreate(name.trim()).then((created) => {
+          if (!created) return
+          setName('')
+          setOpen(false)
+        })
       }}
     >
       <label htmlFor="new-macro-name" className="label">
@@ -168,17 +182,24 @@ function NewMacroForm(props: { maxBytes: number; full: boolean; busy: boolean; o
           id="new-macro-name"
           value={name}
           placeholder="Name"
-          disabled={props.busy || props.full}
+          autoFocus={!props.startOpen}
+          disabled={props.busy}
           aria-invalid={problem !== null}
+          aria-describedby="new-macro-hint"
           onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return
+            setName('')
+            if (!props.startOpen) setOpen(false)
+          }}
           className="control min-w-0"
         />
-        <button type="submit" disabled={props.busy || props.full || name.trim() === '' || problem !== null} className="btn primary !px-3">
+        <button type="submit" disabled={props.busy || name.trim() === '' || problem !== null} className="btn primary !px-3">
           Create
         </button>
       </div>
-      <span className={problem ? 'err' : 'help'}>
-        {problem ?? (props.full ? 'Every macro is in use. Delete one to make room.' : 'Stored for good as soon as it is created.')}
+      <span id="new-macro-hint" className={problem ? 'err' : 'help'}>
+        {problem ?? 'Stored for good as soon as it is created.'}
       </span>
     </form>
   )
@@ -192,6 +213,10 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
   // Where the focus goes once the steps are read back after a move.
   const focusAfterMove = useRef<string | null>(null)
   const stepList = useRef<HTMLOListElement>(null)
+  const listed = data?.list.macros
+  useEffect(() => {
+    if (listed) store.noteMacros(listed.map(({ slot, name }) => ({ slot, name })))
+  }, [store, listed])
   useEffect(() => {
     // The buttons are off while the keyboard is busy; the move button comes back only after that.
     if (focusAfterMove.current === null || busy) return
@@ -300,10 +325,12 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
               <span className="truncate">{each.name}</span>
             </RailItem>
           ))}
-          <NewMacroForm
+          <NewMacro
+            key={list.macros.length === 0 ? 'first' : 'more'}
             maxBytes={nameBytes}
             full={list.macros.length >= settings.maxEntries}
             busy={busy}
+            startOpen={list.macros.length === 0}
             onCreate={(name) => storeAtOnce((macros) => macros.createMacro(name))}
           />
         </RailGroup>
@@ -358,7 +385,7 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
         <>
           <main className="panel main" aria-label={`Macro ${macro.summary.name}`}>
             <ScreenHead title={macro.summary.name}>
-              Runs these steps in order. To use it, give a key the Runtime Macro behavior in Keymap and choose <strong className="text-fg">Macro {macro.slot}</strong>.
+              Runs these steps in order. To use it, give a key, a combo or a gesture the Runtime Macro behavior and choose <strong className="text-fg">{macro.summary.name}</strong>.
             </ScreenHead>
 
             <div className="max-w-[680px]">
@@ -366,8 +393,12 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                 key={macro.summary.name}
                 label="Name"
                 value={macro.summary.name}
-                disabled={busy}
-                hint="Renaming and deleting are stored for good; Discard does not undo them. A renamed macro gets a new number, so update the keys that run it."
+                disabled={busy || list.macros.length >= settings.maxEntries}
+                hint={
+                  list.macros.length >= settings.maxEntries
+                    ? `Renaming needs one free macro, and all ${settings.maxEntries} are in use. Delete one first.`
+                    : 'Renaming and deleting are stored for good; Discard does not undo them. A renamed macro gets a new number, so choose it again on the keys that run it.'
+                }
                 check={(typed) => (typed.trim() === '' ? 'A macro needs a name.' : tooLongFor(nameBytes)(typed))}
                 onCommit={(typed) => void storeAtOnce((macros) => macros.renameMacro(macro.summary.name, typed.trim()))}
               />

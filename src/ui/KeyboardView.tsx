@@ -9,8 +9,8 @@ interface Props {
   selected: readonly number[]
   /** Keys that belong to the thing being edited (a combo's keys), as opposed to the selection. */
   marked?: readonly number[]
-  /** The key waiting for a key press to be assigned to it. */
-  listening?: number | null
+  /** The keys waiting for a key press to be assigned to them. */
+  listening?: readonly number[]
   /** Lets a drag select a block of keys and Shift add to the selection. */
   multiple?: boolean
   disabled?: boolean
@@ -128,7 +128,7 @@ export function KeyboardView({ keys, layer, context, selected, marked, listening
   return (
     <div
       ref={stage}
-      className={`relative flex min-h-0 flex-1 flex-col items-center gap-7 ${multiple ? 'select-none px-[5%] pt-10 pb-6' : 'pt-4'}`}
+      className={`relative flex min-h-0 flex-1 flex-col items-center gap-7 ${multiple ? 'select-none px-6 pt-10 pb-6' : 'pt-4'}`}
       onMouseDown={onMouseDown}
       onMouseMove={onMouseMove}
       onMouseUp={endDrag}
@@ -147,7 +147,7 @@ export function KeyboardView({ keys, layer, context, selected, marked, listening
           const isSelected = selected.includes(position)
           const legend = [description.primary, description.secondary].filter(Boolean).join(', ') || 'no action'
           const state =
-            listening === position ? 'listening' : isSelected ? (selected.length > 1 ? 'sel many' : 'sel') : isMarked ? 'member' : ''
+            listening?.includes(position) ? 'listening' : isSelected ? (selected.length > 1 ? 'sel many' : 'sel') : isMarked ? 'member' : ''
           return (
             <div
               key={position}

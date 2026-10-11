@@ -258,3 +258,24 @@ describe('what is still unsaved survives a visit to another screen', () => {
     expect(screen.getByText('Unsaved changes')).toBeDefined()
   })
 })
+
+describe('macros by name', () => {
+  it('lets a key choose a macro by its name and shows that name on the key', async () => {
+    const user = await connect('Macros')
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'greeting{Enter}')
+    await screen.findByRole('main', { name: 'Macro greeting' })
+    await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+    await user.click(key('Key 1: Q'))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Runtime Macro')
+    await keys().findByRole('button', { name: 'Key 1: greeting, Macro' })
+    expect((screen.getByRole('combobox', { name: 'Macro' }) as HTMLSelectElement).selectedOptions[0].textContent).toBe('greeting')
+  })
+
+  it('says so when a key plays a macro that does not exist', async () => {
+    const user = await connect()
+    await user.click(key('Key 1: Q'))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Runtime Macro')
+    await keys().findByRole('button', { name: 'Key 1: Macro 0, Macro' })
+    expect(screen.getByText(/No macro has this number/)).toBeDefined()
+  })
+})

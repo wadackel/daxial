@@ -8,7 +8,14 @@ export interface DescribeContext {
   behaviors: Map<number, GetBehaviorDetailsResponse>
   /** Layer ids in display order, with the names to show. */
   layers: { id: number; label: string }[]
+  /** Macro names by slot, when the keyboard has runtime macros. */
+  macros?: Map<number, string>
 }
+
+/** The runtime macro module names the parameter that holds a macro's slot "Macro". */
+export const isMacroSlot = (descriptor: ParamDescriptor) => descriptor.valueType.case === 'range' && descriptor.name === 'Macro'
+
+export const macroLabel = (slot: number, macros: Map<number, string> | undefined) => macros?.get(slot) || `Macro ${slot}`
 
 export type BindingTone = 'key' | 'layer' | 'action' | 'transparent' | 'none' | 'unknown'
 
@@ -32,6 +39,7 @@ const SHORT_NAMES: Record<string, string> = {
   'Output Selection': 'Out',
   'External Power': 'Ext Pwr',
   Bootloader: 'Boot',
+  'Runtime Macro': 'Macro',
 }
 
 function formatParam(editor: ParamEditor, value: number, context: DescribeContext): string | null {
@@ -46,6 +54,8 @@ function formatParam(editor: ParamEditor, value: number, context: DescribeContex
       return keycodeLabel(value)
     case 'layerId':
       return context.layers.find((layer) => layer.id === value)?.label ?? `Layer ${value}`
+    case 'range':
+      return isMacroSlot(match) ? macroLabel(value, context.macros) : String(value)
     default:
       return String(value)
   }

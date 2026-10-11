@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   baseKeycode,
   KEY_CATEGORIES,
@@ -44,6 +44,16 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
     const match = matches(query)
     return KEYCODES.filter((keycode) => match(keycode.names, keycode.label))
   }, [category, query])
+
+  // In a long category the chosen key may sit below the fold of its own list. Only that list is
+  // scrolled: bringing the key into view the usual way would move the whole inspector.
+  useEffect(() => {
+    const list = choices.current
+    const chosen = list?.querySelector<HTMLElement>('[aria-pressed="true"]')
+    if (!list || !chosen) return
+    const top = chosen.offsetTop - list.offsetTop
+    if (top < list.scrollTop || top + chosen.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = Math.max(0, top - list.clientHeight / 2)
+  }, [category, baseValue])
 
   const emit = (nextBase: number, mods: number) =>
     onChange(withModifiers(nextBase, splitModifiers(nextBase).mods | mods))
@@ -102,6 +112,7 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
             className={`pick min-w-[46px] px-2 ${keycode.value === baseValue ? 'on' : ''}`}
           >
             {keycode.label}
+            {keycode.family && <small className="font-medium opacity-70"> {keycode.family}</small>}
           </button>
         ))}
         {visible.length === 0 && <p className="help">No key matches “{query}”.</p>}

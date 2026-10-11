@@ -9,6 +9,8 @@ import {
   type ParamSlot,
 } from '../keymap/params'
 import { decodeTwoAxis, encodeTwoAxis, type TwoAxisKind, twoAxisKind } from '../keymap/two-axis'
+import type { MacroName } from '../app/keyboard-store'
+import { isMacroSlot, macroLabel } from '../keymap/describe'
 import type { LayerLabel } from './context'
 import { KeycodePicker } from './KeycodePicker'
 import { NumberField } from './kit'
@@ -18,6 +20,8 @@ interface Props {
   value: BindingValue
   behaviors: GetBehaviorDetailsResponse[]
   layers: LayerLabel[]
+  /** The macros a key can play, by slot. Without it a macro is picked by its number. */
+  macros?: MacroName[]
   disabled?: boolean
   /** Number fields update on every keystroke; for callers that hold a draft rather than writing through. */
   liveNumbers?: boolean
@@ -37,12 +41,16 @@ function DescribedParam(props: {
   descriptors: ParamDescriptor[]
   value: number
   layers: LayerLabel[]
+  macros?: MacroName[]
   disabled?: boolean
   onChange(value: number): void
 }) {
   const id = useId()
   const constants = of(props.descriptors, 'constant')
-  const ranges = of(props.descriptors, 'range')
+  // A macro is chosen by name. The slot in use stays in the list even when no macro holds it.
+  const macroSlot = props.macros ? props.descriptors.find(isMacroSlot) : undefined
+  const ranges = of(props.descriptors, 'range').filter((descriptor) => descriptor !== macroSlot)
+  const names = new Map(props.macros?.map((macro) => [macro.slot, macro.name]))
   const takesLayer = of(props.descriptors, 'layerId').length > 0
   const takesKey = of(props.descriptors, 'hidUsage').length > 0
 
@@ -88,6 +96,22 @@ function DescribedParam(props: {
           </select>
         </div>
       )}
+      {macroSlot && (
+        <div className="field">
+          <label htmlFor={`${id}-macro`} className="label">
+            Macro
+          </label>
+          <select id={`${id}-macro`} value={props.value} disabled={props.disabled} onChange={(event) => props.onChange(Number(event.target.value))} className="control">
+            {!names.has(props.value) && <option value={props.value}>{`Macro ${props.value} · none yet`}</option>}
+            {props.macros?.map((macro) => (
+              <option key={macro.slot} value={macro.slot}>
+                {macroLabel(macro.slot, names)}
+              </option>
+            ))}
+          </select>
+          {!names.has(props.value) && <span className="help">No macro has this number. Make one on the Macros screen, then choose it here.</span>}
+        </div>
+      )}
       {ranges.map((descriptor) => {
         const range = descriptor.valueType.value as { min: number; max: number }
         return (
@@ -123,7 +147,7 @@ function TwoAxisParam(props: { kind: TwoAxisKind; value: number; disabled?: bool
   )
 }
 
-export function BindingEditor({ value, behaviors, layers, disabled, liveNumbers, onChange }: Props) {
+export function BindingEditor({ value, behaviors, layers, macros, disabled, liveNumbers, onChange }: Props) {
   const behaviorFieldId = useId()
   const context = { layerIds: layers.map((layer) => layer.id) }
   const behavior = behaviors.find((candidate) => candidate.id === value.behaviorId)
@@ -147,8 +171,11 @@ export function BindingEditor({ value, behaviors, layers, disabled, liveNumbers,
     editor?.kind === 'described' && editor.descriptors.some((descriptor) => descriptor.valueType.case === 'hidUsage')
   const holdTap = !!editors && editors.param1.kind !== 'none' && takesKey(editors.param2)
 
-  const renderParam = (slot: ParamSlot, title: string, editor: ParamEditor) => {
+  const renderParam = (slot: ParamSlot, fallback: string, editor: ParamEditor) => {
     if (editor.kind === 'none') return null
+    // A parameter that only offers named choices picks what the behavior does.
+    const choices = editor.kind === 'described' && editor.descriptors.every((descriptor) => descriptor.valueType.case === 'constant')
+    const title = choices && !holdTap ? 'Action' : fallback
     if (editor.kind === 'raw') {
       return (
         <NumberField
@@ -171,6 +198,7 @@ export function BindingEditor({ value, behaviors, layers, disabled, liveNumbers,
         descriptors={editor.descriptors}
         value={value[slot]}
         layers={layers}
+        macros={macros}
         disabled={disabled}
         live={liveNumbers}
         onChange={(next) => change({ ...value, [slot]: next })}

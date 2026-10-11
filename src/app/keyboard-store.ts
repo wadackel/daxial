@@ -5,12 +5,27 @@ import { BehaviorBindingSchema, type Keymap, KeymapSchema } from '../gen/keymap_
 import type { BindingValue } from '../keymap/params'
 import type { Transport } from '../rpc/transport'
 import type { RsrBindingTarget } from '../subsystems/rsr'
+import { RUNTIME_MACRO_IDENTIFIER, RuntimeMacroApi } from '../subsystems/runtime-macro'
 
 export interface ConnectedKeyboard extends KeyboardModel {
   /** Identifiers of the custom subsystems this firmware carries; a feature screen exists per identifier. */
   subsystems: string[]
   /** Edits held in RAM that a power cycle would lose. */
   unsaved: boolean
+  /** The macros by slot, so a key that plays one can show its name. Empty without runtime macros. */
+  macros: MacroName[]
+}
+
+export interface MacroName {
+  slot: number
+  name: string
+}
+
+const loadMacroNames = async (session: DeviceSession): Promise<MacroName[]> => {
+  const channel = session.subsystem(RUNTIME_MACRO_IDENTIFIER)
+  if (!channel) return []
+  const { macros } = await new RuntimeMacroApi(channel).listMacros()
+  return macros.map(({ slot, name }) => ({ slot, name }))
 }
 
 /** How a feature screen's RAM-only edits join the shared Save and Discard. */
@@ -90,10 +105,12 @@ export class KeyboardStore {
       })
       const model = await loadKeyboard(opened)
       const unsaved = await opened.studio.checkUnsavedChanges()
+      // Names are a convenience; a keyboard that will not list its macros still connects.
+      const macros = await loadMacroNames(opened).catch(() => [])
       if (generation !== this.generation) return void (await opened.close())
       this.session = opened
       this.savedLayerNames = namesOf(model.keymap)
-      this.update({ phase: 'connected', keyboard: { ...model, unsaved, subsystems: opened.subsystemIdentifiers } })
+      this.update({ phase: 'connected', keyboard: { ...model, unsaved, macros, subsystems: opened.subsystemIdentifiers } })
     } catch (error) {
       await session?.close()
       if (generation === this.generation) this.reset(message(error))
@@ -106,6 +123,13 @@ export class KeyboardStore {
     this.session = null
     this.reset(null)
     await session?.close()
+  }
+
+  /** The macros screen reads the list anyway and hands it over, so the other screens show current names. */
+  noteMacros(macros: MacroName[]): void {
+    const known = this.state.keyboard?.macros
+    if (!known || (known.length === macros.length && known.every((each, index) => each.slot === macros[index].slot && each.name === macros[index].name))) return
+    this.patchKeyboard({ macros })
   }
 
   dismissError(): void {

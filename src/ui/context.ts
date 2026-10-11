@@ -13,4 +13,5 @@ export const layerLabels = (keyboard: ConnectedKeyboard): LayerLabel[] =>
 export const describeContext = (keyboard: ConnectedKeyboard): DescribeContext => ({
   behaviors: new Map(keyboard.behaviors.map((behavior) => [behavior.id, behavior])),
   layers: layerLabels(keyboard),
+  macros: new Map(keyboard.macros.map((macro) => [macro.slot, macro.name])),
 })

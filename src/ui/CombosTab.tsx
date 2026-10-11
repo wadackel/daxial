@@ -349,7 +349,7 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
             )}
 
             <Section title="What it does">
-              <BindingEditor key={slot} value={config.binding} behaviors={keyboard.behaviors} layers={layers} disabled={busy} onChange={(binding) => apply({ binding })} />
+              <BindingEditor key={slot} value={config.binding} behaviors={keyboard.behaviors} layers={layers} macros={keyboard.macros} disabled={busy} onChange={(binding) => apply({ binding })} />
             </Section>
 
             {combo && !empty && (

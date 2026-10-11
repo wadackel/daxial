@@ -34,8 +34,11 @@ export interface Keycode {
   /** Full parameter value, implicit modifiers included (EXCL is Shift + 1). */
   value: number
   names: string[]
+  /** The short name, as on a key. */
   label: string
   category: KeyCategory
+  /** Set when another key in the category has the same label: which kind of key this one is. */
+  family?: string
 }
 
 const LABELS: Record<string, string> = {
@@ -52,10 +55,22 @@ const LABELS: Record<string, string> = {
   LANG1: 'Lang1', LANG2: 'Lang2', INT_HENKAN: '変換', INT_MUHENKAN: '無変換', INT_KANA: 'かな',
   INT_YEN: '¥', INT_RO: 'ろ',
   C_VOL_UP: 'Vol +', C_VOL_DN: 'Vol −', C_MUTE: 'Mute', C_BRI_UP: 'Bri +', C_BRI_DN: 'Bri −',
-  C_PP: 'Play', C_NEXT: 'Next', C_PREV: 'Prev', C_STOP: 'Stop',
+  C_PP: 'Play/Pause', C_NEXT: 'Next', C_PREV: 'Prev', C_STOP: 'Stop',
   KP_PLUS: 'KP +', KP_MINUS: 'KP -', KP_MULTIPLY: 'KP *', KP_DIVIDE: 'KP /', KP_DOT: 'KP .',
-  KP_ENTER: 'KP Enter', KP_EQUAL: 'KP =',
+  KP_ENTER: 'KP Enter', KP_EQUAL: 'KP =', KP_COMMA: 'KP ,', KP_LPAR: 'KP (', KP_RPAR: 'KP )', KP_CLEAR: 'KP Clear',
+  KP_NUM: 'Num Lock', KP_EQUAL_AS400: 'KP = (AS/400)', SLCK: 'Scroll Lock', PAUSE_BREAK: 'Pause', SYSREQ: 'SysRq',
+  NUHS: 'Non-US #', TILDE2: 'Non-US ~', NUBS: 'Non-US \\', PIPE2: 'Non-US |',
+  LCAPS: 'Locking Caps', LNLCK: 'Locking Num', LSLCK: 'Locking Scroll',
+  C_PIP: 'Picture in picture', C_AL_IM: 'Instant messaging', C_AL_WWW: 'Browser', K_WWW: 'Browser',
 }
+
+/** Where a consumer or application key comes from, shown only when two keys would read the same. */
+const FAMILIES: [RegExp, string][] = [
+  [/^C_AC_/, 'in app'],
+  [/^C_AL_/, 'open app'],
+  [/^C_/, 'media'],
+  [/^K_/, 'keyboard'],
+]
 
 const between = (id: number, low: number, high: number) => id >= low && id <= high
 
@@ -89,19 +104,23 @@ function labelFor(names: string[]): string {
   }
   // Consumer and application keys have no short form worth showing: C_AC_BACK reads "Back".
   const prefixed = /^(?:C_AC_|C_AL_|C_|K_)(.+)$/.exec(names[0])
-  if (prefixed) {
-    const words = prefixed[1].toLowerCase().replaceAll('_', ' ')
-    return words.charAt(0).toUpperCase() + words.slice(1)
-  }
-  return names.reduce((shortest, name) => (name.length < shortest.length ? name : shortest))
+  const words = (prefixed ? prefixed[1] : names.reduce((shortest, name) => (name.length < shortest.length ? name : shortest)))
+    .toLowerCase()
+    .replaceAll('_', ' ')
+  return /^(int|lang)\d$/.test(words) ? `${words.charAt(0).toUpperCase()}${words.slice(1)}` : words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-export const KEYCODES: Keycode[] = table.keycodes.map(({ value, names }) => ({
-  value,
-  names,
-  label: labelFor(names),
-  category: categorize(value),
-}))
+const familyOf = (names: string[]) => FAMILIES.find(([pattern]) => pattern.test(names[0]))?.[1]
+
+const plain = table.keycodes.map(({ value, names }) => ({ value, names, label: labelFor(names), category: categorize(value) }))
+const shared = new Map<string, number>()
+for (const { label, category } of plain) shared.set(`${category}:${label}`, (shared.get(`${category}:${label}`) ?? 0) + 1)
+
+// Where keys are chosen, two in one category never read the same: the one from a named family says which.
+export const KEYCODES: Keycode[] = plain.map((keycode) => {
+  const family = (shared.get(`${keycode.category}:${keycode.label}`) ?? 0) > 1 ? familyOf(keycode.names) : undefined
+  return family ? { ...keycode, family } : keycode
+})
 
 const byValue = new Map(KEYCODES.map((keycode) => [keycode.value, keycode]))
 

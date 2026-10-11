@@ -312,7 +312,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
           layer={layer}
           context={context}
           selected={selected}
-          listening={listening ? single : null}
+          listening={listening ? selected : undefined}
           multiple
           onSelect={select}
         >
@@ -387,6 +387,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                 value={binding}
                 behaviors={keyboard.behaviors}
                 layers={layers}
+                macros={keyboard.macros}
                 disabled={busy}
                 onChange={(next) => void store.setKeyBinding(layer.id, single, next)}
               />
@@ -439,6 +440,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                   value={layer.bindings[selected[0]] ?? { behaviorId: 0, param1: 0, param2: 0 }}
                   behaviors={keyboard.behaviors}
                   layers={layers}
+                  macros={keyboard.macros}
                   disabled={busy}
                   onChange={setAll}
                 />

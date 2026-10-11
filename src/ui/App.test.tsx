@@ -133,6 +133,16 @@ describe('App', () => {
     expect(tap.getAttribute('aria-invalid')).toBe('true')
     await user.tab()
     expect(tap).toHaveProperty('value', '20')
+
+    await user.clear(tap)
+    await user.type(tap, '5000')
+    await user.tab()
+    expect(tap).toHaveProperty('value', '5000')
+    expect(screen.getByText('A whole number between 0 and 1000')).toBeDefined()
+    // This field feeds a draft on every valid keystroke, so the last number it took was 500.
+    await user.click(tap)
+    await user.keyboard('{Escape}')
+    expect(tap).toHaveProperty('value', '500')
   })
 
   it('renames the selected layer and offers to save it', async () => {
@@ -374,7 +384,7 @@ describe('App', () => {
 
     await user.type(screen.getByRole('textbox', { name: 'New macro' }), 'hello{Enter}')
     const editor = await screen.findByRole('main', { name: 'Macro hello' })
-    expect(within(editor).getByText('Macro 0')).toBeDefined()
+    expect(within(editor).getByText('hello', { selector: 'strong' })).toBeDefined()
     expect(screen.getByText('All changes saved')).toBeDefined()
 
     await user.click(screen.getByRole('button', { name: 'Type text' }))
@@ -426,7 +436,7 @@ describe('App', () => {
     await user.clear(name)
     await user.type(name, 'renamed{Enter}')
     const editor = await screen.findByRole('main', { name: 'Macro renamed' })
-    expect(within(editor).getByText('Macro 1')).toBeDefined()
+    expect(within(editor).getByText('renamed', { selector: 'strong' })).toBeDefined()
 
     await user.click(within(editor).getByRole('button', { name: 'Delete' }))
     await user.click(screen.getByRole('button', { name: 'Delete for good' }))
@@ -445,8 +455,11 @@ describe('App', () => {
     await user.clear(field)
     await user.type(field, 'twin{Enter}')
     await screen.findByRole('main', { name: 'Macro twin' })
+    await user.click(screen.getByRole('button', { name: '+ New macro' }))
     await user.type(screen.getByRole('textbox', { name: 'New macro' }), 'twin{Enter}')
     expect((await screen.findByRole('alert')).textContent).toContain('A macro with that name already exists')
+    // The refused name is still there to correct.
+    expect(screen.getByRole('textbox', { name: 'New macro' })).toHaveProperty('value', 'twin')
   })
 
   it('explains the missing encoder screen when the firmware has no runtime encoder bindings', async () => {

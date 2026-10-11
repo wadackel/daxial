@@ -162,7 +162,7 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
         <Inspector
           label="Encoder binding"
           title={phrase(describeBinding(current, context)) || 'Nothing'}
-          subtitle={`${humanize(sensorName(selection.sensorIndex))} · ${layers.find((layer) => layer.id === selection.layer)?.label ?? ''} · ${directionLabel[selection.direction]}`}
+          subtitle={`${humanize(sensorName(selection.sensorIndex))} · ${layers.find((layer) => layer.id === selection.layer)?.label ?? ''} · ${directionLabel[selection.direction]}${same(draft, current) ? '' : ' · not written yet'}`}
           footer={
             <>
               <div className="hstack">
@@ -192,6 +192,7 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
             value={draft}
             behaviors={keyboard.behaviors}
             layers={layers}
+            macros={keyboard.macros}
             disabled={busy}
             onChange={(next) => setDraft({ ...next, tapMs: draft.tapMs })}
           />
