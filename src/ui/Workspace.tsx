@@ -1,5 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
+import type { BindingValue } from '../keymap/params'
 import { DAX_GESTURE_IDENTIFIER } from '../subsystems/dax-gesture'
 import { RIP_IDENTIFIER } from '../subsystems/rip'
 import { RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
@@ -46,6 +47,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
   const keyDown = useRef(false)
   const layers = layerLabels(keyboard)
   const [keymapLayer, setKeymapLayer] = useState(layers[0]?.id ?? 0)
+  const [keyClipboard, setKeyClipboard] = useState<Map<number, BindingValue> | null>(null)
   const tabs = SCREENS.filter((screen) => screen.subsystem === null || keyboard.subsystems.includes(screen.subsystem)).map(
     (screen) => screen.name,
   )
@@ -157,8 +159,9 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
           ))}
         </div>
         <div className="actions">
-          <button type="button" className="btn sm ghost" onClick={() => openOverlay('commands')} aria-label="Commands">
-            Commands <Kbd>⌘K</Kbd>
+          <button type="button" className="btn ghost" onClick={() => openOverlay('commands')} aria-label="Commands">
+            <span className="wide-only">Commands </span>
+            <Kbd>⌘K</Kbd>
           </button>
           <span role="status" className={`state ${unsaved ? 'dirty' : ''}`}>
             <i aria-hidden="true" />
@@ -186,7 +189,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
       )}
 
       {tab === 'Keymap' && (
-        <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} />
+        <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} clipboard={keyClipboard} onCopy={setKeyClipboard} />
       )}
       {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} />}
       {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}

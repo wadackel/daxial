@@ -19,6 +19,7 @@ import {
 import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
 import { Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, Switch } from './kit'
+import { humanize } from './text'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -127,19 +128,32 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
   const gestures = config.slots
     .map((gesture, index) => ({ gesture, index }))
     .filter((entry): entry is { gesture: Gesture; index: number } => entry.gesture?.profile === profile.index)
+  const shapeCount = new Map<string, number>()
+  for (const { gesture } of gestures) shapeCount.set(gesture.pattern.join(), (shapeCount.get(gesture.pattern.join()) ?? 0) + 1)
+  const sharesShape = (gesture: Gesture) => (shapeCount.get(gesture.pattern.join()) ?? 0) > 1
   const selected = slotIndex === null ? null : (gestures.find((entry) => entry.index === slotIndex) ?? null)
   const freeSlot = config.slots.findIndex((gesture) => gesture === null)
+
+  const legendOf = (binding: BindingValue) => {
+    const description = describeBinding(binding, context)
+    return [description.secondary, description.primary].filter(Boolean).join(' ')
+  }
 
   const tune = <K extends keyof GestureTuning>(setting: K, value: GestureTuning[K]) =>
     void write((api) => api.setTuning(setting, value))
 
   const addGesture = () => {
+    // The first shape this set does not use yet: one stroke, else two.
     const taken = new Set(gestures.map(({ gesture }) => gesture.pattern.join()))
-    const direction = GESTURE_DIRECTIONS.find((candidate) => !taken.has(candidate)) ?? 'up'
+    const candidates: GestureDirection[][] = [
+      ...GESTURE_DIRECTIONS.map((first) => [first]),
+      ...GESTURE_DIRECTIONS.flatMap((first) => GESTURE_DIRECTIONS.filter((second) => second !== first).map((second) => [first, second])),
+    ]
+    const pattern = candidates.find((candidate) => !taken.has(candidate.join())) ?? ['up']
     const keyPress = keyboard.behaviors.find((behavior) => behavior.displayName === 'Key Press')
     const binding: BindingValue = { behaviorId: keyPress?.id ?? keyboard.behaviors[0]?.id ?? 0, param1: 0x070004, param2: 0 }
     setSlotIndex(freeSlot)
-    void write((api) => api.setSlot(freeSlot, { profile: profile.index, pattern: [direction], binding }))
+    void write((api) => api.setSlot(freeSlot, { profile: profile.index, pattern, binding }))
   }
 
   const changeGesture = (index: number, gesture: Gesture) => void write((api) => api.setSlot(index, gesture))
@@ -194,7 +208,7 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
           <Section title="When it applies" className="max-w-[760px]">
             <LayerPicker
               label="While one of these layers is active"
-              hint="When several sets match, the one on the highest active layer wins."
+              hint={profile.layers === 0 ? 'None chosen: this set never applies.' : 'When several sets match, the one on the highest active layer wins.'}
               mask={profile.layers}
               layers={layers}
               disabled={busy}
@@ -228,22 +242,23 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
             {freeSlot < 0 && <span className="help">All {config.slots.length} gestures the keyboard can hold are in use.</span>}
             <ul className="stack gap-1.5">
               {gestures.map(({ gesture, index }) => {
-                const description = describeBinding(gesture.binding, context)
-                const legend = [description.secondary, description.primary].filter(Boolean).join(' ')
+                const legend = legendOf(gesture.binding)
                 return (
                   <li key={index}>
                     <button
                       type="button"
                       aria-pressed={index === selected?.index}
-                      aria-label={`Gesture ${arrows(gesture.pattern)}: ${legend}`}
+                      aria-label={`Gesture ${arrows(gesture.pattern)}: ${legend}${sharesShape(gesture) ? ', same shape as another gesture' : ''}`}
                       onClick={() => setSlotIndex(index)}
                       className={`item ${index === selected?.index ? 'on' : ''}`}
                     >
-                      <span className="flex min-w-[72px] flex-wrap gap-1">
+                      <span className="flex min-w-[72px] shrink flex-wrap gap-1">
                         <Strokes pattern={gesture.pattern} />
                       </span>
-                      <span className="what mono min-w-0 truncate">{legend || 'Nothing'}</span>
-                      <span className="kind whitespace-nowrap">{context.behaviors.get(gesture.binding.behaviorId)?.displayName}</span>
+                      <span className="what mono min-w-[64px] flex-1 truncate">{legend || 'Nothing'}</span>
+                      <span className={`kind whitespace-nowrap ${sharesShape(gesture) ? '!text-danger' : ''}`}>
+                        {sharesShape(gesture) ? 'Same shape as another' : humanize(context.behaviors.get(gesture.binding.behaviorId)?.displayName ?? '')}
+                      </span>
                     </button>
                   </li>
                 )
@@ -256,7 +271,7 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
 
       {view === 'recognition' && (
         <main className="panel main">
-          <ScreenHead title="Recognition">How the keyboard reads a movement as a gesture. These apply to every set.</ScreenHead>
+          <ScreenHead title="Recognition">How the keyboard reads a movement as a gesture. These apply to every set, at once; Save keeps them after a restart.</ScreenHead>
           <section aria-label="Recognition" className="stack max-w-[760px] gap-5">
             <div className="two gap-x-6 gap-y-5">
               <NumberField
@@ -327,7 +342,7 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
                       <span className="sr-only">{arrows(seen.pattern)}</span>
                     </div>
                     {firedGesture ? (
-                      <h2 className="mono">Fired: {describeBinding(firedGesture.binding, context).primary}</h2>
+                      <h2 className="mono">Fired: {legendOf(firedGesture.binding)}</h2>
                     ) : (
                       <span className="help">No gesture fired yet</span>
                     )}
@@ -348,17 +363,22 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
             title={inWords(selected.gesture.pattern)}
             subtitle={`${setName} set`}
             footer={
-              <button
-                type="button"
-                className="btn danger self-start"
-                disabled={busy}
-                onClick={() => {
-                  setSlotIndex(null)
-                  void write((api) => api.setSlot(selected.index, null))
-                }}
-              >
-                Remove gesture
-              </button>
+              <>
+                <div className="hstack">
+                  <button
+                    type="button"
+                    className="btn danger"
+                    disabled={busy}
+                    onClick={() => {
+                      setSlotIndex(null)
+                      void write((api) => api.setSlot(selected.index, null))
+                    }}
+                  >
+                    Remove gesture
+                  </button>
+                </div>
+                <span>Applies at once. Save keeps it after a restart.</span>
+              </>
             }
           >
             <Section title="Shape">
@@ -369,7 +389,7 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
                 </span>
               </div>
               <div className="hstack">
-                <span className="help">Add</span>
+                <span className="help whitespace-nowrap">Add a stroke</span>
                 {GESTURE_DIRECTIONS.map((direction) => {
                   const next = [...selected.gesture.pattern, direction]
                   const allowed = isValidPattern(next)
@@ -392,9 +412,11 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
                   disabled={busy || selected.gesture.pattern.length <= 1}
                   onClick={() => changeGesture(selected.index, { ...selected.gesture, pattern: selected.gesture.pattern.slice(0, -1) })}
                 >
-                  Undo
+                  Remove last
                 </button>
               </div>
+              <span className="help">A stroke cannot repeat the one before it: a long roll is still one stroke.</span>
+              {sharesShape(selected.gesture) && <p className="note">Another gesture in this set has the same shape. Only one of them can run.</p>}
               {capturing ? (
                 <>
                   <div className="listen flex-wrap" role="status">
@@ -414,10 +436,7 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
                   Draw it on the trackball
                 </button>
               )}
-              <span className="help">
-                Draw without holding a key, then pause. The shape replaces the one above. A stroke cannot repeat the one before it: a long stroke is
-                still one stroke.
-              </span>
+              <span className="help">Draw without holding a key, then pause. The shape replaces the one above.</span>
             </Section>
 
             <Section title="What it does">

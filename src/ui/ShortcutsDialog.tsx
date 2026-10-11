@@ -17,7 +17,7 @@ const GROUPS: { title: string; lines: [string, string[]][] }[] = [
     title: 'Keymap',
     lines: [
       ['Move across keys', ['←', '↑', '↓', '→']],
-      ['Add the next key to the selection', ['⇧←', '⇧→']],
+      ['Add the next key to the selection', ['⇧←', '⇧↑', '⇧↓', '⇧→']],
       ['Assign by pressing the key', ['Enter']],
       ['Search for a key by name', ['/']],
       ['Make the keys fall through', ['⌫']],
@@ -26,6 +26,14 @@ const GROUPS: { title: string; lines: [string, string[]][] }[] = [
       ['Copy, paste the selected keys', ['⌘C', '⌘V']],
       ['Go to a layer', ['0', '–', '9']],
       ['Rename the layer', ['F2']],
+    ],
+  },
+  {
+    title: 'Lists and tables',
+    lines: [
+      ['Previous, next item in the list on the left', ['↑', '↓']],
+      ['Move across the turns of an encoder', ['←', '↑', '↓', '→']],
+      ['Leave a search or a text field as it was', ['Esc']],
     ],
   },
   {
@@ -42,7 +50,8 @@ const WORDS: Record<string, string> = {
   '⌘': 'Command', '⇧': 'Shift', '⌥': 'Option', '⌫': 'Backspace', '←': 'Left arrow', '→': 'Right arrow', '↑': 'Up arrow', '↓': 'Down arrow',
   '?': 'Question mark', '/': 'Slash', ']': 'Right bracket', '[': 'Left bracket', Esc: 'Escape',
 }
-const spoken = (keys: string) => WORDS[keys] ?? [...keys].map((glyph) => WORDS[glyph] ?? glyph).join(' ')
+// A word such as Enter or F2 is read as it stands; a run of glyphs is read one by one.
+const spoken = (keys: string) => WORDS[keys] ?? (/^[A-Za-z0-9]+$/.test(keys) ? keys : [...keys].map((glyph) => WORDS[glyph] ?? glyph).join(' '))
 
 export function ShortcutsDialog({ onClose }: { onClose(): void }) {
   const close = useRef<HTMLButtonElement>(null)

@@ -40,7 +40,7 @@ const toneClass = {
  */
 const legendSize = (text: string, keyShare: number) => {
   const [share, max] = text.length <= 1 ? [0.32, 15] : text.length <= 3 ? [0.28, 13] : text.length <= 5 ? [0.22, 11] : [0.18, 10]
-  return `clamp(7px, ${(share * keyShare).toFixed(2)}cqw, ${max}px)`
+  return `clamp(${text.length > 3 ? 7 : 8}px, ${(share * keyShare).toFixed(2)}cqw, ${max}px)`
 }
 
 interface Box {
@@ -128,7 +128,7 @@ export function KeyboardView({ keys, layer, context, selected, marked, listening
   return (
     <div
       ref={stage}
-      className={`relative flex min-h-0 flex-1 flex-col items-center justify-center gap-7 ${multiple ? 'select-none px-7 py-6' : ''}`}
+      className={`relative flex min-h-0 flex-1 flex-col items-center gap-7 ${multiple ? 'select-none px-[5%] pt-10 pb-6' : 'pt-4'}`}
       onMouseDown={onMouseDown}
       onMouseMove={onMouseMove}
       onMouseUp={endDrag}
@@ -176,7 +176,7 @@ export function KeyboardView({ keys, layer, context, selected, marked, listening
                   {description.primary}
                 </span>
                 {description.secondary && (
-                  <span className="sub max-w-full truncate tracking-tight" style={{ fontSize: `clamp(6px, ${(0.17 * keyShare).toFixed(2)}cqw, 9px)` }}>
+                  <span className="sub max-w-full truncate tracking-tight" style={{ fontSize: `clamp(8px, ${(0.17 * keyShare).toFixed(2)}cqw, 10px)` }}>
                     {description.secondary}
                   </span>
                 )}

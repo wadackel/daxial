@@ -1,0 +1,226 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
+import type { Connector } from '../app/connectors'
+import { KeyboardStore } from '../app/keyboard-store'
+import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { createFakeKeyboard } from '../transport/fake-keyboard'
+import { App } from './App'
+
+const fake: Connector = {
+  id: 'fake',
+  label: 'Fake keyboard',
+  description: 'In memory',
+  open: async () => createFakeKeyboard(fromSnapshot(snapshot as DeviceSnapshot)),
+}
+
+async function connect(tab?: string) {
+  const user = userEvent.setup()
+  render(<App store={new KeyboardStore()} connectors={[fake]} />)
+  await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+  await screen.findByRole('heading', { name: 'dax6' })
+  if (tab) await user.click(screen.getByRole('tab', { name: tab }))
+  return user
+}
+
+const keys = () => within(screen.getByRole('group', { name: 'Keys' }))
+const key = (name: string) => keys().getByRole('button', { name })
+
+afterEach(cleanup)
+
+describe('found by exploratory testing', () => {
+  it('starts an undescribed behavior from zero rather than reading the old key as its numbers', async () => {
+    const user = await connect()
+    await user.click(key('Key 1: Q'))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Mouse move')
+    await vi.waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Sideways' })).toHaveProperty('value', '0'))
+    expect(screen.getByRole('spinbutton', { name: 'Up and down' })).toHaveProperty('value', '0')
+  })
+
+  it('stops waiting for a key when the layer is being renamed, so typing goes to the name', async () => {
+    const user = await connect()
+    await user.click(key('Key 1: Q'))
+    await user.keyboard('{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Rename this layer' }))
+    await user.keyboard('m')
+    expect(screen.getByRole('textbox', { name: 'Layer name' })).toHaveProperty('value', 'm')
+    expect(key('Key 1: Q')).toBeDefined()
+    expect(screen.getByText('All changes saved')).toBeDefined()
+  })
+
+  it('shows the category of a key that was assigned by pressing it', async () => {
+    const user = await connect()
+    await user.click(key('Key 1: Q'))
+    await user.keyboard('{Enter}1')
+    await keys().findByRole('button', { name: 'Key 1: 1' })
+    expect(screen.getByRole('tab', { name: 'Numbers' }).getAttribute('aria-selected')).toBe('true')
+    expect(within(screen.getByRole('group', { name: 'Key choices' })).getByRole('button', { name: '1' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('keeps a shifted symbol as itself when a modifier is added', async () => {
+    const user = await connect()
+    await user.click(key('Key 1: Q'))
+    await user.click(screen.getByRole('tab', { name: 'Symbols' }))
+    await user.click(within(screen.getByRole('group', { name: 'Key choices' })).getByRole('button', { name: '!' }))
+    await keys().findByRole('button', { name: 'Key 1: !' })
+    await user.click(within(screen.getByRole('group', { name: 'Modifiers' })).getByRole('button', { name: 'Left GUI' }))
+    await keys().findByRole('button', { name: 'Key 1: ⌘!' })
+    expect(within(screen.getByRole('group', { name: 'Key choices' })).getByRole('button', { name: '!' }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('pastes one copied key onto the selected key, also after a visit to another screen', async () => {
+    const user = await connect()
+    await user.click(key('Key 1: Q'))
+    await user.keyboard('{Meta>}c{/Meta}')
+    await user.click(screen.getByRole('tab', { name: 'Encoders' }))
+    await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+    await user.click(key('Key 2: W'))
+    await user.keyboard('{Meta>}v{/Meta}')
+    await keys().findByRole('button', { name: 'Key 2: Q' })
+    expect(key('Key 1: Q')).toBeDefined()
+  })
+
+  it('takes the first search result on Enter and leaves the search on Escape', async () => {
+    const user = await connect()
+    await user.click(key('Key 1: Q'))
+    await user.keyboard('/')
+    const search = screen.getByRole('searchbox', { name: 'Search keys' })
+    expect(document.activeElement).toBe(search)
+    await user.keyboard('f12{Enter}')
+    await keys().findByRole('button', { name: 'Key 1: F12' })
+    await user.keyboard('/')
+    await user.keyboard('zz{Escape}')
+    expect(document.activeElement).not.toBe(search)
+    expect(search).toHaveProperty('value', '')
+    await user.keyboard('{ArrowRight}')
+    expect(key('Key 2: W').getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('puts a name back on Escape and keeps a refused one in the field with its reason', async () => {
+    const user = await connect('Combos')
+    const name = await screen.findByRole('textbox', { name: 'Name' })
+    await user.click(name)
+    await user.keyboard('oops{Escape}')
+    await user.click(screen.getByRole('heading', { name: 'to_device' }))
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'to_device')
+    expect(screen.getByText('All changes saved')).toBeDefined()
+
+    await user.click(name)
+    await user.keyboard('x'.repeat(70))
+    await user.keyboard('{Enter}')
+    expect(screen.getByText(/Too long/)).toBeDefined()
+    expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toContain('x'.repeat(70))
+    expect(screen.getByText('All changes saved')).toBeDefined()
+  })
+
+  it('lets a key leave a two-key combo and holds the change until there are two again', async () => {
+    const user = await connect('Combos')
+    await user.click(await screen.findByRole('button', { name: /^kl_scroll/ }))
+    await user.click(key('Key 20: K'))
+    expect(screen.getByText(/Pick 1 more key/)).toBeDefined()
+    expect(screen.getByText('All changes saved')).toBeDefined()
+    await user.click(key('Key 19: J'))
+    await screen.findByRole('button', { name: /^kl_scroll\s*L \+ J ·/ })
+    expect(screen.getByText('Unsaved changes')).toBeDefined()
+  })
+
+  it('asks before deleting a combo, and leaves nothing to save afterwards', async () => {
+    const user = await connect('Combos')
+    await user.click(await screen.findByRole('button', { name: '+ New combo' }))
+    await user.click(key('Key 5: T'))
+    await user.click(key('Key 6: Y'))
+    await user.click(screen.getByRole('button', { name: 'Add combo' }))
+    await screen.findByText('Unsaved changes')
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    expect(screen.getByRole('button', { name: 'Keep' })).toBe(document.activeElement)
+    await user.click(screen.getByRole('button', { name: 'Delete for good' }))
+    await screen.findByText('All changes saved')
+    expect(screen.getByText('Combos · 4 of 8')).toBeDefined()
+  })
+
+  it('has nothing left to save once a macro with new steps is stored by renaming it', async () => {
+    const user = await connect('Macros')
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
+    await user.click(await screen.findByRole('button', { name: 'Wait' }))
+    await screen.findByText('Unsaved changes')
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.clear(name)
+    await user.type(name, 'renamed{Enter}')
+    await screen.findByRole('main', { name: 'Macro renamed' })
+    await screen.findByText('All changes saved')
+  })
+
+  it('keeps a moved macro step selected', async () => {
+    const user = await connect('Macros')
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'm{Enter}')
+    await user.click(await screen.findByRole('button', { name: 'Wait' }))
+    await user.click(await screen.findByRole('button', { name: 'Tap a key' }))
+    await screen.findByRole('button', { name: 'Step 2: Tap A' })
+    await user.click(screen.getByRole('button', { name: 'Move step 2 up' }))
+    const moved = await screen.findByRole('button', { name: 'Step 1: Tap A' })
+    expect(moved.getAttribute('aria-current')).toBe('true')
+  })
+
+  it('has nothing left to save after the only edited trackball card is reset, and shows small ratios', async () => {
+    const user = await connect('Trackball')
+    const pointer = () => within(screen.getByRole('region', { name: 'Pointer' }))
+    const divisor = (await screen.findAllByRole('spinbutton', { name: 'Divide by' }))[0]
+    await user.clear(divisor)
+    await user.type(divisor, '3000{Enter}')
+    await screen.findByText('Unsaved changes')
+    expect(pointer().getByText(/×0\.000333/)).toBeDefined()
+    await user.click(pointer().getByRole('button', { name: 'Reset' }))
+    await user.click(pointer().getByRole('button', { name: 'Reset for good' }))
+    await screen.findByText('All changes saved')
+    expect(pointer().getByText('= ×1')).toBeDefined()
+  })
+
+  it('gives a new gesture a shape the set does not have yet, and flags two with the same shape', async () => {
+    const user = await connect('Gestures')
+    await user.click(await screen.findByRole('button', { name: /^Browse/ }))
+    await user.click(screen.getByRole('button', { name: 'Add gesture' }))
+    await screen.findByRole('button', { name: /^Gesture ↑ ↓:/ })
+    await user.click(screen.getByRole('button', { name: 'Remove last' }))
+    await screen.findByText(/Another gesture in this set has the same shape/)
+    expect(screen.getAllByRole('button', { name: /same shape as another gesture/ })).toHaveLength(2)
+  })
+})
+
+describe('arrow keys outside the keymap', () => {
+  it('walks the list on the left and selects as it goes', async () => {
+    const user = await connect('Combos')
+    const first = await screen.findByRole('button', { name: /^to_device\s*Tab \+ B/ })
+    first.focus()
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('button', { name: /^kl_scroll/ }).getAttribute('aria-current')).toBe('true')
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: /^kl_scroll/ }))
+    await user.keyboard('{ArrowUp}')
+    expect(screen.getByRole('heading', { name: 'to_device' })).toBeDefined()
+  })
+
+  it('walks the layers without moving across the keys', async () => {
+    const user = await connect()
+    await user.click(key('Key 1: Q'))
+    screen.getByRole('button', { name: 'Layer 0' }).focus()
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('button', { name: 'Layer 1' }).getAttribute('aria-current')).toBe('true')
+    expect(keys().getAllByRole('button', { pressed: true })).toHaveLength(1)
+    expect(keys().getByRole('button', { pressed: true }).getAttribute('data-key')).toBe('1')
+  })
+
+  it('moves across the turns of an encoder', async () => {
+    const user = await connect('Encoders')
+    await user.click(await screen.findByRole('button', { name: /^Left encoder, Layer 0, Clockwise/ }))
+    await user.keyboard('{ArrowDown}{ArrowRight}')
+    expect(screen.getByRole('button', { name: /^Left encoder, Layer 1, Counterclockwise/ }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('walks along a row of keys before leaving it', async () => {
+    const user = await connect()
+    await user.click(key('Key 5: T'))
+    await user.keyboard('{ArrowRight}')
+    expect(key('Key 6: Y').getAttribute('aria-pressed')).toBe('true')
+  })
+})

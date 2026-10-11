@@ -40,6 +40,48 @@ export function Switch(props: { label: string; checked: boolean; disabled?: bool
   )
 }
 
+/**
+ * A button for something Discard cannot undo. The first press only asks; the focus then sits on the
+ * way out, so a second Enter keeps things as they are.
+ */
+export function ConfirmButton(props: { label: string; confirmLabel: string; className?: string; disabled?: boolean; onConfirm(): void }) {
+  const [asking, setAsking] = useState(false)
+  if (!asking) {
+    return (
+      <button type="button" disabled={props.disabled} onClick={() => setAsking(true)} className={props.className ?? 'btn danger'}>
+        {props.label}
+      </button>
+    )
+  }
+  return (
+    <span className="hstack">
+      <button
+        type="button"
+        disabled={props.disabled}
+        onClick={() => {
+          setAsking(false)
+          props.onConfirm()
+        }}
+        className="btn danger"
+      >
+        {props.confirmLabel}
+      </button>
+      <button type="button" autoFocus onClick={() => setAsking(false)} onKeyDown={(event) => event.key === 'Escape' && setAsking(false)} className="btn">
+        Keep
+      </button>
+    </span>
+  )
+}
+
+/** Back to what the firmware was built with. The keyboard stores a reset at once, so it asks first. */
+export function ResetButton(props: { disabled: boolean; onConfirm(): void }) {
+  return (
+    <span title="Back to the values the firmware ships with. Stored at once; Discard does not undo it.">
+      <ConfirmButton label="Reset" confirmLabel="Reset for good" className="btn sm ghost" disabled={props.disabled} onConfirm={props.onConfirm} />
+    </span>
+  )
+}
+
 interface NumberFieldProps {
   label: string
   value: number
@@ -58,7 +100,7 @@ interface NumberFieldProps {
 /**
  * While focused the field shows what was typed; otherwise it shows the real
  * value, so a rejected or normalized entry never lingers on screen.
- * Shift with Up or Down steps by ten.
+ * Shift with Up or Down steps by ten; Escape puts the real value back.
  */
 export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, live, onCommit }: NumberFieldProps) {
   const id = useId()
@@ -105,6 +147,10 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
           }}
           onKeyDown={(event) => {
             if (event.key === 'Enter') event.currentTarget.blur()
+            if (event.key === 'Escape') {
+              setTyped(String(value))
+              if (live) commit(String(value))
+            }
             // The browser steps by one on its own; Shift makes it ten.
             if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
               event.preventDefault()
@@ -148,7 +194,7 @@ interface TextFieldProps {
 
 /**
  * While being edited the field shows what was typed; otherwise it shows the real value. Enter or
- * leaving the field applies the text, unless `check` objects to it.
+ * leaving the field applies the text, unless `check` objects to it. Escape puts the real value back.
  */
 export function TextField({ label, value, placeholder, disabled, hint, check, autoFocus, onCancel, onCommit }: TextFieldProps) {
   const id = useId()
@@ -156,8 +202,10 @@ export function TextField({ label, value, placeholder, disabled, hint, check, au
   const text = typed ?? value
   const problem = typed === null ? null : (check?.(typed) ?? null)
   const commit = () => {
+    // A text that cannot be sent stays, with its reason, until it is fixed or Escape drops it.
+    if (problem !== null) return
     setTyped(null)
-    if (typed !== null && typed !== value && problem === null) onCommit(typed)
+    if (typed !== null && typed !== value) onCommit(typed)
     else onCancel?.()
   }
   return (
@@ -178,9 +226,9 @@ export function TextField({ label, value, placeholder, disabled, hint, check, au
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return
           if (event.key === 'Enter') event.currentTarget.blur()
-          if (event.key === 'Escape' && onCancel) {
+          if (event.key === 'Escape') {
             setTyped(null)
-            onCancel()
+            onCancel?.()
           }
         }}
         className="control"
@@ -306,7 +354,22 @@ export function Section(props: { title: string; action?: ReactNode; children: Re
 /** The list on the left: what the screen lets you choose among. */
 export function Rail(props: { label: string; wide?: boolean; children: ReactNode }) {
   return (
-    <nav aria-label={props.label} className={`panel rail ${props.wide ? 'wide' : ''}`}>
+    <nav
+      aria-label={props.label}
+      className={`panel rail ${props.wide ? 'wide' : ''}`}
+      onKeyDown={(event) => {
+        // Up and Down walk the list, and the selection follows the focus.
+        if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
+        if (!(event.target instanceof HTMLButtonElement) || !event.target.classList.contains('row')) return
+        const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button.row:not(:disabled)')]
+        const next = rows[rows.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1)]
+        if (!next) return
+        event.preventDefault()
+        event.stopPropagation()
+        next.focus()
+        next.click()
+      }}
+    >
       {props.children}
     </nav>
   )
@@ -343,7 +406,7 @@ export function RailItem(props: {
     >
       {props.detail ? (
         <span className="two-line">
-          {props.children}
+          <span className="truncate">{props.children}</span>
           <small>{props.detail}</small>
         </span>
       ) : (

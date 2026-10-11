@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Kbd } from './kit'
 
 export interface Command {
@@ -27,6 +27,10 @@ export function CommandPalette({ commands, onClose }: Props) {
     })
   }, [commands, query])
   const active = Math.min(cursor, Math.max(0, matches.length - 1))
+  const activeId = matches[active]?.id
+  useEffect(() => {
+    if (activeId !== undefined) document.getElementById(`command-${activeId}`)?.scrollIntoView?.({ block: 'nearest' })
+  }, [activeId])
   const run = (command: Command | undefined) => {
     if (!command) return
     onClose()

@@ -10,17 +10,22 @@ export function neighborKey(keys: KeyPhysicalAttrs[], from: number, direction: '
   const sign = direction === 'left' || direction === 'up' ? -1 : 1
   let best = from
   let bestCost = Infinity
+  let bestInLine = false
   keys.forEach((key, position) => {
     if (position === from) return
     const there = center(key)
     const along = (horizontal ? there.x - here.x : there.y - here.y) * sign
     const across = Math.abs(horizontal ? there.y - here.y : there.x - here.x)
-    // Half a key off the line still counts as the same row or column.
     if (along < origin.width / 2) return
+    // A key up to half a key off the line is in the same row or column, and any such key beats one
+    // that is not: the arrows walk along a row rather than drift into the next one.
+    const inLine = across <= (horizontal ? origin.height : origin.width) / 2
+    if (bestInLine && !inLine) return
     const cost = along + across * 2.5
-    if (cost < bestCost) {
+    if (cost < bestCost || (inLine && !bestInLine)) {
       bestCost = cost
       best = position
+      bestInLine = inLine
     }
   })
   return best

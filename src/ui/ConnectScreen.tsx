@@ -15,8 +15,9 @@ const STEPS = [
 
 export function ConnectScreen({ connectors, connecting, error, onConnect }: Props) {
   return (
-    <div className="app items-center justify-center overflow-y-auto">
-      <main className="panel flex w-full max-w-[520px] flex-col gap-7 p-10">
+    <div className="app overflow-y-auto">
+      {/* Auto margins center the card and, unlike centering on the container, let a short window scroll to its top. */}
+      <main className="panel m-auto flex w-full max-w-[520px] flex-none flex-col gap-7 p-10">
         <div className="stack gap-2">
           <div className="hstack gap-2.5">
             <span aria-hidden="true" className="grid grid-cols-3 gap-[3px]">

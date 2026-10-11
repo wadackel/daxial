@@ -96,20 +96,20 @@ describe('App', () => {
   it('writes an encoder binding only when asked, and warns about a tap too short to scroll', async () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Encoders' }))
-    const cell = () => screen.getByRole('button', { name: /^encoder_left, Layer 2, Clockwise/ })
+    const cell = () => screen.getByRole('button', { name: /^Left encoder, Layer 2, Clockwise/ })
     await user.click(cell())
 
     const tap = screen.getByRole('spinbutton', { name: 'Hold time' })
     await user.clear(tap)
     await user.type(tap, '10')
     expect(screen.getByText(/Below 16 ms/)).toBeDefined()
-    expect(cell().getAttribute('aria-label')).toContain('tap 20 ms')
+    expect(cell().getAttribute('aria-label')).toContain('held 20 ms')
 
     await user.clear(tap)
     await user.type(tap, '30')
     expect(screen.queryByText(/Below 16 ms/)).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Write to keyboard' }))
-    await screen.findByRole('button', { name: /^encoder_left, Layer 2, Clockwise.*tap 30 ms/ })
+    await screen.findByRole('button', { name: /^Left encoder, Layer 2, Clockwise.*held 30 ms/ })
     expect(screen.getByText('All changes saved')).toBeDefined()
     expect(screen.getByRole('button', { name: 'Write to keyboard' })).toHaveProperty('disabled', true)
   })
@@ -127,7 +127,7 @@ describe('App', () => {
   it('shows the real value again after a number the keyboard would not accept', async () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Encoders' }))
-    await user.click(screen.getByRole('button', { name: /^encoder_left, Layer 2, Clockwise/ }))
+    await user.click(screen.getByRole('button', { name: /^Left encoder, Layer 2, Clockwise/ }))
     const tap = screen.getByRole('spinbutton', { name: 'Hold time' })
     await user.clear(tap)
     expect(tap.getAttribute('aria-invalid')).toBe('true')
@@ -183,6 +183,7 @@ describe('App', () => {
     await vi.waitFor(() => expect(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '800'))
 
     await user.click(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('button', { name: 'Reset' }))
+    await user.click(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('button', { name: 'Reset for good' }))
     await vi.waitFor(() => expect(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '1400'))
   })
 
@@ -190,7 +191,7 @@ describe('App', () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
     const scroll = await screen.findByRole('region', { name: 'Scroll' })
-    expect(within(scroll).getByText(/×0\.016/)).toBeDefined()
+    expect(within(scroll).getByText(/×0\.0156/)).toBeDefined()
     const divisor = within(scroll).getByRole('spinbutton', { name: 'Divide by' })
     await user.clear(divisor)
     await user.type(divisor, '32{Enter}')
@@ -305,6 +306,7 @@ describe('App', () => {
     await vi.waitFor(() => expect(screen.getByRole('button', { name: /^device\s*Tab \+ B \+ V ·/ })).toBeDefined())
 
     await user.click(screen.getByRole('button', { name: 'Reset to firmware default' }))
+    await user.click(screen.getByRole('button', { name: 'Reset for good' }))
     await screen.findByRole('button', { name: /^to_device\s*Tab \+ B ·/ })
     await screen.findByText('Comes with the firmware · unchanged')
     expect(screen.getByText('All changes saved')).toBeDefined()
@@ -324,7 +326,7 @@ describe('App', () => {
     await screen.findByText('Only this combo')
     await user.click(screen.getByRole('checkbox', { name: 'Layer 2' }))
     await vi.waitFor(() => expect(screen.getByRole('checkbox', { name: 'Layer 2' }).getAttribute('aria-checked')).toBe('true'))
-    await user.click(screen.getByRole('button', { name: 'Delete' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Enabled' }))
     await screen.findByRole('button', { name: /^to_device\s*Tab \+ B · .*Off$/ })
     expect(screen.getByText('Unsaved changes')).toBeDefined()
 

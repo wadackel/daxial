@@ -58,6 +58,17 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   shortcut only under those conditions. Add a new shortcut to `ShortcutsDialog.tsx` as well.
 - **The keymap never marks which keys are unsaved.** The keyboard only says whether anything is
   unsaved, and the app keeps no second copy of the saved state to compare against.
+- **Two sentences say when a change lasts**, word for word, wherever a screen says it: "Applies at
+  once. Save keeps it after a restart." for edits that wait for Save, and "Stored for good as soon
+  as it is written. Discard does not undo it." for the ones the keyboard stores itself.
+- **Anything Discard cannot undo asks first**, with `ConfirmButton` (`ResetButton` for a return to
+  the firmware's values). After such an action the screen calls `store.clearPending` if nothing of
+  its own is left in RAM only, so the save state does not claim changes that are already stored.
+- **A text or number field never applies what it shows as wrong**: a refused text stays with its
+  reason, and Escape puts the real value back.
+- **Arrows work where there is a list or a grid**: Up and Down in a `Rail` select the neighbor,
+  and the encoder table moves by cell. On the keymap they move across keys except while the focus
+  is in the rail.
 
 ## Verifying a change
 

@@ -16,7 +16,7 @@ import {
 import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
 import { KeyboardView } from './KeyboardView'
-import { Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
+import { ConfirmButton, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
 import { tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
 
@@ -89,6 +89,9 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
     keyPositions: [],
     binding: null,
   })
+  // Taking a key out of a two-key combo leaves something the keyboard would refuse. The keys are held
+  // here, off the keyboard, until there are enough again.
+  const [loose, setLoose] = useState<{ slot: number; keyPositions: number[] } | null>(null)
   const layers = layerLabels(keyboard)
   const context = describeContext(keyboard)
 
@@ -96,6 +99,10 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
   const { settings, slots } = data
   if (slots.length === 0) return <p className="p-6 text-sm text-fg-muted">This firmware has no room for combos.</p>
 
+  const select = (next: number | 'timing') => {
+    setSelected(next)
+    setLoose(null)
+  }
   const timing = selected === 'timing'
   const slot = timing ? 0 : Math.min(selected, slots.length - 1)
   const combo = slots[slot]
@@ -134,7 +141,8 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
     store.use(async (session) => {
       try {
         await change(api(session))
-        if (!pending) return
+        // A change that is stored at once takes every combo edit made so far with it.
+        if (!pending) return store.clearPending(RUNTIME_COMBO_IDENTIFIER)
         store.markPending(RUNTIME_COMBO_IDENTIFIER, {
           save: (current) => api(current).save(),
           discard: (current) => api(current).discard(),
@@ -148,15 +156,19 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
     if (empty) return setDraft({ slot, keyPositions: next.keyPositions, binding: next.binding })
     void write((combos) => combos.setCombo(slot, next))
   }
+  const held = !empty && loose?.slot === slot ? loose.keyPositions : null
+  const shownKeys = held ?? config.keyPositions
   const toggleKey = (position: number) => {
-    const picked = config.keyPositions.includes(position)
-    const keyPositions = picked ? config.keyPositions.filter((each) => each !== position) : [...config.keyPositions, position]
+    const picked = shownKeys.includes(position)
+    const keyPositions = picked ? shownKeys.filter((each) => each !== position) : [...shownKeys, position]
     if (keyPositions.length > COMBO_LIMITS.maxKeyPositions) return
-    if (!empty && keyPositions.length < COMBO_LIMITS.minKeyPositions) return
+    if (!empty && keyPositions.length < COMBO_LIMITS.minKeyPositions) return setLoose({ slot, keyPositions })
+    setLoose(null)
     apply({ keyPositions })
   }
 
-  const chosen = config.keyPositions.length
+  const chosen = shownKeys.length
+  const short = COMBO_LIMITS.minKeyPositions - chosen
   const source = empty ? ComboSource.EMPTY : (combo?.source ?? ComboSource.EMPTY)
 
   return (
@@ -168,7 +180,7 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
               <RailItem
                 key={index}
                 selected={!timing && index === slot}
-                onSelect={() => setSelected(index)}
+                onSelect={() => select(index)}
                 detail={`${keysText(each.keyPositions)} · ${bindingText(comboConfigOf(each).binding, context)}`}
                 trailing={each.enabled ? undefined : <span className="meta">Off</span>}
               >
@@ -181,14 +193,15 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
               type="button"
               aria-current={!timing && empty}
               className={`row add ${!timing && empty ? 'on' : ''}`}
-              onClick={() => setSelected(firstEmpty)}
+              onClick={() => select(firstEmpty)}
             >
               + New combo
             </button>
           )}
+          {firstEmpty === -1 && <span className="help px-3 pt-2">Every combo is in use. Delete one to make room.</span>}
         </RailGroup>
         <RailGroup title="All combos">
-          <RailItem selected={timing} onSelect={() => setSelected('timing')}>
+          <RailItem selected={timing} onSelect={() => select('timing')}>
             Timing
           </RailItem>
         </RailGroup>
@@ -197,7 +210,7 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
       {timing ? (
         <>
           <main className="panel main">
-            <ScreenHead title="Timing">These apply to every combo that does not set its own.</ScreenHead>
+            <ScreenHead title="Timing">These apply to every combo that does not set its own. Select a combo to give it its own. Applies at once; Save keeps it after a restart.</ScreenHead>
             <div className="stack max-w-[560px] gap-[22px]">
               <div className="two">
                 <NumberField
@@ -232,15 +245,6 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
               </div>
             </div>
           </main>
-          <Inspector
-            label="Combo"
-            empty={
-              <div className="stack items-center">
-                <strong className="text-fg">Shared timing</strong>
-                <span>A combo can set its own timing. Select one to change it.</span>
-              </div>
-            }
-          />
         </>
       ) : (
         <>
@@ -256,7 +260,7 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
                 layer={legendLayer}
                 context={context}
                 selected={[]}
-                marked={config.keyPositions}
+                marked={shownKeys}
                 disabled={busy}
                 onSelect={(positions) => positions[0] !== undefined && toggleKey(positions[0])}
               >
@@ -265,8 +269,12 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
                     <i className="m" aria-hidden="true" />
                     In this combo
                   </span>
-                  <span>
-                    {chosen} {chosen === 1 ? 'key' : 'keys'} chosen · a combo takes {COMBO_LIMITS.minKeyPositions} to {COMBO_LIMITS.maxKeyPositions}
+                  <span className={held ? 'font-semibold text-accent' : ''}>
+                    {held
+                      ? `Pick ${short} more ${short === 1 ? 'key' : 'keys'}. The keyboard keeps ${keysText(config.keyPositions)} until then.`
+                      : chosen >= COMBO_LIMITS.maxKeyPositions
+                        ? `${chosen} keys chosen · that is the most a combo takes`
+                        : `${chosen} ${chosen === 1 ? 'key' : 'keys'} chosen · a combo takes ${COMBO_LIMITS.minKeyPositions} to ${COMBO_LIMITS.maxKeyPositions}`}
                   </span>
                 </div>
               </KeyboardView>
@@ -276,7 +284,7 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
           <Inspector
             key={slot}
             label="Combo"
-            title={chosen > 0 ? keysText(config.keyPositions) : 'No keys yet'}
+            title={chosen > 0 ? keysText(shownKeys) : 'No keys yet'}
             subtitle={SOURCE_TEXT[source]}
             footer={
               empty ? (
@@ -291,24 +299,24 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
                       Add combo
                     </button>
                   </div>
-                  <span>Nothing reaches the keyboard until the combo is added. After that it waits for Save.</span>
+                  <span>Nothing reaches the keyboard until you add the combo. After that, changes apply at once and Save keeps them.</span>
                 </>
               ) : (
                 <>
-                  <div className="hstack flex-wrap">
-                    {source !== ComboSource.DEFAULT && (
-                      <button type="button" className="btn" disabled={busy} onClick={() => void write((combos) => combos.resetCombo(slot), false)}>
-                        {source === ComboSource.OVERRIDDEN ? 'Reset to firmware default' : 'Erase'}
-                      </button>
-                    )}
-                    <button type="button" className="btn danger" disabled={busy || !config.enabled} onClick={() => void write((combos) => combos.deleteCombo(slot))}>
-                      Delete
-                    </button>
-                  </div>
+                  {source === ComboSource.OVERRIDDEN && (
+                    <div className="hstack">
+                      <ConfirmButton label="Reset to firmware default" confirmLabel="Reset for good" className="btn" disabled={busy} onConfirm={() => void write((combos) => combos.resetCombo(slot), false)} />
+                    </div>
+                  )}
+                  {source === ComboSource.RUNTIME && (
+                    <div className="hstack">
+                      <ConfirmButton label="Delete" confirmLabel="Delete for good" disabled={busy} onConfirm={() => void write((combos) => combos.resetCombo(slot), false)} />
+                    </div>
+                  )}
                   <span>
-                    {source === ComboSource.OVERRIDDEN && 'Reset is stored at once, together with every combo change made so far. '}
-                    {source === ComboSource.RUNTIME && 'Erase removes the combo and is stored at once, together with every combo change made so far. '}
-                    Delete turns the combo off and waits for Save, like other changes.
+                    {source === ComboSource.DEFAULT && 'A combo that comes with the firmware cannot be deleted. Turn it off instead.'}
+                    {source === ComboSource.OVERRIDDEN && 'Reset is stored at once, together with every combo change made so far. Discard does not undo it.'}
+                    {source === ComboSource.RUNTIME && 'Deleting is stored at once, together with every combo change made so far. Discard does not undo it.'}
                   </span>
                 </>
               )
@@ -326,9 +334,12 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
                   onCommit={(name) => void write((combos) => combos.setComboName(slot, name.trim()))}
                 />
                 <div className="field">
-                  <span className="label">State</span>
+                  {/* Takes the room of a label, so the switch lines up with the name field. */}
+                  <span className="label invisible" aria-hidden="true">
+                    State
+                  </span>
                   <div className="flex h-[38px] items-center">
-                    <Switch label="On" checked={config.enabled} disabled={busy} onChange={(enabled) => apply({ enabled })} />
+                    <Switch label="Enabled" checked={config.enabled} disabled={busy} onChange={(enabled) => apply({ enabled })} />
                   </div>
                 </div>
               </div>

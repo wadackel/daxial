@@ -105,7 +105,7 @@ function DescribedParam(props: {
       })}
       {takesKey && (
         <div className="stack" role="group" aria-label={(props.named ? '' : props.descriptors[0].name) || props.title}>
-          <span className="caps">{(props.named ? '' : props.descriptors[0].name) || props.title}</span>
+          <span className="label">{(props.named ? '' : props.descriptors[0].name) || props.title}</span>
           <KeycodePicker value={props.value} disabled={props.disabled} onChange={props.onChange} />
         </div>
       )}
@@ -132,6 +132,13 @@ export function BindingEditor({ value, behaviors, layers, disabled, liveNumbers,
   const change = (next: BindingValue) => {
     const target = behaviors.find((candidate) => candidate.id === next.behaviorId)
     onChange(target ? normalizeBinding(target, next, context) : next)
+  }
+  // A described parameter is checked against what the new behavior accepts. An undescribed one takes
+  // any number, so the old behavior's value would be read as something it never meant.
+  const switchBehavior = (behaviorId: number) => {
+    const target = behaviors.find((candidate) => candidate.id === behaviorId)
+    const described = target !== undefined && paramEditors(target, value, context).param1.kind === 'described'
+    change(described ? { ...value, behaviorId } : { behaviorId, param1: 0, param2: 0 })
   }
   const editors = behavior ? paramEditors(behavior, value, context) : null
   const twoAxis = behavior ? twoAxisKind(behavior.displayName) : undefined
@@ -181,7 +188,7 @@ export function BindingEditor({ value, behaviors, layers, disabled, liveNumbers,
           id={behaviorFieldId}
           value={value.behaviorId}
           disabled={disabled}
-          onChange={(event) => change({ ...value, behaviorId: Number(event.target.value) })}
+          onChange={(event) => switchBehavior(Number(event.target.value))}
           className="control"
         >
           {!behavior && <option value={value.behaviorId}>Unknown (#{value.behaviorId})</option>}

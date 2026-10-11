@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { Binding as RsrBindingMessage } from '../gen/cormoran/rsr/custom_pb.js'
 import { type BindingDescription, describeBinding } from '../keymap/describe'
@@ -48,6 +48,7 @@ const phrase = (description: BindingDescription) => [description.secondary, desc
 export function EncodersTab({ keyboard, store, busy }: Props) {
   const [selection, setSelection] = useState<Selection | null>(null)
   const [draft, setDraft] = useState<RsrBinding | null>(null)
+  const table = useRef<HTMLDivElement>(null)
 
   if (!keyboard.encoders) {
     return (
@@ -82,8 +83,22 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
   return (
     <div className="body">
       <main className="panel main">
-        <ScreenHead title="Encoders">What each turn does, layer by layer. Select a cell to change it.</ScreenHead>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(400px,1fr))] gap-[14px]">
+        <ScreenHead title="Encoders">What each turn does, layer by layer. Select a turn to change it.</ScreenHead>
+        <div
+          ref={table}
+          className="grid grid-cols-[repeat(auto-fit,minmax(400px,1fr))] gap-[14px]"
+          onKeyDown={(event) => {
+            const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 }[event.key]
+            if (step === undefined || !(event.target instanceof HTMLElement) || !event.target.classList.contains('cell')) return
+            // Two turns a row, so a row up or down is two cells away within the same encoder.
+            const cells = [...(event.target.closest('[role=table]')?.querySelectorAll<HTMLElement>('.cell') ?? [])]
+            const next = cells[cells.indexOf(event.target) + step]
+            if (!next) return
+            event.preventDefault()
+            next.focus()
+            next.click()
+          }}
+        >
           {keyboard.encoders.map((encoder) => (
             <section key={encoder.sensor.index} aria-label={humanize(encoder.sensor.name)} className="card">
               <h2>{humanize(encoder.sensor.name)}</h2>
@@ -112,6 +127,7 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
                       const target = { sensorIndex: encoder.sensor.index, layer: layer.id, direction }
                       const binding = stored(target)
                       const description = describeBinding(binding, context)
+                      const dead = isTwoAxisBehavior(context.behaviors.get(binding.behaviorId)?.displayName ?? '') && binding.tapMs < POINTER_MIN_TAP_MS
                       const isSelected =
                         selection?.sensorIndex === target.sensorIndex &&
                         selection.layer === target.layer &&
@@ -121,11 +137,12 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
                           <button
                             type="button"
                             aria-pressed={isSelected}
-                            aria-label={`${encoder.sensor.name}, ${layer.label}, ${directionLabel[direction]}: ${description.secondary ?? ''} ${description.primary}, tap ${binding.tapMs} ms`}
+                            aria-label={`${humanize(encoder.sensor.name)}, ${layer.label}, ${directionLabel[direction]}: ${phrase(description) || 'Nothing'}, held ${binding.tapMs} ms${dead ? ', too short to do anything' : ''}`}
                             onClick={() => select(target)}
                             className={`cell block truncate ${isSelected ? 'on' : ''}`}
                           >
                             {phrase(description)}
+                            {dead && <span className="warn"> · does nothing</span>}
                           </button>
                         </span>
                       )
@@ -142,14 +159,18 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
         <Inspector
           label="Encoder binding"
           title={phrase(describeBinding(current, context)) || 'Nothing'}
-          subtitle={`${humanize(sensorName(selection.sensorIndex))} · ${layers.find((layer) => layer.id === selection.layer)?.label ?? ''} · ${directionLabel[selection.direction].toLowerCase()}`}
+          subtitle={`${humanize(sensorName(selection.sensorIndex))} · ${layers.find((layer) => layer.id === selection.layer)?.label ?? ''} · ${directionLabel[selection.direction]}`}
           footer={
             <>
               <div className="hstack">
                 <button
                   type="button"
                   disabled={busy || same(draft, current)}
-                  onClick={() => void store.setEncoderBinding({ ...selection, binding: draft })}
+                  onClick={() => {
+                    // The button turns itself off once the write lands; the focus goes back to the turn it edited.
+                    table.current?.querySelector<HTMLElement>('.cell.on')?.focus()
+                    void store.setEncoderBinding({ ...selection, binding: draft })
+                  }}
                   className="btn primary flex-1"
                 >
                   Write to keyboard
@@ -158,7 +179,7 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
                   Revert
                 </button>
               </div>
-              <span>Encoder changes are stored the moment they are written. Discard does not undo them.</span>
+              <span>Stored for good as soon as it is written. Discard does not undo it.</span>
             </>
           }
         >
@@ -174,6 +195,7 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
           <NumberField
             key={`tap:${selectionKey}`}
             label="Hold time"
+            hint={`How long the turn holds its action. Scrolling and pointer moves need ${POINTER_MIN_TAP_MS} ms or more.`}
             unit="ms"
             value={draft.tapMs}
             min={0}
@@ -193,9 +215,9 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
           label="Encoder binding"
           empty={
             <div className="stack items-center">
-              <strong className="text-fg">Select a rotation</strong>
-              <span>Pick a cell to change what that turn does on that layer.</span>
-              <span>Nothing reaches the keyboard until you write it.</span>
+              <strong className="text-fg">Select a turn</strong>
+              <span>Pick one to change what it does on that layer.</span>
+              <span>Nothing reaches the keyboard until you press Write to keyboard.</span>
             </div>
           }
         />

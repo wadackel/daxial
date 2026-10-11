@@ -151,6 +151,12 @@ export class KeyboardStore {
     this.update({ pendingFeatures: true })
   }
 
+  /** Call when a subsystem's RAM-only edits were stored by another route, so nothing is left to save. */
+  clearPending(key: string): void {
+    this.pending.delete(key)
+    this.update({ pendingFeatures: this.pending.size > 0 })
+  }
+
   saveChanges(): Promise<void> {
     return this.run(async (session, keyboard) => {
       await session.studio.saveChanges()

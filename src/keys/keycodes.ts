@@ -118,10 +118,27 @@ export function findKeycode(value: number): Keycode | undefined {
   return byValue.get(value >>> 0)
 }
 
-export function keycodeLabel(value: number): string {
-  const exact = findKeycode(value)
-  if (exact) return exact.label
+const byUsage = new Map<number, Keycode[]>()
+for (const keycode of KEYCODES) {
+  const { usage } = splitModifiers(keycode.value)
+  byUsage.set(usage, [...(byUsage.get(usage) ?? []), keycode])
+}
+const bitCount = (mods: number) => MODIFIERS.filter((modifier) => mods & modifier.bit).length
+
+/**
+ * The named key inside a value that may carry more modifiers than the name implies: GUI + Shift + 1
+ * is "!" with GUI added, not "1" with two modifiers.
+ */
+export function baseKeycode(value: number): Keycode | undefined {
   const { mods, usage } = splitModifiers(value)
-  const base = findKeycode(usage)?.label ?? `0x${usage.toString(16)}`
-  return `${modifierGlyphs(mods)}${base}`
+  return (byUsage.get(usage) ?? [])
+    .filter((keycode) => (splitModifiers(keycode.value).mods & ~mods) === 0)
+    .sort((a, b) => bitCount(splitModifiers(b.value).mods) - bitCount(splitModifiers(a.value).mods))[0]
+}
+
+export function keycodeLabel(value: number): string {
+  const { mods, usage } = splitModifiers(value)
+  const base = baseKeycode(value)
+  if (!base) return `${modifierGlyphs(mods)}0x${usage.toString(16)}`
+  return `${modifierGlyphs(mods & ~splitModifiers(base.value).mods)}${base.label}`
 }

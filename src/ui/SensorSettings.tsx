@@ -2,7 +2,7 @@ import type { KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { CUSTOM_SETTINGS_IDENTIFIER, CustomSettingsApi } from '../subsystems/custom-settings'
 import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER } from '../subsystems/dax-trackball'
-import { NumberField } from './kit'
+import { NumberField, ResetButton } from './kit'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -46,19 +46,20 @@ export function SensorSettings({ store, busy, revision }: Props) {
       const { api, owner } = connect(session)
       try {
         await api.reset(owner, DAX_TRACKBALL_CPI_KEY)
+        store.clearPending(DAX_TRACKBALL_IDENTIFIER)
       } finally {
         await refresh(session)
       }
     })
 
-  const range = cpi.min !== null && cpi.max !== null ? `between ${cpi.min} and ${cpi.max}` : undefined
+  const range = cpi.min !== null && cpi.max !== null ? `Between ${cpi.min} and ${cpi.max}` : undefined
   return (
     <section aria-label="Sensor" className="card max-w-[520px] min-w-0 flex-[0.8_1_260px]">
       <div className="hstack">
         <h2>Sensor</h2>
-        <button type="button" disabled={busy} onClick={() => void reset()} className="btn sm ghost ml-auto">
-          Reset
-        </button>
+        <span className="ml-auto">
+          <ResetButton disabled={busy} onConfirm={() => void reset()} />
+        </span>
       </div>
       <NumberField
         label="Resolution"
