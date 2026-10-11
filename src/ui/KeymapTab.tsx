@@ -66,6 +66,8 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     setListening(false)
     setRenaming(false)
   }
+  // A dialog over the screen ends the wait for a key: what is typed there is not for the key.
+  if (suspended && listening) setListening(false)
   const selectLayer = onLayerChange
   const select = (positions: number[]) => {
     setSelected(positions)
@@ -105,12 +107,18 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     }
     if (taken.size > 0) onCopy(taken)
   }
-  // One copied key goes to every selected key. A block goes to the places it came from, which is how
-  // it is carried to another layer.
+  // One copied key goes to every selected key. A block goes onto as many selected keys, or else to
+  // the places it came from, which is how it is carried to another layer.
   const paste = () => {
     if (!clipboard) return
     const [only] = clipboard.values()
     if (clipboard.size === 1 && only && selected.length > 0) return void write(selected.map((position) => [position, only]))
+    // As many keys selected as copied: the block lands on them, in key order.
+    const from = [...clipboard.keys()].sort((a, b) => a - b)
+    const to = [...selected].sort((a, b) => a - b)
+    if (to.length === from.length && to.some((position, index) => position !== from[index])) {
+      return void write(to.map((position, index) => [position, clipboard.get(from[index])!]))
+    }
     void write([...clipboard.entries()])
     setSelected([...clipboard.keys()])
   }
@@ -175,12 +183,14 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     }
     if (event.altKey) return
 
-    // In the list of layers the arrows walk the layers.
-    if (event.key in ARROWS && !(event.target instanceof Element && event.target.closest('.rail'))) {
+    // Where arrows already mean something (the list of layers, a row of tabs), they keep that meaning.
+    if (event.key in ARROWS && !(event.target instanceof Element && event.target.closest('.rail, [role=tablist]'))) {
       event.preventDefault()
       const from = selected[selected.length - 1] ?? 0
       const next = selected.length === 0 ? 0 : neighborKey(keys, from, ARROWS[event.key as keyof typeof ARROWS])
       setSelected(event.shiftKey ? [...selected.filter((each) => each !== next), next] : [next])
+      // The focus goes with the selection, so Space and Tab act on the key that is shown as current.
+      screen.current?.querySelector<HTMLElement>(`[data-key="${next}"]`)?.focus({ preventScroll: true })
     } else if (event.key === 'Enter' && selected.length > 0 && !busy && onKeyboard(event.target)) {
       // The focused key would also act on Enter.
       event.preventDefault()
@@ -402,7 +412,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
           label="Key binding"
           title={`${selected.length} keys selected`}
           subtitle={layerLabel}
-          footer="Shift-click adds or removes one key. Esc clears the selection. Applies at once. Save keeps it after a restart."
+          footer="Shift-click adds or removes a key; Esc lets go of them all. Applies at once. Save keeps it after a restart."
         >
           {listening ? (
             listenBanner
@@ -425,6 +435,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                     Paste <Kbd>⌘V</Kbd>
                   </button>
                 </div>
+                <span className="help">One copied key goes to every selected key. Several go onto as many selected keys, in order.</span>
                 <SelectField
                   label="Copy these keys from another layer"
                   value={-1}

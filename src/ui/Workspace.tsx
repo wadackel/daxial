@@ -90,12 +90,21 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
       if (event.key === 'Escape') setOverlay(null)
     } else if (command && key === 's') {
       event.preventDefault()
-      if (canSave) void store.saveChanges()
+      // A field applies on leaving it. What is being typed goes in first, so Save keeps it too; whether
+      // there is anything to save is only known once that write is through.
+      if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur()
+      void store
+        .use(async () => undefined)
+        .then(() => {
+          const { keyboard: current, pendingFeatures: pending } = store.getState()
+          if (current?.unsaved || pending) void store.saveChanges()
+        })
     } else if (command && event.shiftKey && key === 'z') {
       event.preventDefault()
       if (canSave) void store.discardChanges()
     } else if (command && (event.key === ']' || event.key === '[')) {
       event.preventDefault()
+      if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur()
       step(event.key === ']' ? 1 : -1)
     } else if (event.key === '?' && !command && !isTyping(event.target)) {
       openOverlay('shortcuts')
@@ -151,7 +160,19 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
             {keyboard.identity.name}
           </h1>
         </div>
-        <div role="tablist" aria-label="Sections" className="tabs">
+        <div
+          role="tablist"
+          aria-label="Sections"
+          className="tabs"
+          onKeyDown={(event) => {
+            const by = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+            if (by === undefined) return
+            event.preventDefault()
+            const next = tabs[(tabs.indexOf(tab) + by + tabs.length) % tabs.length]
+            setTab(next)
+            event.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')[tabs.indexOf(next)]?.focus()
+          }}
+        >
           {tabs.map((name) => (
             <button key={name} type="button" role="tab" aria-selected={name === tab} onClick={() => setTab(name)} className={`tab ${name === tab ? 'on' : ''}`}>
               {name}

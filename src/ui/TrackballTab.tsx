@@ -82,7 +82,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
   return (
     <div className="body">
       <main className="panel main">
-        <ScreenHead title="Trackball">Roll the ball while you change a value: it applies at once, and Save keeps it after a restart.</ScreenHead>
+        <ScreenHead title="Trackball">Roll the ball while you change a value. Applies at once. Save keeps it after a restart.</ScreenHead>
         <div className="flex flex-wrap items-start gap-[14px]">
           {hasSensorSettings(keyboard.subsystems) && <SensorSettings store={store} busy={busy} revision={revision} />}
           {processors.map((processor) => (

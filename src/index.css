@@ -106,7 +106,7 @@
   .btn.danger{background:rgba(190,50,45,.09);color:#b3261e}
   .btn.quiet{color:#a2a7b4}
   .btn.lg{height:48px;padding:0 22px;border-radius:10px;font-size:15px}
-  .sq{width:36px;height:36px;border-radius:8px;border:0;background:#f1f2f6;font-size:15px;padding:0}
+  .sq{flex:none;width:36px;height:36px;border-radius:8px;border:0;background:#f1f2f6;font-size:15px;padding:0}
   .sq.off{color:#b9bdc8}
 
   /* layout */
@@ -261,6 +261,9 @@
   .marquee{position:absolute;border:1px solid #5b5bd6;background:rgba(91,91,214,.1);border-radius:3px;pointer-events:none}
 
   .rail,.main,.insp{min-height:0;overflow-y:auto}
+  /* A visually hidden element is absolutely placed. Unless the panel that scrolls it is its
+     reference, it sits at its unscrolled spot and stretches the page. */
+  .rail,.main,.insp,.ibody,.dialog,.palette .list{position:relative}
   .rail.wide{width:264px}
   @media (max-width:1320px){.rail{width:200px}.rail.wide{width:224px}.insp{width:340px}.main{padding:22px 20px}.top{gap:12px}.tab{padding:0 10px}.top .btn{padding:0 10px}}
   /* A narrow window gives the middle what it can: the keys are the first thing to become unreadable. */

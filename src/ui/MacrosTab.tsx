@@ -354,7 +354,7 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
 
       {timing && (
         <main className="panel main" aria-label="Timing">
-          <ScreenHead title="Timing">Shared by every macro on this keyboard. Applies at once; Save keeps it after a restart.</ScreenHead>
+          <ScreenHead title="Timing">Shared by every macro on this keyboard. Applies at once. Save keeps it after a restart.</ScreenHead>
           <div className="max-w-[240px]">
             <NumberField
               label="Tap time"
@@ -397,7 +397,7 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                 hint={
                   list.macros.length >= settings.maxEntries
                     ? `Renaming needs one free macro, and all ${settings.maxEntries} are in use. Delete one first.`
-                    : 'Renaming and deleting are stored for good; Discard does not undo them. A renamed macro gets a new number, so choose it again on the keys that run it.'
+                    : 'Stored for good as soon as it is written. Discard does not undo it. A renamed macro gets a new number, so choose it again on the keys that run it.'
                 }
                 check={(typed) => (typed.trim() === '' ? 'A macro needs a name.' : tooLongFor(nameBytes)(typed))}
                 onCommit={(typed) => void storeAtOnce((macros) => macros.renameMacro(macro.summary.name, typed.trim()))}
@@ -468,7 +468,11 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                 label="Delete"
                 confirmLabel="Delete for good"
                 disabled={busy}
-                onConfirm={() => void storeAtOnce((macros) => macros.deleteMacro(macro.summary.name).then(() => null))}
+                onConfirm={() =>
+                  void storeAtOnce((macros) => macros.deleteMacro(macro.summary.name).then(() => null)).then(() =>
+                    requestAnimationFrame(() => document.querySelector<HTMLElement>('.rail .row.on, .rail .row')?.focus()),
+                  )
+                }
               />
             </div>
           </main>

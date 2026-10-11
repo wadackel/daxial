@@ -68,6 +68,7 @@ export function ConfirmButton(props: {
     setAsking(false)
     if (confirmed) props.onConfirm()
   }
+  const small = props.className?.includes('sm') ? 'sm' : ''
   if (!asking) {
     return (
       <>
@@ -91,11 +92,18 @@ export function ConfirmButton(props: {
     )
   }
   return (
-    <span className="hstack" role="group" aria-label={`${props.label}?`} onKeyDown={(event) => event.key === 'Escape' && answer(false)}>
-      <button type="button" disabled={props.disabled} onClick={() => answer(true)} className="btn danger">
+    <span
+      className="hstack flex-wrap justify-end"
+      role="group"
+      aria-label={`${props.label}?`}
+      onKeyDown={(event) => event.key === 'Escape' && answer(false)}
+      // Working elsewhere is an answer too: the question does not stay armed behind the user's back.
+      onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setAsking(false)}
+    >
+      <button type="button" disabled={props.disabled} onClick={() => answer(true)} className={`btn danger ${small}`}>
         {props.confirmLabel}
       </button>
-      <button type="button" autoFocus onClick={() => answer(false)} className="btn">
+      <button type="button" autoFocus onClick={() => answer(false)} className={`btn ${small}`}>
         Keep
       </button>
     </span>
@@ -109,7 +117,7 @@ export function ResetButton(props: { disabled: boolean; onConfirm(): void }) {
       label="Reset"
       confirmLabel="Reset for good"
       className="btn sm ghost"
-      description="Back to the values the firmware ships with. Stored at once; Discard does not undo it."
+      description="Back to the values the firmware ships with. Stored for good as soon as it is written. Discard does not undo it."
       disabled={props.disabled}
       onConfirm={props.onConfirm}
     />
@@ -139,6 +147,8 @@ interface NumberFieldProps {
 export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, live, onCommit }: NumberFieldProps) {
   const id = useId()
   const [typed, setTyped] = useState<string | null>(null)
+  // A live field has already passed on what was typed, so the value to go back to is the one the edit began with.
+  const before = useRef(value)
   const parse = (text: string) => {
     const next = Number(text)
     const valid = text.trim() !== '' && Number.isInteger(next) && (min === undefined || next >= min) && (max === undefined || next <= max)
@@ -170,7 +180,11 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
           value={typed ?? String(value)}
           disabled={disabled}
           aria-invalid={invalid}
-          onFocus={() => typed === null && setTyped(String(value))}
+          onFocus={() => {
+            if (typed !== null) return
+            before.current = value
+            setTyped(String(value))
+          }}
           onChange={(event) => {
             setTyped(event.target.value)
             if (live) commit(event.target.value)
@@ -185,9 +199,8 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
           onKeyDown={(event) => {
             if (event.key === 'Enter') event.currentTarget.blur()
             if (event.key === 'Escape') {
-              setTyped(String(value))
-              if (live) commit(String(value))
-              event.currentTarget.select()
+              setTyped(String(before.current))
+              if (live) commit(String(before.current))
             }
             // The browser steps by one on its own; Shift makes it ten.
             if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
@@ -261,7 +274,7 @@ export function TextField({ label, value, placeholder, disabled, hint, check, au
         onBlur={commit}
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return
-          if (event.key === 'Enter') event.currentTarget.blur()
+          if (event.key === 'Enter' && problem === null) event.currentTarget.blur()
           if (event.key === 'Escape') {
             setTyped(null)
             onCancel?.()

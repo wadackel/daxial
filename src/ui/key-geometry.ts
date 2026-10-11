@@ -20,7 +20,8 @@ export function neighborKey(keys: KeyPhysicalAttrs[], from: number, direction: '
     // A key up to half a key off the line is in the same row or column, and any such key beats one
     // that is not: the arrows walk along a row rather than drift into the next one.
     const inLine = across <= (horizontal ? origin.height : origin.width) / 2
-    if (bestInLine && !inLine) return
+    // Sideways there is nothing but the row. Up and down may step to a key that is offset, as thumb keys are.
+    if (!inLine && (horizontal || bestInLine)) return
     const cost = along + across * 2.5
     if (cost < bestCost || (inLine && !bestInLine)) {
       bestCost = cost

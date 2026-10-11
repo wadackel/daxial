@@ -139,10 +139,10 @@ describe('App', () => {
     await user.tab()
     expect(tap).toHaveProperty('value', '5000')
     expect(screen.getByText('A whole number between 0 and 1000')).toBeDefined()
-    // This field feeds a draft on every valid keystroke, so the last number it took was 500.
+    // The field fed its draft on every valid keystroke; Escape still goes back to where the edit began.
     await user.click(tap)
     await user.keyboard('{Escape}')
-    expect(tap).toHaveProperty('value', '500')
+    expect(tap).toHaveProperty('value', '20')
   })
 
   it('renames the selected layer and offers to save it', async () => {

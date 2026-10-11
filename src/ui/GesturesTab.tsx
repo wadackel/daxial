@@ -277,7 +277,7 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
 
       {view === 'recognition' && (
         <main className="panel main">
-          <ScreenHead title="Recognition">How the keyboard reads a movement as a gesture. These apply to every set, at once; Save keeps them after a restart.</ScreenHead>
+          <ScreenHead title="Recognition">How the keyboard reads a movement as a gesture. These apply to every set. Applies at once. Save keeps it after a restart.</ScreenHead>
           <section aria-label="Recognition" className="stack max-w-[760px] gap-5">
             <div className="two gap-x-6 gap-y-5">
               <NumberField

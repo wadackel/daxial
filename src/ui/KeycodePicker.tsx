@@ -72,7 +72,7 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
           // Leaving the search hands the focus to the keys below it, not to nowhere.
           const leave = () => {
             setQuery('')
-            requestAnimationFrame(() => choices.current?.querySelector<HTMLElement>('[aria-pressed="true"], button')?.focus())
+            requestAnimationFrame(() => (choices.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? choices.current?.querySelector<HTMLElement>('button'))?.focus())
           }
           if (event.key === 'Escape') leave()
           else if (event.key === 'Enter' && !disabled && query.trim() !== '' && visible[0]) {
@@ -84,7 +84,20 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
       />
 
       {query.trim() === '' && (
-        <div className="chips" role="tablist" aria-label="Key categories">
+        <div
+          className="chips"
+          role="tablist"
+          aria-label="Key categories"
+          onKeyDown={(event) => {
+            const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key]
+            if (step === undefined) return
+            event.preventDefault()
+            const next = KEY_CATEGORIES[(KEY_CATEGORIES.indexOf(category) + step + KEY_CATEGORIES.length) % KEY_CATEGORIES.length]
+            setCategory(next)
+            const tabs = event.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')
+            tabs[KEY_CATEGORIES.indexOf(next)]?.focus()
+          }}
+        >
           {KEY_CATEGORIES.map((name) => (
             <button
               key={name}
