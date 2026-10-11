@@ -18,9 +18,14 @@ interface Props {
   /** The layer on show. It lives above this screen so a command can jump to a layer. */
   layerId: number
   onLayerChange(layerId: number): void
+  /** A dialog is open over the screen: its shortcuts stand down wherever the focus is. */
+  suspended: boolean
 }
 
 const ARROWS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const
+
+/** Enter starts the wait for a key only from the keyboard itself or from nowhere, so it still presses a focused button elsewhere. */
+const onKeyboard = (target: EventTarget | null) => target === document.body || (target instanceof Element && target.closest('[data-key]') !== null)
 
 const isTyping = (target: EventTarget) =>
   target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
@@ -31,7 +36,7 @@ export function KeymapTab(props: Props) {
   return <KeymapScreen {...props} layer={layer} />
 }
 
-function KeymapScreen({ keyboard, store, busy, layer, onLayerChange }: Props & { layer: Layer }) {
+function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended }: Props & { layer: Layer }) {
   const layers = layerLabels(keyboard)
   const [selected, setSelected] = useState<number[]>([])
   const [listening, setListening] = useState(false)
@@ -51,11 +56,14 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange }: Props & {
   const transparent = behaviorNamed('Transparent')
   const none = behaviorNamed('None')
 
-  const selectLayer = (id: number) => {
-    onLayerChange(id)
+  // The layer can also change from outside, through a command.
+  const [shownLayer, setShownLayer] = useState(layer.id)
+  if (shownLayer !== layer.id) {
+    setShownLayer(layer.id)
     setListening(false)
     setRenaming(false)
   }
+  const selectLayer = onLayerChange
   const select = (positions: number[]) => {
     setSelected(positions)
     setListening(false)
@@ -113,11 +121,16 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange }: Props & {
   // Shortcuts belong to the screen, not to whichever control has focus: after a click on empty
   // space nothing has focus, and the arrows must still move across the keys.
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
-    if (event.target instanceof Element && event.target.closest('[role=dialog], [role=alertdialog]')) return
+    if (suspended) return
     if (listening) {
       event.preventDefault()
       event.stopPropagation()
-      if (event.key === 'Escape') return setListening(false)
+      // The Enter that started the wait repeats while it is held.
+      if (event.repeat) return
+      if (event.key === 'Escape') {
+        loneModifier.current = null
+        return setListening(false)
+      }
       if (isModifierCode(event.code)) {
         loneModifier.current = event.code
         return
@@ -131,14 +144,15 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange }: Props & {
     }
     if (event.target === null || isTyping(event.target)) return
     const command = event.metaKey || event.ctrlKey
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
     if (command) {
-      if (event.key === 'a') {
+      if (key === 'a') {
         event.preventDefault()
         setSelected(keys.map((_, position) => position))
-      } else if (event.key === 'c' && selected.length > 0) {
+      } else if (key === 'c' && selected.length > 0 && window.getSelection()?.isCollapsed !== false) {
         event.preventDefault()
         copy()
-      } else if (event.key === 'v' && clipboard && !busy) {
+      } else if (key === 'v' && clipboard && !busy) {
         event.preventDefault()
         paste()
       }
@@ -151,14 +165,14 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange }: Props & {
       const from = selected[selected.length - 1] ?? 0
       const next = selected.length === 0 ? 0 : neighborKey(keys, from, ARROWS[event.key as keyof typeof ARROWS])
       setSelected(event.shiftKey ? [...selected.filter((each) => each !== next), next] : [next])
-    } else if (event.key === 'Enter' && selected.length > 0 && !busy) {
-      // A focused button would also act on Enter.
+    } else if (event.key === 'Enter' && selected.length > 0 && !busy && onKeyboard(event.target)) {
+      // The focused key would also act on Enter.
       event.preventDefault()
       setListening(true)
     } else if ((event.key === 'Backspace' || event.key === 'Delete') && selected.length > 0 && transparent && !busy) {
       event.preventDefault()
       setAll({ behaviorId: transparent.id, param1: 0, param2: 0 })
-    } else if (event.key === 'x' && selected.length > 0 && none && !busy) {
+    } else if (key === 'x' && selected.length > 0 && none && !busy) {
       setAll({ behaviorId: none.id, param1: 0, param2: 0 })
     } else if (event.key === 'Escape') {
       setSelected([])
@@ -176,7 +190,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange }: Props & {
     }
   })
   const onKeyUp = useEffectEvent((event: KeyboardEvent) => {
-    if (!listening || loneModifier.current !== event.code) return
+    if (suspended || !listening || loneModifier.current !== event.code) return
     loneModifier.current = null
     const value = keyParameterFromEvent(event)
     if (value === null) return
@@ -217,7 +231,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange }: Props & {
         Press the key you want here
       </div>
       <p className="help">
-        The next key you press is assigned. Hold modifiers with it for a combination. <Kbd>Esc</Kbd> cancels. A key the browser or the
+        The next key you press is assigned. Hold modifiers with it for a combination. <Kbd spoken="Escape">Esc</Kbd> cancels. A key the browser or the
         keyboard keeps for itself never arrives; search for it instead.
       </p>
     </div>
@@ -250,6 +264,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange }: Props & {
               autoFocus
               hint="Enter to apply. A name cannot be cleared once set."
               check={tooLongFor(keyboard.keymap.maxLayerNameLength - 1)}
+              onCancel={() => setRenaming(false)}
               onCommit={(name) => {
                 if (name.trim() !== '') void store.setLayerName(layer.id, name.trim())
                 setRenaming(false)

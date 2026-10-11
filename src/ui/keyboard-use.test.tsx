@@ -126,6 +126,31 @@ describe('driving the keymap from the keyboard', () => {
     expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull()
   })
 
+  it('lets Enter press a focused button elsewhere while a key is selected', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('{Enter}z')
+    expect(await screen.findByText('Unsaved changes')).toBeDefined()
+
+    screen.getByRole('button', { name: 'Save' }).focus()
+    await user.keyboard('{Enter}')
+    expect(await screen.findByText('All changes saved')).toBeDefined()
+    expect(screen.queryByText('Press the key you want here')).toBeNull()
+  })
+
+  it('keeps the screen shortcuts off while a dialog is open, wherever the focus is', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('?')
+    const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' })
+    await user.click(within(dialog).getByText('Everywhere'))
+    await user.keyboard('x')
+    expect(keys().getByRole('button', { name: 'Key 1: Q' })).toBeDefined()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(screen.getByText('All changes saved')).toBeDefined()
+  })
+
   it('saves with the shortcut, and asks before disconnecting with unsaved changes', async () => {
     const user = await connect()
     await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))

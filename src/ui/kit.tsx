@@ -1,11 +1,23 @@
 import { type ReactNode, useId, useState } from 'react'
 import type { LayerLabel } from './context'
 
-/** A shortcut shown next to the thing it triggers. It is a visual hint and stays out of the control's name; the shortcut list is the readable source. */
-export function Kbd({ children }: { children: ReactNode }) {
+/**
+ * A shortcut shown next to the thing it triggers. On a control it is a visual hint and stays out
+ * of the control's name. Where the keys are the content (the shortcut list, an instruction), pass
+ * `spoken`: the glyphs are then read as words.
+ */
+export function Kbd({ children, spoken }: { children: ReactNode; spoken?: string }) {
+  if (spoken === undefined) {
+    return (
+      <kbd className="kbd" aria-hidden="true">
+        {children}
+      </kbd>
+    )
+  }
   return (
-    <kbd className="kbd" aria-hidden="true">
-      {children}
+    <kbd className="kbd">
+      <span aria-hidden="true">{children}</span>
+      <span className="sr-only">{spoken}</span>
     </kbd>
   )
 }
@@ -129,6 +141,8 @@ interface TextFieldProps {
   /** Why the text cannot be sent, or null when it can. */
   check?(text: string): string | null
   autoFocus?: boolean
+  /** The field was left without a change to apply, or Escape was pressed. */
+  onCancel?(): void
   onCommit(text: string): void
 }
 
@@ -136,7 +150,7 @@ interface TextFieldProps {
  * While being edited the field shows what was typed; otherwise it shows the real value. Enter or
  * leaving the field applies the text, unless `check` objects to it.
  */
-export function TextField({ label, value, placeholder, disabled, hint, check, autoFocus, onCommit }: TextFieldProps) {
+export function TextField({ label, value, placeholder, disabled, hint, check, autoFocus, onCancel, onCommit }: TextFieldProps) {
   const id = useId()
   const [typed, setTyped] = useState<string | null>(null)
   const text = typed ?? value
@@ -144,6 +158,7 @@ export function TextField({ label, value, placeholder, disabled, hint, check, au
   const commit = () => {
     setTyped(null)
     if (typed !== null && typed !== value && problem === null) onCommit(typed)
+    else onCancel?.()
   }
   return (
     <div className="field">
@@ -160,7 +175,14 @@ export function TextField({ label, value, placeholder, disabled, hint, check, au
         aria-describedby={`${id}-hint`}
         onChange={(event) => setTyped(event.target.value)}
         onBlur={commit}
-        onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+        onKeyDown={(event) => {
+          if (event.nativeEvent.isComposing) return
+          if (event.key === 'Enter') event.currentTarget.blur()
+          if (event.key === 'Escape' && onCancel) {
+            setTyped(null)
+            onCancel()
+          }
+        }}
         className="control"
       />
       <span id={`${id}-hint`} className={problem ? 'err' : 'help'}>

@@ -38,6 +38,12 @@ const GROUPS: { title: string; lines: [string, string[]][] }[] = [
   },
 ]
 
+const WORDS: Record<string, string> = {
+  '⌘': 'Command', '⇧': 'Shift', '⌥': 'Option', '⌫': 'Backspace', '←': 'Left arrow', '→': 'Right arrow', '↑': 'Up arrow', '↓': 'Down arrow',
+  '?': 'Question mark', '/': 'Slash', ']': 'Right bracket', '[': 'Left bracket', Esc: 'Escape',
+}
+const spoken = (keys: string) => WORDS[keys] ?? [...keys].map((glyph) => WORDS[glyph] ?? glyph).join(' ')
+
 export function ShortcutsDialog({ onClose }: { onClose(): void }) {
   const close = useRef<HTMLButtonElement>(null)
   useEffect(() => close.current?.focus(), [])
@@ -45,7 +51,6 @@ export function ShortcutsDialog({ onClose }: { onClose(): void }) {
     <div
       className="scrim !fixed z-50 !pt-[70px]"
       onMouseDown={(event) => event.target === event.currentTarget && onClose()}
-      onKeyDown={(event) => event.key === 'Escape' && onClose()}
     >
       <div className="dialog max-h-[calc(100vh-110px)] overflow-y-auto" role="dialog" aria-modal="true" aria-label="Keyboard shortcuts">
         <div className="hstack">
@@ -62,7 +67,18 @@ export function ShortcutsDialog({ onClose }: { onClose(): void }) {
                 <div key={label} className="line">
                   {label}
                   <span className="right">
-                    {keys.map((key) => (key === '–' ? '–' : <Kbd key={key}>{key}</Kbd>))}
+                    {keys.map((key) =>
+                      key === '–' ? (
+                        <span key={key}>
+                          <span aria-hidden="true">–</span>
+                          <span className="sr-only">to</span>
+                        </span>
+                      ) : (
+                        <Kbd key={key} spoken={spoken(key)}>
+                          {key}
+                        </Kbd>
+                      ),
+                    )}
                   </span>
                 </div>
               ))}

@@ -48,8 +48,8 @@ export function CommandPalette({ commands, onClose }: Props) {
             setCursor(0)
           }}
           onKeyDown={(event) => {
-            if (event.key === 'Escape') onClose()
-            else if (event.key === 'Enter') run(matches[active])
+            if (event.nativeEvent.isComposing) return
+            if (event.key === 'Enter') run(matches[active])
             else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault()
               const step = event.key === 'ArrowDown' ? 1 : -1
@@ -70,6 +70,7 @@ export function CommandPalette({ commands, onClose }: Props) {
                   type="button"
                   id={`command-${command.id}`}
                   role="option"
+                  tabIndex={-1}
                   aria-selected={index === active}
                   onMouseMove={() => setCursor(index)}
                   onClick={() => run(command)}

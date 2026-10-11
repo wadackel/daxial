@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import { DAX_GESTURE_IDENTIFIER } from '../subsystems/dax-gesture'
 import { RIP_IDENTIFIER } from '../subsystems/rip'
@@ -42,6 +42,7 @@ const isTyping = (target: EventTarget | null) =>
 export function Workspace({ keyboard, store, busy, error, pendingFeatures, revision }: Props) {
   const [tab, setTab] = useState<Tab>('Keymap')
   const [overlay, setOverlay] = useState<Overlay>(null)
+  const returnFocus = useRef<HTMLElement | null>(null)
   const layers = layerLabels(keyboard)
   const [keymapLayer, setKeymapLayer] = useState(layers[0]?.id ?? 0)
   const tabs = SCREENS.filter((screen) => screen.subsystem === null || keyboard.subsystems.includes(screen.subsystem)).map(
@@ -50,27 +51,49 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
   const unsaved = keyboard.unsaved || pendingFeatures
   const canSave = unsaved && !busy
 
-  const disconnect = () => (unsaved ? setOverlay('leaving') : void store.disconnect())
+  // A dialog takes the focus; closing it gives the focus back to where it was.
+  const openOverlay = (next: Exclude<Overlay, null>) => {
+    if (overlay === null) returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setOverlay(next)
+  }
+  useEffect(() => {
+    if (overlay !== null) return
+    // After the key press that closed the dialog has run its course: an Enter that lands on the
+    // button being refocused would press it and open the dialog again.
+    const timer = setTimeout(() => returnFocus.current?.focus())
+    return () => clearTimeout(timer)
+  }, [overlay])
+
+  const disconnect = () => (unsaved ? openOverlay('leaving') : void store.disconnect())
+  // A failed save leaves its error on the store rather than rejecting; leaving then would hide it and lose the changes.
+  const saveAndDisconnect = async () => {
+    await store.saveChanges()
+    setOverlay(null)
+    if (store.getState().error === null) await store.disconnect()
+  }
   const step = (by: number) => setTab(tabs[(tabs.indexOf(tab) + by + tabs.length) % tabs.length])
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     const command = event.metaKey || event.ctrlKey
-    if (command && event.key === 'k') {
+    const key = event.key.length === 1 ? event.key.toLowerCase() : event.key
+    if (command && key === 'k' && (overlay === null || overlay === 'commands')) {
       event.preventDefault()
-      setOverlay(overlay === 'commands' ? null : 'commands')
+      if (overlay === 'commands') setOverlay(null)
+      else openOverlay('commands')
     } else if (overlay !== null) {
-      return
-    } else if (command && event.key === 's') {
+      // Closing must not depend on where the focus happens to be.
+      if (event.key === 'Escape') setOverlay(null)
+    } else if (command && key === 's') {
       event.preventDefault()
       if (canSave) void store.saveChanges()
-    } else if (command && event.shiftKey && event.key.toLowerCase() === 'z') {
+    } else if (command && event.shiftKey && key === 'z') {
       event.preventDefault()
       if (canSave) void store.discardChanges()
     } else if (command && (event.key === ']' || event.key === '[')) {
       event.preventDefault()
       step(event.key === ']' ? 1 : -1)
     } else if (event.key === '?' && !command && !isTyping(event.target)) {
-      setOverlay('shortcuts')
+      openOverlay('shortcuts')
     }
   })
   useEffect(() => {
@@ -98,12 +121,14 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
           { id: 'discard', group: 'Do', label: 'Discard changes', detail: 'Back to what was last saved', shortcut: '⌘⇧Z', run: () => void store.discardChanges() },
         ]
       : []),
-    { id: 'shortcuts', group: 'Do', label: 'Keyboard shortcuts', shortcut: '?', run: () => setOverlay('shortcuts') },
+    { id: 'shortcuts', group: 'Do', label: 'Keyboard shortcuts', shortcut: '?', run: () => openOverlay('shortcuts') },
     { id: 'disconnect', group: 'Do', label: 'Disconnect', run: disconnect },
   ]
 
   return (
     <div className="app">
+      {/* Everything behind an open dialog is out of reach, so Tab cannot leave the dialog for it. */}
+      <div className="contents" inert={overlay !== null}>
       <header className="panel top shrink-0">
         <div className="dev">
           <i aria-hidden="true" />
@@ -119,7 +144,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
           ))}
         </div>
         <div className="actions">
-          <button type="button" className="btn sm ghost" onClick={() => setOverlay('commands')} aria-label="Commands">
+          <button type="button" className="btn sm ghost" onClick={() => openOverlay('commands')} aria-label="Commands">
             Commands <Kbd>⌘K</Kbd>
           </button>
           <span role="status" className={`state ${unsaved ? 'dirty' : ''}`}>
@@ -147,34 +172,38 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
         </div>
       )}
 
-      {tab === 'Keymap' && <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} />}
+      {tab === 'Keymap' && (
+        <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} />
+      )}
       {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} />}
       {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
       {tab === 'Gestures' && <GesturesTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
       {tab === 'Combos' && <CombosTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
       {tab === 'Macros' && <MacrosTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
 
+      </div>
+
       {overlay === 'commands' && <CommandPalette commands={commands} onClose={() => setOverlay(null)} />}
       {overlay === 'shortcuts' && <ShortcutsDialog onClose={() => setOverlay(null)} />}
       {overlay === 'leaving' && (
         <div className="scrim !fixed z-50" onMouseDown={(event) => event.target === event.currentTarget && setOverlay(null)}>
-          <div className="dialog !w-[520px]" role="alertdialog" aria-modal="true" aria-label="Unsaved changes" onKeyDown={(event) => event.key === 'Escape' && setOverlay(null)}>
+          <div className="dialog !w-[520px]" role="alertdialog" aria-modal="true" aria-label="Unsaved changes">
             <h2>Unsaved changes are on the keyboard</h2>
             <p className="help">They work now and are lost when the keyboard restarts.</p>
             <div className="hstack flex-wrap">
               <button
                 type="button"
-                autoFocus
                 className="btn primary"
                 disabled={busy}
-                onClick={() => void store.saveChanges().then(() => store.disconnect())}
+                onClick={() => void saveAndDisconnect()}
               >
                 Save and disconnect
               </button>
               <button type="button" className="btn" onClick={() => void store.disconnect()}>
                 Disconnect anyway
               </button>
-              <button type="button" className="btn ghost" onClick={() => setOverlay(null)}>
+              {/* The one choice that is always available and changes nothing takes the focus. */}
+              <button type="button" autoFocus className="btn ghost" onClick={() => setOverlay(null)}>
                 Stay
               </button>
             </div>
