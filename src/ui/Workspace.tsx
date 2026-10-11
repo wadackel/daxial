@@ -43,6 +43,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
   const [tab, setTab] = useState<Tab>('Keymap')
   const [overlay, setOverlay] = useState<Overlay>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
+  const keyDown = useRef(false)
   const layers = layerLabels(keyboard)
   const [keymapLayer, setKeymapLayer] = useState(layers[0]?.id ?? 0)
   const tabs = SCREENS.filter((screen) => screen.subsystem === null || keyboard.subsystems.includes(screen.subsystem)).map(
@@ -58,10 +59,12 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
   }
   useEffect(() => {
     if (overlay !== null) return
-    // After the key press that closed the dialog has run its course: an Enter that lands on the
-    // button being refocused would press it and open the dialog again.
-    const timer = setTimeout(() => returnFocus.current?.focus())
-    return () => clearTimeout(timer)
+    const restore = () => returnFocus.current?.focus()
+    // An Enter that closed the dialog is still down: refocusing now would let the rest of that
+    // key press reach the button and open the dialog again. Wait for the key to come up.
+    if (!keyDown.current) return restore()
+    window.addEventListener('keyup', restore, { once: true })
+    return () => window.removeEventListener('keyup', restore)
   }, [overlay])
 
   const disconnect = () => (unsaved ? openOverlay('leaving') : void store.disconnect())
@@ -97,9 +100,19 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
     }
   })
   useEffect(() => {
-    const listener = (event: KeyboardEvent) => onKeyDown(event)
-    window.addEventListener('keydown', listener)
-    return () => window.removeEventListener('keydown', listener)
+    const down = (event: KeyboardEvent) => onKeyDown(event)
+    // Captured, so the key is known to be down before any handler closes a dialog with it, and
+    // known to be up before a listener waiting for that.
+    const pressed = () => (keyDown.current = true)
+    const released = () => (keyDown.current = false)
+    window.addEventListener('keydown', down)
+    window.addEventListener('keydown', pressed, true)
+    window.addEventListener('keyup', released, true)
+    return () => {
+      window.removeEventListener('keydown', down)
+      window.removeEventListener('keydown', pressed, true)
+      window.removeEventListener('keyup', released, true)
+    }
   }, [])
 
   const commands: Command[] = [
