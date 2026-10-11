@@ -1,5 +1,6 @@
 import type { GetBehaviorDetailsResponse } from '../gen/behaviors_pb.js'
 import { keycodeLabel } from '../keys/keycodes'
+import { humanize } from './names'
 import { accepts, type BindingValue, type ParamDescriptor, type ParamEditor, paramEditors } from './params'
 import { decodeTwoAxis, type TwoAxisKind, twoAxisKind } from './two-axis'
 
@@ -76,7 +77,7 @@ export function describeBinding(binding: BindingValue, context: DescribeContext)
   if (first !== null && second !== null) {
     return { primary: second, secondary: first, tone: usesLayer ? 'layer' : 'key' }
   }
-  const short = SHORT_NAMES[name] ?? name
+  const short = SHORT_NAMES[name] ?? humanize(name)
   if (first !== null) return { primary: first, secondary: short, tone: usesLayer ? 'layer' : 'action' }
   return { primary: short, tone: 'action' }
 }

@@ -1,0 +1,376 @@
+import { type ReactNode, useId, useState } from 'react'
+import type { LayerLabel } from './context'
+
+/** A shortcut shown next to the thing it triggers. It is a visual hint and stays out of the control's name; the shortcut list is the readable source. */
+export function Kbd({ children }: { children: ReactNode }) {
+  return (
+    <kbd className="kbd" aria-hidden="true">
+      {children}
+    </kbd>
+  )
+}
+
+export function Switch(props: { label: string; checked: boolean; disabled?: boolean; onChange(checked: boolean): void }) {
+  return (
+    <label className="toggle">
+      <input
+        type="checkbox"
+        checked={props.checked}
+        disabled={props.disabled}
+        onChange={(event) => props.onChange(event.target.checked)}
+        className="sr-only"
+      />
+      <span className="switch" aria-hidden="true">
+        <i />
+      </span>
+      {props.label}
+    </label>
+  )
+}
+
+interface NumberFieldProps {
+  label: string
+  value: number
+  min?: number
+  max?: number
+  unit?: string
+  /** The firmware's own value, when it reports one; a field off its default says so. */
+  defaultValue?: number | null
+  hint?: ReactNode
+  disabled?: boolean
+  /** Commit every valid keystroke instead of waiting for blur or Enter. */
+  live?: boolean
+  onCommit(value: number): void
+}
+
+/**
+ * While focused the field shows what was typed; otherwise it shows the real
+ * value, so a rejected or normalized entry never lingers on screen.
+ * Shift with Up or Down steps by ten.
+ */
+export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, live, onCommit }: NumberFieldProps) {
+  const id = useId()
+  const [typed, setTyped] = useState<string | null>(null)
+  const parse = (text: string) => {
+    const next = Number(text)
+    const valid = text.trim() !== '' && Number.isInteger(next) && (min === undefined || next >= min) && (max === undefined || next <= max)
+    return valid ? next : null
+  }
+  const commit = (text: string) => {
+    const next = parse(text)
+    if (next !== null && next !== value) onCommit(next)
+  }
+  const step = (by: number) => {
+    const from = parse(typed ?? String(value)) ?? value
+    const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, from + by))
+    setTyped(String(next))
+    if (live) commit(String(next))
+  }
+  const changed = defaultValue !== undefined && defaultValue !== null && defaultValue !== value
+  const invalid = typed !== null && parse(typed) === null
+  return (
+    <div className="field">
+      <label htmlFor={id} className="label">
+        {label}
+      </label>
+      <div className={`unit ${changed ? 'changed' : ''}`}>
+        <input
+          id={id}
+          type="number"
+          min={min}
+          max={max}
+          value={typed ?? String(value)}
+          disabled={disabled}
+          aria-invalid={invalid}
+          onFocus={() => setTyped(String(value))}
+          onChange={(event) => {
+            setTyped(event.target.value)
+            if (live) commit(event.target.value)
+          }}
+          onBlur={(event) => {
+            setTyped(null)
+            if (!live) commit(event.target.value)
+          }}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') event.currentTarget.blur()
+            // The browser steps by one on its own; Shift makes it ten.
+            if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+              event.preventDefault()
+              step(event.key === 'ArrowUp' ? 10 : -10)
+            }
+          }}
+        />
+        {unit && <span>{unit}</span>}
+      </div>
+      {invalid && min !== undefined && max !== undefined ? (
+        <span className="err">
+          Between {min} and {max}
+        </span>
+      ) : (
+        (hint || changed) && (
+          <span className="help">
+            {changed ? `Default ${defaultValue}` : null}
+            {changed && hint ? ' · ' : null}
+            {hint}
+          </span>
+        )
+      )}
+    </div>
+  )
+}
+
+interface TextFieldProps {
+  label: string
+  value: string
+  placeholder?: string
+  disabled: boolean
+  /** Shown under the field while the text is acceptable. */
+  hint?: string
+  /** Why the text cannot be sent, or null when it can. */
+  check?(text: string): string | null
+  autoFocus?: boolean
+  onCommit(text: string): void
+}
+
+/**
+ * While being edited the field shows what was typed; otherwise it shows the real value. Enter or
+ * leaving the field applies the text, unless `check` objects to it.
+ */
+export function TextField({ label, value, placeholder, disabled, hint, check, autoFocus, onCommit }: TextFieldProps) {
+  const id = useId()
+  const [typed, setTyped] = useState<string | null>(null)
+  const text = typed ?? value
+  const problem = typed === null ? null : (check?.(typed) ?? null)
+  const commit = () => {
+    setTyped(null)
+    if (typed !== null && typed !== value && problem === null) onCommit(typed)
+  }
+  return (
+    <div className="field">
+      <label htmlFor={id} className="label">
+        {label}
+      </label>
+      <input
+        id={id}
+        value={text}
+        placeholder={placeholder}
+        disabled={disabled}
+        autoFocus={autoFocus}
+        aria-invalid={problem !== null}
+        aria-describedby={`${id}-hint`}
+        onChange={(event) => setTyped(event.target.value)}
+        onBlur={commit}
+        onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
+        className="control"
+      />
+      <span id={`${id}-hint`} className={problem ? 'err' : 'help'}>
+        {problem ?? hint ?? ''}
+      </span>
+    </div>
+  )
+}
+
+export function SelectField<T extends string | number>(props: {
+  label: string
+  value: T
+  options: { value: T; label: string }[]
+  disabled?: boolean
+  onChange(value: T): void
+}) {
+  const id = useId()
+  const numeric = typeof props.value === 'number'
+  return (
+    <div className="field">
+      <label htmlFor={id} className="label">
+        {props.label}
+      </label>
+      <select
+        id={id}
+        value={props.value}
+        disabled={props.disabled}
+        onChange={(event) => props.onChange((numeric ? Number(event.target.value) : event.target.value) as T)}
+        className="control"
+      >
+        {props.options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
+export function Segmented<T extends string>(props: {
+  label: string
+  value: T
+  options: { value: T; label: string }[]
+  disabled?: boolean
+  onChange(value: T): void
+}) {
+  return (
+    <div className="field">
+      <span className="label">{props.label}</span>
+      <div className="seg" role="group" aria-label={props.label}>
+        {props.options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={option.value === props.value}
+            disabled={props.disabled}
+            onClick={() => props.onChange(option.value)}
+            className={option.value === props.value ? 'on' : ''}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * Layers chosen as a bitmask. Bits are layer positions in keymap order, not layer ids: that is how
+ * the trackball processors, the combos and the gesture sets all store them.
+ */
+export function LayerPicker(props: {
+  label: string
+  hint?: string
+  mask: number
+  layers: LayerLabel[]
+  disabled?: boolean
+  onChange(mask: number): void
+}) {
+  return (
+    <fieldset className="field">
+      <legend className="label pb-[7px]">{props.label}</legend>
+      <div className="chips">
+        {props.layers.map((layer, position) => {
+          const bit = 2 ** position
+          const on = Math.floor(props.mask / bit) % 2 === 1
+          return (
+            <button
+              key={layer.id}
+              type="button"
+              role="checkbox"
+              aria-checked={on}
+              disabled={props.disabled}
+              onClick={() => props.onChange(props.mask + (on ? -bit : bit))}
+              className={`chip ${on ? 'on' : ''}`}
+            >
+              {layer.label}
+            </button>
+          )
+        })}
+      </div>
+      {props.hint && <span className="help">{props.hint}</span>}
+    </fieldset>
+  )
+}
+
+/** A titled block of fields inside a screen or the inspector. */
+export function Section(props: { title: string; action?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={`stack ${props.className ?? ''}`} aria-label={props.title}>
+      <div className="hstack">
+        <h3 className="caps">{props.title}</h3>
+        {props.action && <div className="ml-auto">{props.action}</div>}
+      </div>
+      {props.children}
+    </section>
+  )
+}
+
+/** The list on the left: what the screen lets you choose among. */
+export function Rail(props: { label: string; wide?: boolean; children: ReactNode }) {
+  return (
+    <nav aria-label={props.label} className="panel rail" style={props.wide ? { width: 264 } : undefined}>
+      {props.children}
+    </nav>
+  )
+}
+
+export function RailGroup(props: { title: string; children: ReactNode }) {
+  return (
+    <div className="group">
+      <h2 className="caps">{props.title}</h2>
+      {props.children}
+    </div>
+  )
+}
+
+export function RailItem(props: {
+  selected: boolean
+  onSelect(): void
+  children: ReactNode
+  /** A second line under the name. */
+  detail?: string
+  /** Shown at the right edge: a count or a shortcut. */
+  trailing?: ReactNode
+  disabled?: boolean
+  onDoubleClick?(): void
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={props.selected}
+      disabled={props.disabled}
+      onClick={props.onSelect}
+      onDoubleClick={props.onDoubleClick}
+      className={`row ${props.selected ? 'on' : ''}`}
+    >
+      {props.detail ? (
+        <span className="two-line">
+          {props.children}
+          <small>{props.detail}</small>
+        </span>
+      ) : (
+        props.children
+      )}
+      {/* Keeps the trailing text a separate word in the button's name. */}
+      {props.trailing ? ' ' : null}
+      {props.trailing}
+    </button>
+  )
+}
+
+/** The editor on the right: it edits whatever is selected in the main area. */
+export function Inspector(props: {
+  label: string
+  title?: string
+  subtitle?: string
+  children?: ReactNode
+  footer?: ReactNode
+  /** Shown instead of the body when nothing is selected. */
+  empty?: ReactNode
+}) {
+  return (
+    <section aria-label={props.label} className="panel insp">
+      {props.title === undefined ? (
+        <div className="empty">{props.empty}</div>
+      ) : (
+        <>
+          <div className="ihead">
+            <h2 className="text-[18px] font-bold">{props.title}</h2>
+            {props.subtitle && <span>{props.subtitle}</span>}
+          </div>
+          <div className="ibody">{props.children}</div>
+          {props.footer && <div className="ifoot">{props.footer}</div>}
+        </>
+      )}
+    </section>
+  )
+}
+
+/** The main area's heading. */
+export function ScreenHead(props: { title: string; children?: ReactNode; action?: ReactNode }) {
+  return (
+    <div className="hstack items-start">
+      <div className="head">
+        <h1>{props.title}</h1>
+        {props.children && <p className="help">{props.children}</p>}
+      </div>
+      {props.action && <div className="ml-auto">{props.action}</div>}
+    </div>
+  )
+}

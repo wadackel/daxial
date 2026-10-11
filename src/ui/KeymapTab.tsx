@@ -1,111 +1,378 @@
-import { useId, useState } from 'react'
+import { type KeyboardEvent as ReactKeyboardEvent, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
+import { isModifierCode, keyParameterFromEvent } from '../keys/from-event'
+import { describeBinding } from '../keymap/describe'
+import { type BindingValue, paramEditors } from '../keymap/params'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
+import { neighborKey } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
+import { Inspector, Kbd, Rail, RailGroup, RailItem, Section, SelectField, TextField } from './kit'
+import { tooLongFor } from './text'
 
 interface Props {
   keyboard: ConnectedKeyboard
   store: KeyboardStore
   busy: boolean
+  /** The layer on show. It lives above this screen so a command can jump to a layer. */
+  layerId: number
+  onLayerChange(layerId: number): void
 }
 
-const byteLength = (text: string) => new TextEncoder().encode(text).length
+const ARROWS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const
 
-function LayerNameField(props: { name: string; maxBytes: number; disabled: boolean; onRename(name: string): void }) {
-  const id = useId()
-  const [typed, setTyped] = useState<string | null>(null)
-  const text = typed ?? props.name
-  const tooLong = byteLength(text.trim()) > props.maxBytes
-  const commit = () => {
-    const next = text.trim()
-    setTyped(null)
-    if (next !== '' && next !== props.name && !tooLong) props.onRename(next)
-  }
-  return (
-    <div className="mt-auto flex flex-col gap-1 border-t border-border-subtle px-2 pt-3">
-      <label htmlFor={id} className="text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">
-        Layer name
-      </label>
-      <input
-        id={id}
-        value={text}
-        placeholder="Unnamed"
-        disabled={props.disabled}
-        aria-invalid={tooLong}
-        aria-describedby={`${id}-hint`}
-        onChange={(event) => setTyped(event.target.value)}
-        onBlur={commit}
-        onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-        className="h-8 w-full rounded-md border border-border bg-surface-0 px-2 text-sm aria-invalid:border-danger disabled:opacity-60"
-      />
-      <p id={`${id}-hint`} className={`text-[11px] ${tooLong ? 'text-danger' : 'text-fg-subtle'}`}>
-        {tooLong ? `Too long: at most ${props.maxBytes} bytes.` : 'Enter to apply. A name cannot be cleared once set.'}
-      </p>
-    </div>
-  )
-}
+const isTyping = (target: EventTarget) =>
+  target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
 
-export function KeymapTab({ keyboard, store, busy }: Props) {
+export function KeymapTab({ keyboard, store, busy, layerId, onLayerChange }: Props) {
   const layers = layerLabels(keyboard)
-  const [layerId, setLayerId] = useState(layers[0]?.id ?? 0)
-  const [selected, setSelected] = useState<number | null>(null)
+  const [selected, setSelected] = useState<number[]>([])
+  const [listening, setListening] = useState(false)
+  const [renaming, setRenaming] = useState(false)
+  /** Bindings copied from a layer, by key position, so a block can be carried to another layer. */
+  const [clipboard, setClipboard] = useState<Map<number, BindingValue> | null>(null)
+  const screen = useRef<HTMLDivElement>(null)
+  // A modifier is assigned only if it was pressed and released with nothing in between.
+  const loneModifier = useRef<string | null>(null)
 
   const layer = keyboard.keymap.layers.find((candidate) => candidate.id === layerId) ?? keyboard.keymap.layers[0]
   const keys = keyboard.layouts.layouts[keyboard.layouts.activeLayoutIndex]?.keys ?? []
-  const binding = selected === null ? undefined : layer?.bindings[selected]
   if (!layer) return <p className="p-6 text-sm text-fg-muted">This keyboard reports no layers.</p>
 
+  const context = describeContext(keyboard)
+  const layerLabel = layers.find((each) => each.id === layer.id)?.label ?? ''
+  const behaviorNamed = (name: string) => keyboard.behaviors.find((behavior) => behavior.displayName === name)
+  const keyPress = behaviorNamed('Key Press')
+  const transparent = behaviorNamed('Transparent')
+  const none = behaviorNamed('None')
+
+  const selectLayer = (id: number) => {
+    onLayerChange(id)
+    setListening(false)
+    setRenaming(false)
+  }
+  const select = (positions: number[]) => {
+    setSelected(positions)
+    setListening(false)
+  }
+  const write = async (changes: [number, BindingValue][]) => {
+    for (const [position, binding] of changes) await store.setKeyBinding(layer.id, position, binding)
+  }
+  const setAll = (binding: BindingValue) => void write(selected.map((position) => [position, binding]))
+
+  /** A single key keeps its behavior when that behavior takes a key (the tap half of a hold-tap); otherwise it becomes a plain key press. */
+  const assignKey = (value: number) => {
+    const params = { layerIds: layers.map((each) => each.id) }
+    void write(
+      selected.map((position) => {
+        const current = layer.bindings[position]
+        const behavior = current && context.behaviors.get(current.behaviorId)
+        if (selected.length === 1 && current && behavior) {
+          const editors = paramEditors(behavior, current, params)
+          const takesKey = (slot: 'param1' | 'param2') => {
+            const editor = editors[slot]
+            return editor.kind === 'described' && editor.descriptors.some((descriptor) => descriptor.valueType.case === 'hidUsage')
+          }
+          if (takesKey('param2')) return [position, { ...current, param2: value }]
+          if (takesKey('param1')) return [position, { ...current, param1: value }]
+        }
+        return [position, { behaviorId: keyPress?.id ?? current?.behaviorId ?? 0, param1: value, param2: 0 }]
+      }),
+    )
+  }
+
+  const copy = () => {
+    const taken = new Map<number, BindingValue>()
+    for (const position of selected) {
+      const binding = layer.bindings[position]
+      if (binding) taken.set(position, { behaviorId: binding.behaviorId, param1: binding.param1, param2: binding.param2 })
+    }
+    if (taken.size > 0) setClipboard(taken)
+  }
+  const paste = () => {
+    if (!clipboard) return
+    void write([...clipboard.entries()])
+    setSelected([...clipboard.keys()])
+  }
+  const copyFromLayer = (sourceId: number) => {
+    const source = keyboard.keymap.layers.find((candidate) => candidate.id === sourceId)
+    if (!source) return
+    void write(
+      selected.flatMap((position): [number, BindingValue][] => {
+        const binding = source.bindings[position]
+        return binding ? [[position, { behaviorId: binding.behaviorId, param1: binding.param1, param2: binding.param2 }]] : []
+      }),
+    )
+  }
+
+  const onKeyDown = (event: ReactKeyboardEvent) => {
+    if (listening) {
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.key === 'Escape') return setListening(false)
+      if (isModifierCode(event.code)) {
+        loneModifier.current = event.code
+        return
+      }
+      loneModifier.current = null
+      const value = keyParameterFromEvent(event)
+      if (value === null) return
+      assignKey(value)
+      setListening(false)
+      return
+    }
+    if (isTyping(event.target)) return
+    const command = event.metaKey || event.ctrlKey
+    if (command) {
+      if (event.key === 'a') {
+        event.preventDefault()
+        setSelected(keys.map((_, position) => position))
+      } else if (event.key === 'c' && selected.length > 0) {
+        event.preventDefault()
+        copy()
+      } else if (event.key === 'v' && clipboard && !busy) {
+        event.preventDefault()
+        paste()
+      }
+      return
+    }
+    if (event.altKey) return
+
+    if (event.key in ARROWS) {
+      event.preventDefault()
+      const from = selected[selected.length - 1] ?? 0
+      const next = selected.length === 0 ? 0 : neighborKey(keys, from, ARROWS[event.key as keyof typeof ARROWS])
+      setSelected(event.shiftKey ? [...selected.filter((each) => each !== next), next] : [next])
+    } else if (event.key === 'Enter' && selected.length > 0 && !busy) {
+      // A focused button would also act on Enter.
+      event.preventDefault()
+      setListening(true)
+    } else if ((event.key === 'Backspace' || event.key === 'Delete') && selected.length > 0 && transparent && !busy) {
+      event.preventDefault()
+      setAll({ behaviorId: transparent.id, param1: 0, param2: 0 })
+    } else if (event.key === 'x' && selected.length > 0 && none && !busy) {
+      setAll({ behaviorId: none.id, param1: 0, param2: 0 })
+    } else if (event.key === 'Escape') {
+      setSelected([])
+    } else if (event.key === 'F2') {
+      event.preventDefault()
+      setRenaming(true)
+    } else if (event.key === '/') {
+      const search = screen.current?.querySelector<HTMLInputElement>('[data-key-search]')
+      if (search) {
+        event.preventDefault()
+        search.focus()
+      }
+    } else if (/^[0-9]$/.test(event.key) && layers[Number(event.key)]) {
+      selectLayer(layers[Number(event.key)].id)
+    }
+  }
+  const onKeyUp = (event: ReactKeyboardEvent) => {
+    if (!listening || loneModifier.current !== event.code) return
+    loneModifier.current = null
+    const value = keyParameterFromEvent(event)
+    if (value === null) return
+    assignKey(value)
+    setListening(false)
+  }
+
+  const single = selected.length === 1 ? selected[0] : null
+  const binding = single === null ? undefined : layer.bindings[single]
+  const description = binding ? describeBinding(binding, context) : null
+  const quickButton = (label: string, hint: string, glyph: string, shortcut: string, onClick: () => void, disabled = false) => (
+    <button type="button" className="act" disabled={busy || disabled} onClick={onClick}>
+      <span className="glyph" aria-hidden="true">
+        {glyph}
+      </span>
+      <span>
+        {label}
+        <small>{hint}</small>
+      </span>
+      <Kbd>{shortcut}</Kbd>
+    </button>
+  )
+  const listenBanner = (
+    <div className="stack">
+      <div className="listen" role="status">
+        <i aria-hidden="true" />
+        Press the key you want here
+      </div>
+      <p className="help">
+        The next key you press is assigned. Hold modifiers with it for a combination. <Kbd>Esc</Kbd> cancels. A key the browser or the
+        keyboard keeps for itself never arrives; search for it instead.
+      </p>
+    </div>
+  )
+
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1">
-        <nav aria-label="Layers" className="flex w-44 shrink-0 flex-col gap-1 overflow-y-auto border-r border-border-subtle bg-surface-1 p-3">
-          <h2 className="px-2 pb-1 text-[11px] font-semibold uppercase tracking-wide text-fg-subtle">Layers</h2>
-          {layers.map((each) => (
-            <button
+    // Shortcuts for the whole screen, on top of its focusable controls.
+    <div ref={screen} className="body" tabIndex={-1} onKeyDown={onKeyDown} onKeyUp={onKeyUp}>
+      <Rail label="Layers">
+        <RailGroup title="Layers">
+          {layers.map((each, position) => (
+            <RailItem
               key={each.id}
-              type="button"
-              aria-current={each.id === layer.id}
-              onClick={() => setLayerId(each.id)}
-              className={`rounded-md px-2 py-1.5 text-left text-sm ${
-                each.id === layer.id ? 'bg-ink text-white' : 'text-fg-muted hover:bg-ink-soft hover:text-fg'
-              }`}
+              selected={each.id === layer.id}
+              onSelect={() => selectLayer(each.id)}
+              onDoubleClick={() => setRenaming(true)}
+              trailing={position < 10 ? <Kbd>{position}</Kbd> : undefined}
             >
               {each.label}
-            </button>
+            </RailItem>
           ))}
-          <LayerNameField
-            key={layer.id}
-            name={layer.name}
-            maxBytes={keyboard.keymap.maxLayerNameLength - 1}
-            disabled={busy}
-            onRename={(name) => void store.setLayerName(layer.id, name)}
-          />
-        </nav>
-        <div className="flex min-w-0 flex-1 items-center overflow-auto p-6">
-          <KeyboardView keys={keys} layer={layer} context={describeContext(keyboard)} selected={selected} onSelect={setSelected} />
-        </div>
-      </div>
-
-      <section aria-label="Key binding" className="min-h-56 shrink-0 border-t border-border bg-surface-0 p-4 shadow-panel">
-        {binding && selected !== null ? (
-          <div className="flex flex-col gap-3">
-            <h2 className="text-sm font-semibold">
-              {layers.find((each) => each.id === layer.id)?.label} · Key {selected}
-            </h2>
-            <BindingEditor
-              key={`${layer.id}:${selected}`}
-              value={binding}
-              behaviors={keyboard.behaviors}
-              layers={layers}
+        </RailGroup>
+        <div className="mt-auto px-3">
+          {renaming ? (
+            <TextField
+              key={layer.id}
+              label="Layer name"
+              value={layer.name}
+              placeholder="Unnamed"
               disabled={busy}
-              onChange={(next) => void store.setKeyBinding(layer.id, selected, next)}
+              autoFocus
+              hint="Enter to apply. A name cannot be cleared once set."
+              check={tooLongFor(keyboard.keymap.maxLayerNameLength - 1)}
+              onCommit={(name) => {
+                if (name.trim() !== '') void store.setLayerName(layer.id, name.trim())
+                setRenaming(false)
+              }}
             />
+          ) : (
+            <button type="button" className="btn sm ghost -ml-3" onClick={() => setRenaming(true)}>
+              Rename this layer <Kbd>F2</Kbd>
+            </button>
+          )}
+        </div>
+      </Rail>
+
+      <main className="panel main">
+        <KeyboardView
+          keys={keys}
+          layer={layer}
+          context={context}
+          selected={selected}
+          listening={listening ? single : null}
+          multiple
+          onSelect={select}
+        >
+          <div className="hints">
+            <span>
+              <Kbd>←</Kbd>
+              <Kbd>↑</Kbd>
+              <Kbd>↓</Kbd>
+              <Kbd>→</Kbd>Move
+            </span>
+            <span>
+              <Kbd>Enter</Kbd>Assign by pressing a key
+            </span>
+            <span>
+              <Kbd>/</Kbd>Search keys
+            </span>
+            <span>Drag to select several</span>
+            <span>
+              <Kbd>?</Kbd>All shortcuts
+            </span>
           </div>
-        ) : (
-          <p className="text-sm text-fg-muted">Select a key to change what it does. Changes apply to the keyboard at once.</p>
-        )}
-      </section>
+        </KeyboardView>
+      </main>
+
+      {selected.length === 0 && (
+        <Inspector
+          label="Key binding"
+          empty={
+            <div className="stack items-center">
+              <strong className="text-fg">Select a key</strong>
+              <span>Click one, or drag across several to change them together.</span>
+              <span>Changes apply to the keyboard at once.</span>
+            </div>
+          }
+        />
+      )}
+
+      {single !== null && binding && description && (
+        <Inspector
+          label="Key binding"
+          title={[description.primary, description.secondary].filter(Boolean).join(' / ') || 'Nothing'}
+          subtitle={`${layerLabel} · Key ${single}`}
+          footer="Changes reach the keyboard at once. Save keeps them after a restart."
+        >
+          {listening ? (
+            listenBanner
+          ) : (
+            <>
+              <div className="hstack flex-wrap">
+                <button type="button" className="btn sm" disabled={busy} onClick={() => setListening(true)}>
+                  Press a key <Kbd>Enter</Kbd>
+                </button>
+                {transparent && (
+                  <button type="button" className="btn sm" disabled={busy} onClick={() => setAll({ behaviorId: transparent.id, param1: 0, param2: 0 })}>
+                    Fall through <Kbd>⌫</Kbd>
+                  </button>
+                )}
+              </div>
+              <BindingEditor
+                key={`${layer.id}:${single}`}
+                value={binding}
+                behaviors={keyboard.behaviors}
+                layers={layers}
+                disabled={busy}
+                onChange={(next) => void store.setKeyBinding(layer.id, single, next)}
+              />
+            </>
+          )}
+        </Inspector>
+      )}
+
+      {selected.length > 1 && (
+        <Inspector
+          label="Key binding"
+          title={`${selected.length} keys selected`}
+          subtitle={layerLabel}
+          footer="Shift-click adds or removes one key. Esc clears the selection."
+        >
+          {listening ? (
+            listenBanner
+          ) : (
+            <>
+              <Section title="Set all of them to">
+                {transparent &&
+                  quickButton('Fall through', 'Use whatever the layer below has', '▽', '⌫', () =>
+                    setAll({ behaviorId: transparent.id, param1: 0, param2: 0 }),
+                  )}
+                {none && quickButton('Nothing', 'The key does nothing on this layer', '✕', 'X', () => setAll({ behaviorId: none.id, param1: 0, param2: 0 }))}
+                {quickButton('One key', 'Press Enter, then the key', 'A', 'Enter', () => setListening(true))}
+              </Section>
+              <Section title="Or move what they have">
+                <div className="hstack flex-wrap">
+                  <button type="button" className="btn sm" onClick={copy}>
+                    Copy <Kbd>⌘C</Kbd>
+                  </button>
+                  <button type="button" className="btn sm" disabled={busy || !clipboard} onClick={paste}>
+                    Paste <Kbd>⌘V</Kbd>
+                  </button>
+                </div>
+                <SelectField
+                  label="Copy these keys from another layer"
+                  value={-1}
+                  options={[{ value: -1, label: 'Choose a layer' }, ...layers.filter((each) => each.id !== layer.id).map((each) => ({ value: each.id, label: each.label }))]}
+                  disabled={busy}
+                  onChange={(id) => id !== -1 && copyFromLayer(id)}
+                />
+              </Section>
+              <Section title="Or give them all one behavior">
+                <BindingEditor
+                  key={`${layer.id}:${selected.join(',')}`}
+                  value={layer.bindings[selected[0]] ?? { behaviorId: 0, param1: 0, param2: 0 }}
+                  behaviors={keyboard.behaviors}
+                  layers={layers}
+                  disabled={busy}
+                  onChange={setAll}
+                />
+              </Section>
+            </>
+          )}
+        </Inspector>
+      )}
     </div>
   )
 }

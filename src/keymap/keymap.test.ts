@@ -118,7 +118,7 @@ describe('describeBinding', () => {
   })
 
   it('falls back to the behavior name, and to its id when the behavior is unknown', () => {
-    expect(describeIt('rsr_scroll')).toEqual({ primary: 'rsr_scroll', tone: 'action' })
+    expect(describeIt('rsr_scroll')).toEqual({ primary: 'Rsr scroll', tone: 'action' })
     expect(describeBinding({ behaviorId: 9999, param1: 0, param2: 0 }, context)).toEqual({ primary: '#9999', tone: 'unknown' })
   })
 

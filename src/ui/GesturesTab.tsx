@@ -16,9 +16,9 @@ import {
   isValidPattern,
   MAX_STROKES,
 } from '../subsystems/dax-gesture'
-import { BindingEditor, NumberField } from './BindingEditor'
+import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
-import { labelClass, Toggle } from './fields'
+import { Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, Switch } from './kit'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -40,43 +40,21 @@ const loadGestures = (session: DeviceSession) => connect(session).load()
 
 const ARROWS: Record<GestureDirection, string> = { up: '↑', down: '↓', left: '←', right: '→' }
 const arrows = (pattern: GestureDirection[]) => pattern.map((direction) => ARROWS[direction]).join(' ')
+const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
+const inWords = (pattern: GestureDirection[]) => capitalize(pattern.join(', then '))
 
-const buttonClass = 'rounded-md border border-border px-2 py-1 text-xs disabled:opacity-40'
-
-function LayerChecks(props: {
-  legend: string
-  hint: string
-  mask: number
-  layers: { id: number; label: string }[]
-  disabled: boolean
-  onChange(mask: number): void
-}) {
-  return (
-    <fieldset className="flex flex-col gap-1">
-      <legend className={labelClass}>{props.legend}</legend>
-      <p className="text-xs text-fg-subtle">{props.hint}</p>
-      <div className="grid grid-cols-2 gap-1 pt-1">
-        {props.layers.map((layer, position) => {
-          // Bits are layer positions in keymap order, not layer ids.
-          const bit = 2 ** position
-          const checked = Math.floor(props.mask / bit) % 2 === 1
-          return (
-            <Toggle
-              key={layer.id}
-              label={layer.label}
-              checked={checked}
-              disabled={props.disabled}
-              onChange={(value) => props.onChange(props.mask + (value ? bit : -bit))}
-            />
-          )
-        })}
-      </div>
-    </fieldset>
-  )
+function Strokes({ pattern, large }: { pattern: GestureDirection[]; large?: boolean }) {
+  return pattern.map((direction, position) => (
+    // A stroke has no identity beyond its place in the pattern.
+    <span key={position} className={large ? 'stroke lg' : 'stroke'} aria-hidden="true">
+      {ARROWS[direction]}
+    </span>
+  ))
 }
 
 export function GesturesTab({ keyboard, store, busy, revision }: Props) {
   const { data: config, refresh } = useDeviceData(store, revision, loadGestures)
+  const [view, setView] = useState<'set' | 'recognition' | 'live'>('set')
   const [profileIndex, setProfileIndex] = useState(0)
   const [slotIndex, setSlotIndex] = useState<number | null>(null)
   const [live, setLive] = useState(false)
@@ -140,7 +118,7 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
 
   if (!config) return <p className="p-6 text-sm text-fg-muted">Reading gesture settings…</p>
   if (config.profiles.length === 0) {
-    return <p className="p-6 text-sm text-fg-muted">This firmware declares no gesture profiles.</p>
+    return <p className="p-6 text-sm text-fg-muted">This firmware declares no gesture sets.</p>
   }
 
   const layers = layerLabels(keyboard)
@@ -177,151 +155,232 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
   }
   const firedGesture = seen?.firedSlot === null || seen?.firedSlot === undefined ? null : config.slots[seen.firedSlot]
 
+  const setName = capitalize(profile.name)
+  const capturing = selected !== null && capture?.index === selected.index ? capture : null
+
   return (
-    <div className="flex min-h-0 flex-1">
-      <aside className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border-subtle bg-surface-1 p-4">
-        <nav aria-label="Gesture sets" className="flex flex-col gap-1">
-          <h2 className={labelClass}>Gesture sets</h2>
+    <div className="body">
+      <Rail label="Gesture sets">
+        <RailGroup title="Sets">
           {config.profiles.map((each) => (
-            <button
+            <RailItem
               key={each.index}
-              type="button"
-              aria-current={each.index === profile.index}
-              onClick={() => {
+              selected={view === 'set' && each.index === profile.index}
+              onSelect={() => {
+                setView('set')
                 setProfileIndex(each.index)
                 setSlotIndex(null)
               }}
-              className={`rounded-md px-2 py-1.5 text-left font-mono text-sm ${
-                each.index === profile.index ? 'bg-ink text-white' : 'text-fg-muted hover:bg-ink-soft hover:text-fg'
-              }`}
+              trailing={<span className="meta">{config.slots.filter((gesture) => gesture?.profile === each.index).length}</span>}
             >
-              {each.name}
-            </button>
+              {capitalize(each.name)}
+            </RailItem>
           ))}
-        </nav>
+        </RailGroup>
+        <RailGroup title="All sets">
+          <RailItem selected={view === 'recognition'} onSelect={() => setView('recognition')}>
+            Recognition
+          </RailItem>
+          <RailItem selected={view === 'live'} onSelect={() => setView('live')}>
+            Live view
+          </RailItem>
+        </RailGroup>
+      </Rail>
 
-        <section aria-label="Recognition" className="flex flex-col gap-3 border-t border-border-subtle pt-4">
-          <h2 className={labelClass}>Recognition, all sets</h2>
-          <NumberField label="Stroke length" value={config.tuning.strokeSize} min={10} max={10000} disabled={busy} onCommit={(value) => tune('strokeSize', value)} />
-          <NumberField label="Fire after a pause of (ms)" value={config.tuning.idleMs} min={0} max={10000} disabled={busy} onCommit={(value) => tune('idleMs', value)} />
-          <NumberField label="Ignore movement after firing (ms)" value={config.tuning.cooldownMs} min={0} max={10000} disabled={busy} onCommit={(value) => tune('cooldownMs', value)} />
-          <NumberField label="Forget a half-drawn stroke after (ms)" value={config.tuning.partialMs} min={0} max={10000} disabled={busy} onCommit={(value) => tune('partialMs', value)} />
-          <Toggle label="Fire without waiting when no longer gesture starts the same way" checked={config.tuning.eager} disabled={busy} onChange={(value) => tune('eager', value)} />
-        </section>
+      {view === 'set' && (
+        <main className="panel main">
+          <ScreenHead title={setName}>Draw on the trackball while this set applies to run one of its gestures.</ScreenHead>
 
-        <section aria-label="Live view" className="flex flex-col gap-2 border-t border-border-subtle pt-4">
-          <h2 className={labelClass}>Live view</h2>
-          <Toggle label="Show what the keyboard recognizes" checked={live} disabled={busy} onChange={toggleLive} />
-          {live && (
-            <p role="status" className="min-h-12 rounded-md bg-ink-soft p-2 font-mono text-sm">
-              {seen ? (
-                <>
-                  <span className="text-base">{arrows(seen.pattern) || '…'}</span>
-                  <span className="block text-xs text-fg-muted">
-                    {firedGesture ? `Fired: ${describeBinding(firedGesture.binding, context).primary}` : 'No gesture fired yet'}
-                  </span>
-                </>
-              ) : (
-                <span className="text-xs text-fg-muted">Draw a gesture with its key held.</span>
-              )}
-            </p>
-          )}
-        </section>
-      </aside>
-
-      <div className="flex min-w-0 flex-1 flex-col gap-6 overflow-auto p-6">
-        <section aria-label={`Set ${profile.name}`} className="flex flex-wrap gap-8">
-          <LayerChecks
-            legend="Applies while one of these layers is active"
-            hint="The set on the highest active layer wins."
-            mask={profile.layers}
-            layers={layers}
-            disabled={busy}
-            onChange={(mask) => void write((api) => api.setProfile(profile.index, 'layers', mask))}
-          />
-          <LayerChecks
-            legend="Only while all of these are active too"
-            hint="Lets two sets share a layer and differ by what else is on."
-            mask={profile.requireLayers}
-            layers={layers}
-            disabled={busy}
-            onChange={(mask) => void write((api) => api.setProfile(profile.index, 'requireLayers', mask))}
-          />
-          <div className="pt-5">
-            <Toggle
-              label="Hold the pointer still while this set applies"
+          <Section title="When it applies" className="max-w-[760px]">
+            <LayerPicker
+              label="While one of these layers is active"
+              hint="When several sets match, the one on the highest active layer wins."
+              mask={profile.layers}
+              layers={layers}
+              disabled={busy}
+              onChange={(mask) => void write((api) => api.setProfile(profile.index, 'layers', mask))}
+            />
+            <LayerPicker
+              label="Only if all of these are active too"
+              hint="Lets two sets share a layer and differ by what else is on."
+              mask={profile.requireLayers}
+              layers={layers}
+              disabled={busy}
+              onChange={(mask) => void write((api) => api.setProfile(profile.index, 'requireLayers', mask))}
+            />
+            <Switch
+              label="Keep the pointer still while this set applies"
               checked={profile.suppressMovement}
               disabled={busy}
               onChange={(value) => void write((api) => api.setProfile(profile.index, 'suppressMovement', value))}
             />
-          </div>
-        </section>
+          </Section>
 
-        <section aria-label="Gestures" className="flex flex-col gap-2">
-          <div className="flex items-center gap-3">
-            <h2 className={labelClass}>Gestures</h2>
-            <button type="button" disabled={busy || freeSlot < 0} onClick={addGesture} className={buttonClass}>
-              Add gesture
-            </button>
-            {freeSlot < 0 && <span className="text-xs text-fg-subtle">All {config.slots.length} slots are in use.</span>}
-          </div>
-          <ul className="flex flex-wrap gap-2">
-            {gestures.map(({ gesture, index }) => {
-              const description = describeBinding(gesture.binding, context)
-              const legend = [description.secondary, description.primary].filter(Boolean).join(' ')
-              return (
-                <li key={index}>
-                  <button
-                    type="button"
-                    aria-pressed={index === selected?.index}
-                    aria-label={`Gesture ${arrows(gesture.pattern)}: ${legend}`}
-                    onClick={() => setSlotIndex(index)}
-                    className={`flex h-12 min-w-40 items-center justify-between gap-3 rounded-lg border bg-surface-0 px-3 font-mono text-sm ${
-                      index === selected?.index ? 'border-accent ring-2 ring-accent-ring' : 'border-border hover:border-border-strong'
-                    }`}
-                  >
-                    <span className="text-base">{arrows(gesture.pattern)}</span>
-                    <span className="truncate text-xs text-fg-muted">{legend}</span>
-                  </button>
-                </li>
-              )
-            })}
-            {gestures.length === 0 && <li className="text-sm text-fg-muted">This set has no gestures.</li>}
-          </ul>
-        </section>
+          <Section
+            title="Gestures"
+            className="max-w-[760px]"
+            action={
+              <button type="button" className="btn sm" disabled={busy || freeSlot < 0} onClick={addGesture}>
+                Add gesture
+              </button>
+            }
+          >
+            {freeSlot < 0 && <span className="help">All {config.slots.length} gestures the keyboard can hold are in use.</span>}
+            <ul className="stack gap-1.5">
+              {gestures.map(({ gesture, index }) => {
+                const description = describeBinding(gesture.binding, context)
+                const legend = [description.secondary, description.primary].filter(Boolean).join(' ')
+                return (
+                  <li key={index}>
+                    <button
+                      type="button"
+                      aria-pressed={index === selected?.index}
+                      aria-label={`Gesture ${arrows(gesture.pattern)}: ${legend}`}
+                      onClick={() => setSlotIndex(index)}
+                      className={`item ${index === selected?.index ? 'on' : ''}`}
+                    >
+                      <span className="flex min-w-[72px] flex-wrap gap-1">
+                        <Strokes pattern={gesture.pattern} />
+                      </span>
+                      <span className="what mono min-w-0 truncate">{legend || 'Nothing'}</span>
+                      <span className="kind whitespace-nowrap">{context.behaviors.get(gesture.binding.behaviorId)?.displayName}</span>
+                    </button>
+                  </li>
+                )
+              })}
+              {gestures.length === 0 && <li className="help">This set has no gestures yet.</li>}
+            </ul>
+          </Section>
+        </main>
+      )}
 
-        {selected && (
-          <section aria-label="Gesture" className="flex flex-col gap-4 rounded-xl border border-border bg-surface-0 p-4">
-            <div className="flex items-center justify-between">
-              <h2 className="font-mono text-sm font-semibold">{arrows(selected.gesture.pattern)}</h2>
+      {view === 'recognition' && (
+        <main className="panel main">
+          <ScreenHead title="Recognition">How the keyboard reads a movement as a gesture. These apply to every set.</ScreenHead>
+          <section aria-label="Recognition" className="stack max-w-[760px] gap-5">
+            <div className="two gap-x-6 gap-y-5">
+              <NumberField
+                label="Stroke length"
+                unit="counts"
+                hint="How far the ball rolls in one direction before it counts as a stroke."
+                value={config.tuning.strokeSize}
+                min={10}
+                max={10000}
+                disabled={busy}
+                onCommit={(value) => tune('strokeSize', value)}
+              />
+              <NumberField
+                label="Fire after a pause of"
+                unit="ms"
+                hint="A gesture runs once the ball has been still this long."
+                value={config.tuning.idleMs}
+                min={0}
+                max={10000}
+                disabled={busy}
+                onCommit={(value) => tune('idleMs', value)}
+              />
+              <NumberField
+                label="Ignore movement after firing"
+                unit="ms"
+                hint="Keeps the tail of one gesture from starting the next."
+                value={config.tuning.cooldownMs}
+                min={0}
+                max={10000}
+                disabled={busy}
+                onCommit={(value) => tune('cooldownMs', value)}
+              />
+              <NumberField
+                label="Forget a half-drawn stroke after"
+                unit="ms"
+                hint="A stroke that stalls before reaching full length is dropped."
+                value={config.tuning.partialMs}
+                min={0}
+                max={10000}
+                disabled={busy}
+                onCommit={(value) => tune('partialMs', value)}
+              />
+            </div>
+            <div className="field">
+              <Switch
+                label="Fire without waiting when no longer gesture starts the same way"
+                checked={config.tuning.eager}
+                disabled={busy}
+                onChange={(value) => tune('eager', value)}
+              />
+              <span className="help">Off, every gesture waits for the pause, even when nothing longer could follow.</span>
+            </div>
+          </section>
+        </main>
+      )}
+
+      {view === 'live' && (
+        <main className="panel main">
+          <ScreenHead title="Live view">Watch the strokes as the keyboard reads them, to see why a gesture does or does not run.</ScreenHead>
+          <section aria-label="Live view" className="stack max-w-[760px] gap-5">
+            <Switch label="Show what the keyboard recognizes" checked={live} disabled={busy} onChange={toggleLive} />
+            {live && (
+              <div role="status" className="card min-h-[132px] justify-center">
+                {seen ? (
+                  <>
+                    <div className="hstack min-h-[38px] flex-wrap">
+                      {seen.pattern.length > 0 ? <Strokes pattern={seen.pattern} large /> : <span className="help">…</span>}
+                      <span className="sr-only">{arrows(seen.pattern)}</span>
+                    </div>
+                    {firedGesture ? (
+                      <h2 className="mono">Fired: {describeBinding(firedGesture.binding, context).primary}</h2>
+                    ) : (
+                      <span className="help">No gesture fired yet</span>
+                    )}
+                  </>
+                ) : (
+                  <span className="help">Draw a gesture with its key held.</span>
+                )}
+              </div>
+            )}
+          </section>
+        </main>
+      )}
+
+      {view === 'set' &&
+        (selected ? (
+          <Inspector
+            label="Gesture"
+            title={inWords(selected.gesture.pattern)}
+            subtitle={`${setName} set`}
+            footer={
               <button
                 type="button"
+                className="btn danger self-start"
                 disabled={busy}
                 onClick={() => {
                   setSlotIndex(null)
                   void write((api) => api.setSlot(selected.index, null))
                 }}
-                className={buttonClass}
               >
-                Remove
+                Remove gesture
               </button>
-            </div>
-
-            <fieldset className="flex flex-col gap-2">
-              <legend className={labelClass}>
-                Strokes, {selected.gesture.pattern.length} of {MAX_STROKES}
-              </legend>
-              <div className="flex flex-wrap items-center gap-2 pt-1">
+            }
+          >
+            <Section title="Shape">
+              <div className="hstack flex-wrap rounded-[10px] bg-[#f7f8fa] p-4">
+                <Strokes pattern={selected.gesture.pattern} large />
+                <span className="help ml-2">
+                  {selected.gesture.pattern.length} of {MAX_STROKES} strokes
+                </span>
+              </div>
+              <div className="hstack">
+                <span className="help">Add</span>
                 {GESTURE_DIRECTIONS.map((direction) => {
                   const next = [...selected.gesture.pattern, direction]
+                  const allowed = isValidPattern(next)
                   return (
                     <button
                       key={direction}
                       type="button"
                       aria-label={`Add a stroke ${direction}`}
-                      disabled={busy || !isValidPattern(next)}
+                      disabled={busy || !allowed}
                       onClick={() => changeGesture(selected.index, { ...selected.gesture, pattern: next })}
-                      className="size-9 rounded-md border border-border text-base disabled:opacity-40"
+                      className={`sq ${allowed ? '' : 'off'}`}
                     >
                       {ARROWS[direction]}
                     </button>
@@ -329,43 +388,39 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
                 })}
                 <button
                   type="button"
+                  className="btn sm ghost ml-auto"
                   disabled={busy || selected.gesture.pattern.length <= 1}
                   onClick={() => changeGesture(selected.index, { ...selected.gesture, pattern: selected.gesture.pattern.slice(0, -1) })}
-                  className={buttonClass}
                 >
-                  Remove last stroke
+                  Undo
                 </button>
               </div>
-              <div className="flex items-center gap-2">
-                {capture?.index === selected.index ? (
-                  <>
-                    <span role="status" className="font-mono text-sm">
-                      Draw now, then pause: {arrows(capture.drawn) || '…'}
+              {capturing ? (
+                <>
+                  <div className="listen flex-wrap" role="status">
+                    <i aria-hidden="true" />
+                    Draw now, then pause
+                    <span className="hstack flex-wrap gap-1">
+                      <Strokes pattern={capturing.drawn} />
+                      <span className="sr-only">{arrows(capturing.drawn)}</span>
                     </span>
-                    <button
-                      type="button"
-                      onClick={() => void store.use((session) => connect(session).cancelCapture())}
-                      className={buttonClass}
-                    >
-                      Cancel
-                    </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    disabled={busy || capture !== null}
-                    onClick={() => beginCapture(selected.index, selected.gesture)}
-                    className={buttonClass}
-                  >
-                    Draw it on the trackball
+                  </div>
+                  <button type="button" className="btn" onClick={() => void store.use((session) => connect(session).cancelCapture())}>
+                    Cancel
                   </button>
-                )}
-              </div>
-              <p className="text-xs text-fg-subtle">A stroke cannot repeat the one before it: a long stroke is still one stroke.</p>
-            </fieldset>
+                </>
+              ) : (
+                <button type="button" className="btn" disabled={busy || capture !== null} onClick={() => beginCapture(selected.index, selected.gesture)}>
+                  Draw it on the trackball
+                </button>
+              )}
+              <span className="help">
+                Draw without holding a key, then pause. The shape replaces the one above. A stroke cannot repeat the one before it: a long stroke is
+                still one stroke.
+              </span>
+            </Section>
 
-            <fieldset className="flex flex-col gap-2">
-              <legend className={labelClass}>Action</legend>
+            <Section title="What it does">
               <BindingEditor
                 key={selected.index}
                 value={selected.gesture.binding}
@@ -374,10 +429,20 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
                 disabled={busy}
                 onChange={(binding) => changeGesture(selected.index, { ...selected.gesture, binding })}
               />
-            </fieldset>
-          </section>
-        )}
-      </div>
+              <span className="help">One behavior per gesture. For several actions, make a macro and choose it here.</span>
+            </Section>
+          </Inspector>
+        ) : (
+          <Inspector
+            label="Gesture"
+            empty={
+              <div className="stack items-center">
+                <strong className="text-fg">Select a gesture</strong>
+                <span>Change its shape and what it does here, or add a new one to this set.</span>
+              </div>
+            }
+          />
+        ))}
     </div>
   )
 }

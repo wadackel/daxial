@@ -1,11 +1,12 @@
 import { useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { Binding as RsrBindingMessage } from '../gen/cormoran/rsr/custom_pb.js'
-import { describeBinding } from '../keymap/describe'
+import { type BindingDescription, describeBinding } from '../keymap/describe'
 import { isTwoAxisBehavior } from '../keymap/two-axis'
 import type { RotationDirection, RsrBinding } from '../subsystems/rsr'
-import { BindingEditor, NumberField } from './BindingEditor'
+import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
+import { Inspector, NumberField, ScreenHead } from './kit'
 
 interface Props {
   keyboard: ConnectedKeyboard
@@ -34,15 +35,29 @@ const same = (a: RsrBinding, b: RsrBinding) =>
 
 const directionLabel = { cw: 'Clockwise', ccw: 'Counterclockwise' } as const
 
+const SENSOR_NAMES: Record<string, string> = { encoder_left: 'Left encoder', encoder_right: 'Right encoder' }
+
+/** The firmware reports devicetree node names; the screen shows them as words. */
+const humanize = (name: string) => {
+  const words = name.replace(/[_-]+/g, ' ').trim().toLowerCase()
+  return SENSOR_NAMES[name] ?? words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+const phrase = (description: BindingDescription) => [description.secondary, description.primary].filter(Boolean).join(' ')
+
 export function EncodersTab({ keyboard, store, busy }: Props) {
   const [selection, setSelection] = useState<Selection | null>(null)
   const [draft, setDraft] = useState<RsrBinding | null>(null)
 
   if (!keyboard.encoders) {
     return (
-      <p className="p-6 text-sm text-fg-muted">
-        This firmware has no runtime encoder bindings. Build it with the runtime sensor rotate module to edit them here.
-      </p>
+      <div className="body">
+        <main className="panel main center">
+          <p className="help max-w-[420px] text-center">
+            This firmware has no runtime encoder bindings. Build it with the runtime sensor rotate module to edit them here.
+          </p>
+        </main>
+      </div>
     )
   }
 
@@ -61,26 +76,38 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
   const current = selection ? stored(selection) : null
   const behavior = draft ? context.behaviors.get(draft.behaviorId) : undefined
   const tapTooShort = !!draft && !!behavior && isTwoAxisBehavior(behavior.displayName) && draft.tapMs < POINTER_MIN_TAP_MS
-  const sensorName = (index: number) => keyboard.encoders?.find((encoder) => encoder.sensor.index === index)?.sensor.name
+  const sensorName = (index: number) => keyboard.encoders?.find((encoder) => encoder.sensor.index === index)?.sensor.name ?? ''
+  const selectionKey = selection ? `${selection.sensorIndex}:${selection.layer}:${selection.direction}` : ''
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
-      <div className="flex min-h-0 flex-1 flex-wrap content-start gap-4 overflow-auto p-6">
-        {keyboard.encoders.map((encoder) => (
-          <section key={encoder.sensor.index} aria-label={encoder.sensor.name} className="rounded-xl border border-border bg-surface-0 p-4">
-            <h2 className="pb-2 font-mono text-sm font-semibold">{encoder.sensor.name}</h2>
-            <table className="border-separate border-spacing-x-2 border-spacing-y-1 text-sm">
-              <thead>
-                <tr className="text-left text-[11px] uppercase tracking-wide text-fg-subtle">
-                  <th scope="col" className="font-semibold">Layer</th>
-                  <th scope="col" className="font-semibold">↻ Clockwise</th>
-                  <th scope="col" className="font-semibold">↺ Counterclockwise</th>
-                </tr>
-              </thead>
-              <tbody>
-                {layers.map((layer) => (
-                  <tr key={layer.id}>
-                    <th scope="row" className="pr-2 text-left font-normal text-fg-muted">{layer.label}</th>
+    <div className="body">
+      <main className="panel main">
+        <ScreenHead title="Encoders">What each turn does, layer by layer. Select a cell to change it.</ScreenHead>
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(400px,1fr))] gap-[14px]">
+          {keyboard.encoders.map((encoder) => (
+            <section key={encoder.sensor.index} aria-label={humanize(encoder.sensor.name)} className="card">
+              <h2>{humanize(encoder.sensor.name)}</h2>
+              {/* A real table cannot take the grid: giving its rows another display drops their table semantics in some browsers. */}
+              <div role="table" aria-label={humanize(encoder.sensor.name)} className="tbl">
+                <div role="row" className="contents">
+                  <span role="columnheader" className="caps">
+                    Layer
+                  </span>
+                  <span role="columnheader" className="caps">
+                    Clockwise
+                  </span>
+                  <span role="columnheader" className="caps">
+                    Counterclockwise
+                  </span>
+                </div>
+                {layers.map((layer, position) => (
+                  <div key={layer.id} role="row" className="contents">
+                    <span role="rowheader" className="lname truncate">
+                      <span className="n mono" aria-hidden="true">
+                        {position}
+                      </span>
+                      {layer.label}
+                    </span>
                     {(['cw', 'ccw'] as const).map((direction) => {
                       const target = { sensorIndex: encoder.sensor.index, layer: layer.id, direction }
                       const binding = stored(target)
@@ -90,92 +117,89 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
                         selection.layer === target.layer &&
                         selection.direction === direction
                       return (
-                        <td key={direction}>
+                        <span key={direction} role="cell" className="min-w-0">
                           <button
                             type="button"
                             aria-pressed={isSelected}
                             aria-label={`${encoder.sensor.name}, ${layer.label}, ${directionLabel[direction]}: ${description.secondary ?? ''} ${description.primary}, tap ${binding.tapMs} ms`}
                             onClick={() => select(target)}
-                            className={`flex h-9 w-40 items-center justify-between gap-2 rounded-md border px-2 font-mono text-xs ${
-                              isSelected ? 'border-accent ring-2 ring-accent-ring' : 'border-border hover:border-border-strong'
-                            }`}
+                            className={`cell block truncate ${isSelected ? 'on' : ''}`}
                           >
-                            <span className="truncate">
-                              {description.secondary ? `${description.secondary} ` : ''}
-                              {description.primary}
-                            </span>
-                            <span className="shrink-0 text-fg-subtle">{binding.tapMs} ms</span>
+                            {phrase(description)}
                           </button>
-                        </td>
+                        </span>
                       )
                     })}
-                  </tr>
+                  </div>
                 ))}
-              </tbody>
-            </table>
-          </section>
-        ))}
-      </div>
-
-      <section aria-label="Encoder binding" className="min-h-56 shrink-0 border-t border-border bg-surface-0 p-4 shadow-panel">
-        {selection && draft && current ? (
-          <div className="flex flex-col gap-3">
-            <h2 className="text-sm font-semibold">
-              {sensorName(selection.sensorIndex)} · {layers.find((layer) => layer.id === selection.layer)?.label} ·{' '}
-              {directionLabel[selection.direction]}
-            </h2>
-            <div className="flex flex-wrap items-start gap-6">
-              <BindingEditor
-                key={`${selection.sensorIndex}:${selection.layer}:${selection.direction}`}
-                liveNumbers
-                value={draft}
-                behaviors={keyboard.behaviors}
-                layers={layers}
-                disabled={busy}
-                onChange={(next) => setDraft({ ...next, tapMs: draft.tapMs })}
-              />
-              <div className="flex flex-col gap-1">
-                <NumberField
-                  key={`${selection.sensorIndex}:${selection.layer}:${selection.direction}`}
-                  label="Tap duration (ms)"
-                  value={draft.tapMs}
-                  min={0}
-                  max={1000}
-                  disabled={busy}
-                  live
-                  onCommit={(tapMs) => setDraft({ ...draft, tapMs })}
-                />
-                {tapTooShort && (
-                  <p className="max-w-60 rounded-md bg-warning-soft p-2 text-xs text-warning">
-                    Below {POINTER_MIN_TAP_MS} ms this behavior produces no movement. Use {POINTER_MIN_TAP_MS} or more.
-                  </p>
-                )}
               </div>
+            </section>
+          ))}
+        </div>
+      </main>
+
+      {selection && draft && current ? (
+        <Inspector
+          label="Encoder binding"
+          title={phrase(describeBinding(current, context)) || 'Nothing'}
+          subtitle={`${humanize(sensorName(selection.sensorIndex))} · ${layers.find((layer) => layer.id === selection.layer)?.label ?? ''} · ${directionLabel[selection.direction].toLowerCase()}`}
+          footer={
+            <>
+              <div className="hstack">
+                <button
+                  type="button"
+                  disabled={busy || same(draft, current)}
+                  onClick={() => void store.setEncoderBinding({ ...selection, binding: draft })}
+                  className="btn primary flex-1"
+                >
+                  Write to keyboard
+                </button>
+                <button type="button" disabled={busy || same(draft, current)} onClick={() => setDraft(current)} className="btn">
+                  Revert
+                </button>
+              </div>
+              <span>Encoder changes are stored the moment they are written. Discard does not undo them.</span>
+            </>
+          }
+        >
+          <BindingEditor
+            key={selectionKey}
+            liveNumbers
+            value={draft}
+            behaviors={keyboard.behaviors}
+            layers={layers}
+            disabled={busy}
+            onChange={(next) => setDraft({ ...next, tapMs: draft.tapMs })}
+          />
+          <NumberField
+            key={`tap:${selectionKey}`}
+            label="Hold time"
+            unit="ms"
+            value={draft.tapMs}
+            min={0}
+            max={1000}
+            disabled={busy}
+            live
+            onCommit={(tapMs) => setDraft({ ...draft, tapMs })}
+          />
+          {tapTooShort && (
+            <p className="note">
+              Below {POINTER_MIN_TAP_MS} ms this turn does nothing. Use a hold time of {POINTER_MIN_TAP_MS} ms or more.
+            </p>
+          )}
+        </Inspector>
+      ) : (
+        <Inspector
+          label="Encoder binding"
+          empty={
+            <div className="stack items-center">
+              <strong className="text-fg">Select a rotation</strong>
+              <span>Pick a cell to change what that turn does on that layer.</span>
+              <span>Nothing reaches the keyboard until you write it.</span>
             </div>
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                disabled={busy || same(draft, current)}
-                onClick={() => void store.setEncoderBinding({ ...selection, binding: draft })}
-                className="h-8 rounded-md bg-ink px-3 text-sm font-medium text-white disabled:opacity-40"
-              >
-                Write to keyboard
-              </button>
-              <button
-                type="button"
-                disabled={busy || same(draft, current)}
-                onClick={() => setDraft(current)}
-                className="h-8 rounded-md border border-border px-3 text-sm disabled:opacity-40"
-              >
-                Reset
-              </button>
-              <p className="text-xs text-fg-subtle">Encoder bindings are stored on the keyboard as soon as they are written.</p>
-            </div>
-          </div>
-        ) : (
-          <p className="text-sm text-fg-muted">Select a rotation to change what it does on that layer.</p>
-        )}
-      </section>
+          }
+        />
+      )}
     </div>
   )
 }

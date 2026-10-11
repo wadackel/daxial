@@ -1,3 +1,4 @@
+import { type MouseEvent as ReactMouseEvent, type ReactNode, useRef, useState } from 'react'
 import type { KeyPhysicalAttrs, Layer } from '../gen/keymap_pb.js'
 import { describeBinding, type DescribeContext } from '../keymap/describe'
 
@@ -5,69 +6,187 @@ interface Props {
   keys: KeyPhysicalAttrs[]
   layer: Layer
   context: DescribeContext
-  selected: number | null
-  /** Keys shown pressed together, for a screen that picks a set of keys rather than one. */
+  selected: readonly number[]
+  /** Keys that belong to the thing being edited (a combo's keys), as opposed to the selection. */
   marked?: readonly number[]
+  /** The key waiting for a key press to be assigned to it. */
+  listening?: number | null
+  /** Lets a drag select a block of keys and Shift add to the selection. */
+  multiple?: boolean
   disabled?: boolean
-  onSelect(keyPosition: number): void
+  /** Shown under the keys, inside the same panel. */
+  children?: ReactNode
+  onSelect(positions: number[]): void
 }
 
-/** Physical layouts are in hundredths of a key; rotation is in hundredths of a degree. */
-const UNIT = 0.56
-const GAP = 4
+/** Physical layouts are in hundredths of a key; a key is at most this many pixels wide. */
+const MAX_KEY_PX = 62
+/** Pixels between two keys' faces. */
+const GAP = 7
 
 const toneClass = {
-  key: 'bg-keycap-idle text-fg border-border',
-  layer: 'bg-accent-soft text-fg border-border',
-  action: 'bg-keycap-mod text-fg border-border',
-  transparent: 'bg-keycap-trans text-keycap-trans-fg border-dashed border-border',
-  none: 'bg-surface-3 text-fg-subtler border-border-subtle',
-  unknown: 'bg-danger-soft text-danger border-danger',
+  key: '',
+  layer: 'hold',
+  action: 'hold',
+  transparent: 'text-fg-subtler',
+  none: 'text-fg-subtler',
+  unknown: '!bg-danger-soft !text-danger',
 } as const
 
-const sizeClass = (text: string) => (text.length <= 2 ? 'text-base' : text.length <= 5 ? 'text-xs' : 'text-[10px]')
+/**
+ * Legend size as a share of one key's width, with the size it has on a full-width keyboard as the
+ * ceiling. The keyboard is a size container, so a narrow panel shrinks the legends with the keys
+ * instead of cutting them off.
+ */
+const legendSize = (text: string, keyShare: number) => {
+  const [share, max] = text.length <= 1 ? [0.32, 15] : text.length <= 3 ? [0.28, 13] : text.length <= 5 ? [0.22, 11] : [0.18, 10]
+  return `clamp(7px, ${(share * keyShare).toFixed(2)}cqw, ${max}px)`
+}
 
-export function KeyboardView({ keys, layer, context, selected, marked, disabled, onSelect }: Props) {
-  const width = Math.max(0, ...keys.map((key) => key.x + key.width)) * UNIT
-  const height = Math.max(0, ...keys.map((key) => key.y + key.height)) * UNIT
+interface Box {
+  left: number
+  top: number
+  width: number
+  height: number
+}
+
+/**
+ * The keyboard, sized to the room it is given so a layout always shows in one piece.
+ * With `multiple`, a drag that starts anywhere in the panel selects every key its box touches.
+ */
+export function KeyboardView({ keys, layer, context, selected, marked, listening, multiple, disabled, children, onSelect }: Props) {
+  const stage = useRef<HTMLDivElement>(null)
+  const drag = useRef<{ x: number; y: number; moved: boolean; base: readonly number[] } | null>(null)
+  // A drag that ends on the key it started on is followed by a click the selection must not undo.
+  const swallowClick = useRef(false)
+  const [box, setBox] = useState<Box | null>(null)
+
+  const width = Math.max(1, ...keys.map((key) => key.x + key.width))
+  const height = Math.max(1, ...keys.map((key) => key.y + key.height))
+  /** One key's width in the container's width units. */
+  const keyShare = (100 / width) * 100
+
+  const point = (event: ReactMouseEvent) => {
+    const bounds = stage.current!.getBoundingClientRect()
+    return { x: event.clientX - bounds.left, y: event.clientY - bounds.top }
+  }
+  const touched = (area: Box) => {
+    const bounds = stage.current!.getBoundingClientRect()
+    const hit: number[] = []
+    stage.current!.querySelectorAll<HTMLElement>('[data-key]').forEach((element) => {
+      const rect = element.getBoundingClientRect()
+      const left = rect.left - bounds.left
+      const top = rect.top - bounds.top
+      if (left < area.left + area.width && left + rect.width > area.left && top < area.top + area.height && top + rect.height > area.top) {
+        hit.push(Number(element.dataset.key))
+      }
+    })
+    return hit
+  }
+
+  const onMouseDown = (event: ReactMouseEvent) => {
+    if (!multiple || disabled || event.button !== 0) return
+    const start = point(event)
+    drag.current = { ...start, moved: false, base: event.shiftKey ? selected : [] }
+  }
+  const onMouseMove = (event: ReactMouseEvent) => {
+    const state = drag.current
+    if (!state) return
+    const now = point(event)
+    if (!state.moved && Math.abs(now.x - state.x) + Math.abs(now.y - state.y) < 5) return
+    state.moved = true
+    const area = { left: Math.min(state.x, now.x), top: Math.min(state.y, now.y), width: Math.abs(now.x - state.x), height: Math.abs(now.y - state.y) }
+    setBox(area)
+    const found = touched(area)
+    onSelect([...state.base, ...found.filter((position) => !state.base.includes(position))])
+  }
+  const endDrag = (event: ReactMouseEvent) => {
+    const state = drag.current
+    drag.current = null
+    if (!state) return
+    if (state.moved) {
+      setBox(null)
+      swallowClick.current = true
+      // The click, if one follows, arrives before this.
+      setTimeout(() => (swallowClick.current = false))
+      return
+    }
+    // A plain click on empty space clears the selection.
+    if (!(event.target as HTMLElement).closest('[data-key]') && selected.length > 0) onSelect([])
+  }
+
+  const click = (position: number, event: ReactMouseEvent) => {
+    if (swallowClick.current) return
+    if (multiple && event.shiftKey) {
+      onSelect(selected.includes(position) ? selected.filter((each) => each !== position) : [...selected, position])
+      return
+    }
+    // Clicking the only selected key lets go of it.
+    onSelect(multiple && selected.length === 1 && selected[0] === position ? [] : [position])
+  }
 
   return (
-    <div className="relative mx-auto" style={{ width, height }} role="group" aria-label="Keys">
-      {keys.map((key, position) => {
-        const binding = layer.bindings[position]
-        const description = binding ? describeBinding(binding, context) : { primary: '?', tone: 'unknown' as const }
-        const isMarked = marked?.includes(position) ?? false
-        const isSelected = position === selected || isMarked
-        const legend = [description.primary, description.secondary].filter(Boolean).join(', ') || 'no action'
-        return (
-          <button
-            key={position}
-            type="button"
-            aria-pressed={isSelected}
-            aria-label={`Key ${position}: ${legend}`}
-            disabled={disabled}
-            onClick={() => onSelect(position)}
-            className={`absolute flex flex-col items-center justify-center overflow-hidden rounded-lg border font-mono leading-tight shadow-key transition-colors hover:border-border-strong ${
-              toneClass[description.tone]
-            } ${isSelected ? 'z-10 !border-accent ring-2 ring-accent-ring' : ''} ${isMarked ? '!bg-ink !text-white' : ''}`}
-            style={{
-              left: key.x * UNIT + GAP / 2,
-              top: key.y * UNIT + GAP / 2,
-              width: key.width * UNIT - GAP,
-              height: key.height * UNIT - GAP,
-              transform: key.r ? `rotate(${key.r / 100}deg)` : undefined,
-              transformOrigin: key.r ? `${(key.rx - key.x) * UNIT}px ${(key.ry - key.y) * UNIT}px` : undefined,
-            }}
-          >
-            <span className={`max-w-full truncate px-0.5 font-medium ${sizeClass(description.primary)}`}>
-              {description.primary}
-            </span>
-            {description.secondary && (
-              <span className="max-w-full truncate px-0.5 text-[9px] text-fg-subtle">{description.secondary}</span>
-            )}
-          </button>
-        )
-      })}
+    <div
+      ref={stage}
+      className={`relative flex min-h-0 flex-1 flex-col items-center justify-center gap-7 ${multiple ? 'select-none' : ''}`}
+      onMouseDown={onMouseDown}
+      onMouseMove={onMouseMove}
+      onMouseUp={endDrag}
+      onMouseLeave={endDrag}
+    >
+      <div
+        className="relative w-full"
+        style={{ aspectRatio: `${width} / ${height}`, maxWidth: (width / 100) * MAX_KEY_PX, containerType: 'inline-size' }}
+        role="group"
+        aria-label="Keys"
+      >
+        {keys.map((key, position) => {
+          const binding = layer.bindings[position]
+          const description = binding ? describeBinding(binding, context) : { primary: '?', tone: 'unknown' as const }
+          const isMarked = marked?.includes(position) ?? false
+          const isSelected = selected.includes(position)
+          const legend = [description.primary, description.secondary].filter(Boolean).join(', ') || 'no action'
+          const state =
+            listening === position ? 'listening' : isSelected ? (selected.length > 1 ? 'sel many' : 'sel') : isMarked ? 'member' : ''
+          return (
+            <div
+              key={position}
+              className="absolute"
+              style={{
+                left: `${(key.x / width) * 100}%`,
+                top: `${(key.y / height) * 100}%`,
+                width: `${(key.width / width) * 100}%`,
+                height: `${(key.height / height) * 100}%`,
+                padding: GAP / 2,
+                transform: key.r ? `rotate(${key.r / 100}deg)` : undefined,
+                transformOrigin: key.r ? `${((key.rx - key.x) / key.width) * 100}% ${((key.ry - key.y) / key.height) * 100}%` : undefined,
+              }}
+            >
+              <button
+                type="button"
+                data-key={position}
+                aria-pressed={isSelected || isMarked}
+                aria-label={`Key ${position}: ${legend}`}
+                disabled={disabled}
+                onClick={(event) => click(position, event)}
+                className={`key size-full overflow-hidden leading-tight ${toneClass[description.tone]} ${state}`}
+                style={{ aspectRatio: 'auto' }}
+              >
+                <span className="max-w-full truncate tracking-tight" style={{ fontSize: legendSize(description.primary, keyShare) }}>
+                  {description.primary}
+                </span>
+                {description.secondary && (
+                  <span className="sub max-w-full truncate tracking-tight" style={{ fontSize: `clamp(6px, ${(0.17 * keyShare).toFixed(2)}cqw, 9px)` }}>
+                    {description.secondary}
+                  </span>
+                )}
+              </button>
+            </div>
+          )
+        })}
+      </div>
+      {children}
+      {box && <div className="marquee" style={box} />}
     </div>
   )
 }

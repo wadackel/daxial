@@ -4,21 +4,19 @@ import type { DeviceSession } from '../device/session'
 import { describeBinding, type DescribeContext } from '../keymap/describe'
 import { type BindingValue, normalizeBinding } from '../keymap/params'
 import {
-  type Combo,
   COMBO_LIMITS,
   type ComboConfig,
   comboConfigOf,
-  type ComboGlobalSettings,
   ComboSource,
   isEmptyCombo,
   RUNTIME_COMBO_IDENTIFIER,
   RuntimeComboApi,
   SlowReleaseOverride,
 } from '../subsystems/runtime-combo'
-import { BindingEditor, NumberField } from './BindingEditor'
-import { describeContext, type LayerLabel, layerLabels } from './context'
-import { labelClass, TextField, Toggle } from './fields'
+import { BindingEditor } from './BindingEditor'
+import { describeContext, layerLabels } from './context'
 import { KeyboardView } from './KeyboardView'
+import { Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
 import { tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
 
@@ -37,118 +35,46 @@ const api = (session: DeviceSession) => {
 
 const loadSlots = (session: DeviceSession) => api(session).listSlots()
 
-const SOURCE_LABELS: Record<ComboSource, string> = {
-  [ComboSource.EMPTY]: 'empty',
-  [ComboSource.DEFAULT]: 'default',
-  [ComboSource.OVERRIDDEN]: 'overridden',
-  [ComboSource.RUNTIME]: 'runtime',
+const SOURCE_TEXT: Record<ComboSource, string> = {
+  [ComboSource.EMPTY]: 'New combo · not added yet',
+  [ComboSource.DEFAULT]: 'Comes with the firmware · unchanged',
+  [ComboSource.OVERRIDDEN]: 'Comes with the firmware · changed',
+  [ComboSource.RUNTIME]: 'Added by you',
 }
-
-const buttonClass = 'rounded-md border border-border px-2 py-1 text-xs disabled:opacity-40'
 
 /** The combo's layer mask counts layers by their place in the keymap, not by layer id. */
 const MASK_BITS = 32
-const hasBit = (mask: number, bit: number) => Math.floor(mask / 2 ** bit) % 2 === 1
-
-const layersText = (mask: number, layers: LayerLabel[]) =>
-  mask === 0
-    ? 'all layers'
-    : layers
-        .filter((_, place) => place < MASK_BITS && hasBit(mask, place))
-        .map((layer) => layer.label)
-        .join(', ') || 'no layer of this keymap'
 
 const bindingText = (binding: BindingValue, context: DescribeContext) => {
   const { primary, secondary } = describeBinding(binding, context)
   return [primary, secondary].filter(Boolean).join(' ') || 'no action'
 }
 
-const msText = (ms: number) => (ms === 0 ? 'off' : `${ms} ms`)
-
-function SlotList(props: {
-  slots: (Combo | null)[]
-  selected: number
-  layers: LayerLabel[]
-  context: DescribeContext
-  onSelect(slot: number): void
-}) {
-  return (
-    <nav aria-label="Combo slots" className="flex flex-col gap-1">
-      <h2 className={`px-2 pb-1 ${labelClass}`}>Combos</h2>
-      {props.slots.map((each, slot) => {
-        const empty = isEmptyCombo(each)
-        const current = slot === props.selected
-        const source = SOURCE_LABELS[each?.source ?? ComboSource.EMPTY]
-        const summary = each && !empty ? `${each.name || 'unnamed'}, ${source}${each.enabled ? '' : ', off'}` : 'empty'
-        return (
-          <button
-            key={slot}
-            type="button"
-            aria-current={current}
-            aria-label={`Combo slot ${slot}: ${summary}`}
-            onClick={() => props.onSelect(slot)}
-            className={`flex flex-col gap-0.5 rounded-md px-2 py-1.5 text-left text-sm ${
-              current ? 'bg-ink text-white' : 'text-fg-muted hover:bg-ink-soft hover:text-fg'
-            }`}
-          >
-            <span className="flex items-baseline gap-2">
-              <span className="font-mono text-xs opacity-70">{slot}</span>
-              <span className={`min-w-0 flex-1 truncate ${empty ? 'italic opacity-70' : 'font-medium'}`}>
-                {empty ? 'Empty' : each?.name || 'Unnamed'}
-              </span>
-              {!empty && <span className="text-[10px] uppercase tracking-wide opacity-70">{each?.enabled ? source : `${source} · off`}</span>}
-            </span>
-            {each && !empty && (
-              <span className="truncate pl-5 font-mono text-[11px] opacity-80">
-                {each.keyPositions.join(' + ')} → {bindingText(comboConfigOf(each).binding, props.context)} · {layersText(each.layerMask, props.layers)}
-              </span>
-            )}
-          </button>
-        )
-      })}
-    </nav>
-  )
-}
-
-function GlobalSettings(props: {
-  settings: ComboGlobalSettings
-  busy: boolean
-  onChange(change: (api: RuntimeComboApi) => Promise<void>): void
-}) {
-  const { settings, busy, onChange } = props
-  return (
-    <section aria-label="All combos" className="flex flex-col gap-2 border-t border-border-subtle px-2 pt-3">
-      <h2 className={labelClass}>All combos</h2>
-      <NumberField label="Timeout (ms)" value={settings.timeoutMs} min={1} max={COMBO_LIMITS.maxMs} disabled={busy} onCommit={(value) => onChange((combos) => combos.setTimeoutMs(value))} />
-      <NumberField label="Idle before a combo (ms)" value={settings.requirePriorIdleMs} min={0} max={COMBO_LIMITS.maxMs} disabled={busy} onCommit={(value) => onChange((combos) => combos.setRequirePriorIdleMs(value))} />
-      <p className="text-[11px] text-fg-subtle">Keys pressed sooner than this after typing do not start a combo. 0 turns the check off.</p>
-      <Toggle label="Slow release" checked={settings.slowRelease} disabled={busy} onChange={(value) => onChange((combos) => combos.setSlowRelease(value))} />
-      <p className="text-[11px] text-fg-subtle">Hold the combo's action until every one of its keys is released.</p>
-    </section>
-  )
-}
-
-/** A time that either follows the global setting (0 on the wire) or replaces it for this combo. */
+/** A time that either follows the shared setting (0 on the wire) or replaces it for this combo. */
 function InheritedMs(props: {
   label: string
   value: number
-  global: string
-  /** What the field starts at when the combo stops following the global setting. */
-  initial: number
+  shared: number
   busy: boolean
   onChange(value: number): void
 }) {
   const inherits = props.value === 0
   return (
-    <div className="flex flex-col gap-1.5">
-      <Toggle
-        label={`${props.label}: use the setting for all combos (${props.global})`}
-        checked={inherits}
+    <div className="stack">
+      <NumberField
+        label={props.label}
+        value={inherits ? props.shared : props.value}
+        min={1}
+        max={COMBO_LIMITS.maxMs}
+        unit="ms"
+        hint={inherits ? (props.shared === 0 ? 'Shared setting · off' : 'Shared setting') : 'Only this combo'}
         disabled={props.busy}
-        onChange={(checked) => props.onChange(checked ? 0 : Math.max(1, props.initial))}
+        onCommit={props.onChange}
       />
       {!inherits && (
-        <NumberField label={`${props.label} for this combo (ms)`} value={props.value} min={1} max={COMBO_LIMITS.maxMs} disabled={props.busy} onCommit={props.onChange} />
+        <button type="button" className="btn sm self-start" disabled={props.busy} onClick={() => props.onChange(0)}>
+          Use the shared {props.shared === 0 ? 'setting' : `${props.shared} ms`}
+        </button>
       )}
     </div>
   )
@@ -156,7 +82,7 @@ function InheritedMs(props: {
 
 export function CombosTab({ keyboard, store, busy, revision }: Props) {
   const { data, refresh } = useDeviceData(store, revision, loadSlots)
-  const [selected, setSelected] = useState(0)
+  const [selected, setSelected] = useState<number | 'timing'>(0)
   // A free slot has nothing on the keyboard to edit yet, so its keys and binding collect here until added.
   const [draft, setDraft] = useState<{ slot: number; keyPositions: number[]; binding: BindingValue | null }>({
     slot: 0,
@@ -168,13 +94,22 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
 
   if (!data) return <p className="p-6 text-sm text-fg-muted">Reading combos…</p>
   const { settings, slots } = data
-  if (slots.length === 0) return <p className="p-6 text-sm text-fg-muted">This firmware has no combo slots.</p>
+  if (slots.length === 0) return <p className="p-6 text-sm text-fg-muted">This firmware has no room for combos.</p>
 
-  const slot = Math.min(selected, slots.length - 1)
+  const timing = selected === 'timing'
+  const slot = timing ? 0 : Math.min(selected, slots.length - 1)
   const combo = slots[slot]
   const empty = isEmptyCombo(combo)
   const keys = keyboard.layouts.layouts[keyboard.layouts.activeLayoutIndex]?.keys ?? []
   const legendLayer = keyboard.keymap.layers[0]
+  const firstEmpty = slots.findIndex(isEmptyCombo)
+  const used = slots.filter((each) => !isEmptyCombo(each)).length
+
+  const legendOf = (position: number) => {
+    const binding = legendLayer?.bindings[position]
+    return (binding && describeBinding(binding, context).primary) || 'Blank key'
+  }
+  const keysText = (positions: readonly number[]) => positions.map(legendOf).join(' + ')
 
   const starter = keyboard.behaviors.find((behavior) => behavior.displayName === 'Key Press') ?? keyboard.behaviors[0]
   const starterBinding: BindingValue = starter
@@ -221,137 +156,227 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
     apply({ keyPositions })
   }
 
-  return (
-    <div className="flex min-h-0 flex-1">
-      <div className="flex w-80 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border-subtle bg-surface-1 p-3">
-        <SlotList slots={slots} selected={slot} layers={layers} context={context} onSelect={setSelected} />
-        <GlobalSettings settings={settings} busy={busy} onChange={(change) => void write(change)} />
-      </div>
+  const chosen = config.keyPositions.length
+  const source = empty ? ComboSource.EMPTY : (combo?.source ?? ComboSource.EMPTY)
 
-      <section aria-label={`Combo slot ${slot}`} className="flex min-w-0 flex-1 flex-col gap-4 overflow-auto p-6">
-        <div className="flex flex-wrap items-center gap-2">
-          <h2 className="text-sm font-semibold">
-            Slot {slot} · {empty ? 'empty' : SOURCE_LABELS[combo?.source ?? ComboSource.EMPTY]}
-          </h2>
-          <div className="ml-auto flex gap-2">
-            {empty ? (
-              <button
-                type="button"
-                disabled={busy || config.keyPositions.length < COMBO_LIMITS.minKeyPositions}
-                onClick={() => void write((combos) => combos.setCombo(slot, config)).then(() => setDraft({ slot, keyPositions: [], binding: null }))}
-                className="rounded-md bg-ink px-3 py-1 text-xs font-medium text-white disabled:opacity-40"
+  return (
+    <div className="body">
+      <Rail label="Combos" wide>
+        <RailGroup title={`Combos · ${used} of ${slots.length}`}>
+          {slots.map((each, index) =>
+            !each || isEmptyCombo(each) ? null : (
+              <RailItem
+                key={index}
+                selected={!timing && index === slot}
+                onSelect={() => setSelected(index)}
+                detail={`${keysText(each.keyPositions)} · ${bindingText(comboConfigOf(each).binding, context)}`}
+                trailing={each.enabled ? undefined : <span className="meta">Off</span>}
               >
-                Add combo
-              </button>
-            ) : (
+                {each.name || 'Unnamed'}
+              </RailItem>
+            ),
+          )}
+          {firstEmpty !== -1 && (
+            <button
+              type="button"
+              aria-current={!timing && empty}
+              className={`row add ${!timing && empty ? 'on' : ''}`}
+              onClick={() => setSelected(firstEmpty)}
+            >
+              + New combo
+            </button>
+          )}
+        </RailGroup>
+        <RailGroup title="All combos">
+          <RailItem selected={timing} onSelect={() => setSelected('timing')}>
+            Timing
+          </RailItem>
+        </RailGroup>
+      </Rail>
+
+      {timing ? (
+        <>
+          <main className="panel main">
+            <ScreenHead title="Timing">These apply to every combo that does not set its own.</ScreenHead>
+            <div className="stack max-w-[560px] gap-[22px]">
+              <div className="two">
+                <NumberField
+                  label="Keys must land within"
+                  value={settings.timeoutMs}
+                  min={1}
+                  max={COMBO_LIMITS.maxMs}
+                  unit="ms"
+                  hint="How long after the first key the others may follow."
+                  disabled={busy}
+                  onCommit={(value) => void write((combos) => combos.setTimeoutMs(value))}
+                />
+                <NumberField
+                  label="Quiet time before"
+                  value={settings.requirePriorIdleMs}
+                  min={0}
+                  max={COMBO_LIMITS.maxMs}
+                  unit="ms"
+                  hint="Keys pressed sooner than this after typing do not start a combo. 0 turns the check off."
+                  disabled={busy}
+                  onCommit={(value) => void write((combos) => combos.setRequirePriorIdleMs(value))}
+                />
+              </div>
+              <div className="stack">
+                <Switch
+                  label="Keep the action until every key is released"
+                  checked={settings.slowRelease}
+                  disabled={busy}
+                  onChange={(value) => void write((combos) => combos.setSlowRelease(value))}
+                />
+                <span className="help">When off, the action ends as soon as one of the combo's keys is let go.</span>
+              </div>
+            </div>
+          </main>
+          <Inspector
+            label="Combo"
+            empty={
+              <div className="stack items-center">
+                <strong className="text-fg">Shared timing</strong>
+                <span>A combo can set its own timing. Select one to change it.</span>
+              </div>
+            }
+          />
+        </>
+      ) : (
+        <>
+          <main className="panel main">
+            <ScreenHead title={empty ? 'New combo' : combo?.name || 'Unnamed'}>
+              {empty
+                ? `Pick ${COMBO_LIMITS.minKeyPositions} to ${COMBO_LIMITS.maxKeyPositions} keys, choose what they do together, then add the combo.`
+                : 'Press these keys together to run the combo. Click a key to add it or take it out.'}
+            </ScreenHead>
+            {legendLayer && (
+              <KeyboardView
+                keys={keys}
+                layer={legendLayer}
+                context={context}
+                selected={[]}
+                marked={config.keyPositions}
+                disabled={busy}
+                onSelect={(positions) => positions[0] !== undefined && toggleKey(positions[0])}
+              >
+                <div className="legend">
+                  <span>
+                    <i className="m" aria-hidden="true" />
+                    In this combo
+                  </span>
+                  <span>
+                    {chosen} {chosen === 1 ? 'key' : 'keys'} chosen · a combo takes {COMBO_LIMITS.minKeyPositions} to {COMBO_LIMITS.maxKeyPositions}
+                  </span>
+                </div>
+              </KeyboardView>
+            )}
+          </main>
+
+          <Inspector
+            key={slot}
+            label="Combo"
+            title={chosen > 0 ? keysText(config.keyPositions) : 'No keys yet'}
+            subtitle={SOURCE_TEXT[source]}
+            footer={
+              empty ? (
+                <>
+                  <div className="hstack">
+                    <button
+                      type="button"
+                      className="btn primary"
+                      disabled={busy || chosen < COMBO_LIMITS.minKeyPositions}
+                      onClick={() => void write((combos) => combos.setCombo(slot, config)).then(() => setDraft({ slot, keyPositions: [], binding: null }))}
+                    >
+                      Add combo
+                    </button>
+                  </div>
+                  <span>Nothing reaches the keyboard until the combo is added. After that it waits for Save.</span>
+                </>
+              ) : (
+                <>
+                  <div className="hstack flex-wrap">
+                    {source !== ComboSource.DEFAULT && (
+                      <button type="button" className="btn" disabled={busy} onClick={() => void write((combos) => combos.resetCombo(slot), false)}>
+                        {source === ComboSource.OVERRIDDEN ? 'Reset to firmware default' : 'Erase'}
+                      </button>
+                    )}
+                    <button type="button" className="btn danger" disabled={busy || !config.enabled} onClick={() => void write((combos) => combos.deleteCombo(slot))}>
+                      Delete
+                    </button>
+                  </div>
+                  <span>
+                    {source === ComboSource.OVERRIDDEN && 'Reset is stored at once, together with every combo change made so far. '}
+                    {source === ComboSource.RUNTIME && 'Erase removes the combo and is stored at once, together with every combo change made so far. '}
+                    Delete turns the combo off and waits for Save, like other changes.
+                  </span>
+                </>
+              )
+            }
+          >
+            {combo && !empty && (
+              <div className="two">
+                <TextField
+                  key={slot}
+                  label="Name"
+                  value={combo.name}
+                  placeholder="Unnamed"
+                  disabled={busy}
+                  check={tooLongFor(COMBO_LIMITS.nameBytes)}
+                  onCommit={(name) => void write((combos) => combos.setComboName(slot, name.trim()))}
+                />
+                <div className="field">
+                  <span className="label">State</span>
+                  <div className="flex h-[38px] items-center">
+                    <Switch label="On" checked={config.enabled} disabled={busy} onChange={(enabled) => apply({ enabled })} />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            <Section title="What it does">
+              <BindingEditor key={slot} value={config.binding} behaviors={keyboard.behaviors} layers={layers} disabled={busy} onChange={(binding) => apply({ binding })} />
+            </Section>
+
+            {combo && !empty && (
               <>
-                <button type="button" disabled={busy || !config.enabled} title="Turns the combo off and keeps the slot. Undone by Discard." onClick={() => void write((combos) => combos.deleteCombo(slot))} className={buttonClass}>
-                  Delete
-                </button>
-                {combo?.source !== ComboSource.DEFAULT && (
-                  <button
-                    type="button"
+                <LayerPicker
+                  label="Works on layers"
+                  hint="A combo looks only at the highest active layer. None chosen means every layer."
+                  mask={config.layerMask}
+                  layers={layers.slice(0, MASK_BITS)}
+                  disabled={busy}
+                  onChange={(layerMask) => apply({ layerMask })}
+                />
+
+                <Section title="Timing">
+                  <div className="two">
+                    <InheritedMs label="Keys must land within" value={config.timeoutMs} shared={settings.timeoutMs} busy={busy} onChange={(timeoutMs) => apply({ timeoutMs })} />
+                    <InheritedMs
+                      label="Quiet time before"
+                      value={config.requirePriorIdleMs}
+                      shared={settings.requirePriorIdleMs}
+                      busy={busy}
+                      onChange={(requirePriorIdleMs) => apply({ requirePriorIdleMs })}
+                    />
+                  </div>
+                  <SelectField
+                    label="Keep the action until every key is released"
+                    value={config.slowReleaseOverride}
+                    options={[
+                      { value: SlowReleaseOverride.INHERIT, label: `Shared setting (${settings.slowRelease ? 'on' : 'off'})` },
+                      { value: SlowReleaseOverride.ON, label: 'On' },
+                      { value: SlowReleaseOverride.OFF, label: 'Off' },
+                    ]}
                     disabled={busy}
-                    title="Stored on the keyboard at once, together with every combo edit made so far. Not undone by Discard."
-                    onClick={() => void write((combos) => combos.resetCombo(slot), false)}
-                    className={buttonClass}
-                  >
-                    {combo?.source === ComboSource.OVERRIDDEN ? 'Reset to firmware default' : 'Erase slot'}
-                  </button>
-                )}
+                    onChange={(slowReleaseOverride) => apply({ slowReleaseOverride })}
+                  />
+                </Section>
               </>
             )}
-          </div>
-        </div>
-
-        <div className="flex flex-col gap-2">
-          <p className="text-xs text-fg-subtle">
-            {empty
-              ? `Pick ${COMBO_LIMITS.minKeyPositions} to ${COMBO_LIMITS.maxKeyPositions} keys, choose what they do together, then add the combo.`
-              : `Click a key to add it to the combo or take it out. A combo keeps ${COMBO_LIMITS.minKeyPositions} to ${COMBO_LIMITS.maxKeyPositions} keys.`}
-          </p>
-          {legendLayer && (
-            <KeyboardView keys={keys} layer={legendLayer} context={context} selected={null} marked={config.keyPositions} disabled={busy} onSelect={toggleKey} />
-          )}
-          <p className="font-mono text-xs text-fg-muted">Keys: {config.keyPositions.length > 0 ? config.keyPositions.join(' + ') : 'none picked'}</p>
-        </div>
-
-        <div className="flex flex-wrap items-start gap-x-10 gap-y-4">
-          <fieldset className="flex flex-col gap-2">
-            <legend className={labelClass}>Action</legend>
-            <div className="pt-1">
-              <BindingEditor key={slot} value={config.binding} behaviors={keyboard.behaviors} layers={layers} disabled={busy} onChange={(binding) => apply({ binding })} />
-            </div>
-          </fieldset>
-
-          {combo && !empty && (
-            <>
-              <fieldset className="flex flex-col gap-2">
-                <legend className={labelClass}>Combo</legend>
-                <div className="flex flex-col gap-2 pt-1">
-                  <TextField
-                    key={slot}
-                    label="Name"
-                    value={combo.name}
-                    placeholder="Unnamed"
-                    disabled={busy}
-                    check={tooLongFor(COMBO_LIMITS.nameBytes)}
-                    onCommit={(name) => void write((combos) => combos.setComboName(slot, name.trim()))}
-                  />
-                  <Toggle label="Enabled" checked={config.enabled} disabled={busy} onChange={(enabled) => apply({ enabled })} />
-                </div>
-              </fieldset>
-
-              <fieldset className="flex flex-col gap-2">
-                <legend className={labelClass}>Active on layers</legend>
-                <p className="text-xs text-fg-subtle">With none checked, the combo works on every layer.</p>
-                <div className="grid grid-cols-2 gap-x-4 gap-y-1">
-                  {layers.slice(0, MASK_BITS).map((layer, place) => {
-                    const checked = hasBit(config.layerMask, place)
-                    return (
-                      <Toggle
-                        key={layer.id}
-                        label={layer.label}
-                        checked={checked}
-                        disabled={busy}
-                        onChange={(value) => apply({ layerMask: config.layerMask + (value ? 1 : -1) * 2 ** place })}
-                      />
-                    )
-                  })}
-                </div>
-              </fieldset>
-
-              <fieldset className="flex max-w-sm flex-col gap-2">
-                <legend className={labelClass}>Timing</legend>
-                <div className="flex flex-col gap-3 pt-1">
-                  <InheritedMs label="Timeout" value={config.timeoutMs} global={`${settings.timeoutMs} ms`} initial={settings.timeoutMs} busy={busy} onChange={(timeoutMs) => apply({ timeoutMs })} />
-                  <InheritedMs
-                    label="Idle before"
-                    value={config.requirePriorIdleMs}
-                    global={msText(settings.requirePriorIdleMs)}
-                    initial={settings.requirePriorIdleMs}
-                    busy={busy}
-                    onChange={(requirePriorIdleMs) => apply({ requirePriorIdleMs })}
-                  />
-                  <label className="flex flex-col gap-1">
-                    <span className={labelClass}>Slow release</span>
-                    <select
-                      value={config.slowReleaseOverride}
-                      disabled={busy}
-                      onChange={(event) => apply({ slowReleaseOverride: Number(event.target.value) })}
-                      className="h-8 w-56 rounded-md border border-border bg-surface-0 px-2 text-sm disabled:opacity-60"
-                    >
-                      <option value={SlowReleaseOverride.INHERIT}>As for all combos ({settings.slowRelease ? 'on' : 'off'})</option>
-                      <option value={SlowReleaseOverride.ON}>On</option>
-                      <option value={SlowReleaseOverride.OFF}>Off</option>
-                    </select>
-                  </label>
-                </div>
-              </fieldset>
-            </>
-          )}
-        </div>
-      </section>
+          </Inspector>
+        </>
+      )}
     </div>
   )
 }

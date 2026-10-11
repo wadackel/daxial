@@ -2,9 +2,8 @@ import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { hasSensorSettings } from '../subsystems/dax-trackball'
 import { type Processor, type ProcessorSetting, type ProcessorSettings, RIP_IDENTIFIER, RipApi } from '../subsystems/rip'
-import { NumberField } from './BindingEditor'
 import { layerLabels } from './context'
-import { labelClass, Toggle } from './fields'
+import { LayerPicker, NumberField, ScreenHead, Section, SelectField, Switch } from './kit'
 import { SensorSettings } from './SensorSettings'
 import { useDeviceData } from './use-device-data'
 
@@ -28,13 +27,28 @@ const ratio = (processor: Processor) => {
   return `×${Number.isInteger(value) ? value : value.toFixed(3).replace(/0+$/, '')}`
 }
 
+const humanize = (name: string) => {
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
+    .split(/[\s_-]+/)
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
 export function TrackballTab({ keyboard, store, busy, revision }: Props) {
   const { data: processors, refresh } = useDeviceData(store, revision, loadProcessors)
   const layers = layerLabels(keyboard)
 
-  if (!processors) return <p className="p-6 text-sm text-fg-muted">Reading trackball settings…</p>
-  if (processors.length === 0) {
-    return <p className="p-6 text-sm text-fg-muted">This firmware declares no runtime input processors.</p>
+  if (!processors || processors.length === 0) {
+    return (
+      <div className="body">
+        <main className="panel main center">
+          <p className="help">{processors ? 'This keyboard has no trackball settings to change.' : 'Reading trackball settings…'}</p>
+        </main>
+      </div>
+    )
   }
 
   const change = <K extends ProcessorSetting>(id: number, setting: K, value: ProcessorSettings[K]) =>
@@ -59,95 +73,72 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
     })
 
   return (
-    <div className="flex min-h-0 flex-1 flex-wrap content-start gap-4 overflow-auto p-6">
-      {hasSensorSettings(keyboard.subsystems) && <SensorSettings store={store} busy={busy} revision={revision} />}
-      {processors.map((processor) => (
-        <section key={processor.id} aria-label={processor.name} className="flex w-96 flex-col gap-4 rounded-xl border border-border bg-surface-0 p-4">
-          <div className="flex items-baseline justify-between">
-            <h2 className="font-mono text-sm font-semibold">{processor.name}</h2>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => void reset(processor.id)}
-              className="rounded-md border border-border px-2 py-1 text-xs disabled:opacity-40"
-            >
-              Reset to firmware defaults
-            </button>
-          </div>
-
-          <fieldset className="flex flex-col gap-2">
-            <legend className={labelClass}>Speed {ratio(processor)}</legend>
-            <div className="flex items-end gap-2 pt-1">
-              <NumberField label="Multiply by" value={processor.scaleMultiplier} min={1} max={65535} disabled={busy} onCommit={(value) => void change(processor.id, 'scaleMultiplier', value)} />
-              <NumberField label="Divide by" value={processor.scaleDivisor} min={1} max={65535} disabled={busy} onCommit={(value) => void change(processor.id, 'scaleDivisor', value)} />
-            </div>
-          </fieldset>
-
-          <fieldset className="flex flex-col gap-2">
-            <legend className={labelClass}>Direction</legend>
-            <div className="flex flex-col gap-1.5 pt-1">
-              <Toggle label="Swap X and Y" checked={processor.xySwapEnabled} disabled={busy} onChange={(value) => void change(processor.id, 'xySwapEnabled', value)} />
-              <Toggle label="Invert X" checked={processor.xInvert} disabled={busy} onChange={(value) => void change(processor.id, 'xInvert', value)} />
-              <Toggle label="Invert Y" checked={processor.yInvert} disabled={busy} onChange={(value) => void change(processor.id, 'yInvert', value)} />
-              <NumberField label="Rotation (degrees)" value={processor.rotationDegrees} min={-360} max={360} disabled={busy} onCommit={(value) => void change(processor.id, 'rotationDegrees', value)} />
-            </div>
-          </fieldset>
-
-          <fieldset className="flex flex-col gap-2">
-            <legend className={labelClass}>Scroll</legend>
-            <div className="pt-1">
-              <Toggle label="Turn movement into scrolling" checked={processor.xyToScrollEnabled} disabled={busy} onChange={(value) => void change(processor.id, 'xyToScrollEnabled', value)} />
-            </div>
-          </fieldset>
-
-          <fieldset className="flex flex-col gap-2">
-            <legend className={labelClass}>Layer while moving</legend>
-            <div className="flex flex-col gap-2 pt-1">
-              <Toggle label="Switch to a layer while the trackball moves" checked={processor.tempLayerEnabled} disabled={busy} onChange={(value) => void change(processor.id, 'tempLayerEnabled', value)} />
-              <label className="flex flex-col gap-1">
-                <span className={labelClass}>Layer</span>
-                <select
-                  value={processor.tempLayerLayer}
-                  disabled={busy}
-                  onChange={(event) => void change(processor.id, 'tempLayerLayer', Number(event.target.value))}
-                  className="h-8 w-56 rounded-md border border-border bg-surface-0 px-2 text-sm disabled:opacity-60"
-                >
-                  {layers.map((layer) => (
-                    <option key={layer.id} value={layer.id}>
-                      {layer.label}
-                    </option>
-                  ))}
-                </select>
-              </label>
-              <div className="flex gap-2">
-                <NumberField label="On after (ms)" value={processor.tempLayerActivationDelayMs} min={0} max={60000} disabled={busy} onCommit={(value) => void change(processor.id, 'tempLayerActivationDelayMs', value)} />
-                <NumberField label="Off after (ms)" value={processor.tempLayerDeactivationDelayMs} min={0} max={60000} disabled={busy} onCommit={(value) => void change(processor.id, 'tempLayerDeactivationDelayMs', value)} />
+    <div className="body">
+      <main className="panel main">
+        <ScreenHead title="Trackball">Roll the ball while you change a value; it applies at once.</ScreenHead>
+        <div className="flex flex-wrap items-start gap-[14px]">
+          {hasSensorSettings(keyboard.subsystems) && <SensorSettings store={store} busy={busy} revision={revision} />}
+          {processors.map((processor) => (
+            <section key={processor.id} aria-label={humanize(processor.name)} className="card max-w-[520px] min-w-0 flex-[1_1_320px]">
+              <div className="hstack">
+                <h2>{humanize(processor.name)}</h2>
+                <button type="button" disabled={busy} onClick={() => void reset(processor.id)} className="btn sm ghost ml-auto">
+                  Reset
+                </button>
               </div>
-            </div>
-          </fieldset>
 
-          <fieldset className="flex flex-col gap-2">
-            <legend className={labelClass}>Active on layers</legend>
-            <p className="text-xs text-fg-subtle">With none checked, the processor runs on every layer.</p>
-            <div className="grid grid-cols-2 gap-1">
-              {layers.map((layer, position) => {
-                // Bits are layer positions in keymap order, not layer ids.
-                const bit = 2 ** position
-                const checked = Math.floor(processor.activeLayers / bit) % 2 === 1
-                return (
-                  <Toggle
-                    key={layer.id}
-                    label={layer.label}
-                    checked={checked}
-                    disabled={busy}
-                    onChange={(value) => void change(processor.id, 'activeLayers', processor.activeLayers + (value ? bit : -bit))}
-                  />
-                )
-              })}
-            </div>
-          </fieldset>
-        </section>
-      ))}
+              <Section title="Speed">
+                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
+                  <NumberField label="Multiply by" unit="×" value={processor.scaleMultiplier} min={1} max={65535} disabled={busy} onCommit={(value) => void change(processor.id, 'scaleMultiplier', value)} />
+                  <NumberField label="Divide by" value={processor.scaleDivisor} min={1} max={65535} disabled={busy} onCommit={(value) => void change(processor.id, 'scaleDivisor', value)} />
+                  <span className="mono leading-[38px] font-semibold">= {ratio(processor)}</span>
+                </div>
+              </Section>
+
+              <Section title="Direction">
+                <Switch label="Swap left-right with up-down" checked={processor.xySwapEnabled} disabled={busy} onChange={(value) => void change(processor.id, 'xySwapEnabled', value)} />
+                <Switch label="Reverse left-right" checked={processor.xInvert} disabled={busy} onChange={(value) => void change(processor.id, 'xInvert', value)} />
+                <Switch label="Reverse up-down" checked={processor.yInvert} disabled={busy} onChange={(value) => void change(processor.id, 'yInvert', value)} />
+                <div className="max-w-[160px]">
+                  <NumberField label="Rotate by" unit="degrees" value={processor.rotationDegrees} min={-360} max={360} disabled={busy} onCommit={(value) => void change(processor.id, 'rotationDegrees', value)} />
+                </div>
+              </Section>
+
+              <Switch label="Turn movement into scrolling" checked={processor.xyToScrollEnabled} disabled={busy} onChange={(value) => void change(processor.id, 'xyToScrollEnabled', value)} />
+
+              <LayerPicker
+                label="Active on layers"
+                hint="None chosen: it runs on every layer."
+                mask={processor.activeLayers}
+                layers={layers}
+                disabled={busy}
+                onChange={(mask) => void change(processor.id, 'activeLayers', mask)}
+              />
+
+              <Section title="While the ball moves">
+                <Switch label="Switch to a layer" checked={processor.tempLayerEnabled} disabled={busy} onChange={(value) => void change(processor.id, 'tempLayerEnabled', value)} />
+                {processor.tempLayerEnabled ? (
+                  <>
+                    <SelectField
+                      label="Layer"
+                      value={processor.tempLayerLayer}
+                      options={layers.map((layer) => ({ value: layer.id, label: layer.label }))}
+                      disabled={busy}
+                      onChange={(value) => void change(processor.id, 'tempLayerLayer', value)}
+                    />
+                    <div className="two">
+                      <NumberField label="Switch after" unit="ms" value={processor.tempLayerActivationDelayMs} min={0} max={60000} disabled={busy} onCommit={(value) => void change(processor.id, 'tempLayerActivationDelayMs', value)} />
+                      <NumberField label="Switch back after" unit="ms" value={processor.tempLayerDeactivationDelayMs} min={0} max={60000} disabled={busy} onCommit={(value) => void change(processor.id, 'tempLayerDeactivationDelayMs', value)} />
+                    </div>
+                  </>
+                ) : (
+                  <span className="help">Turn it on to hold a layer for as long as the ball keeps moving.</span>
+                )}
+              </Section>
+            </section>
+          ))}
+        </div>
+      </main>
     </div>
   )
 }

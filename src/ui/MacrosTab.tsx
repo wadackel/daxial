@@ -13,9 +13,9 @@ import {
   RuntimeMacroApi,
   unpackKeyTaps,
 } from '../subsystems/runtime-macro'
-import { BindingEditor, NumberField } from './BindingEditor'
+import { BindingEditor } from './BindingEditor'
 import { describeContext, type LayerLabel, layerLabels } from './context'
-import { labelClass, TextField } from './fields'
+import { Inspector, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, Segmented, TextField } from './kit'
 import { tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
 
@@ -41,39 +41,40 @@ async function loadMacros(session: DeviceSession) {
   return { list, settings, details }
 }
 
-const buttonClass = 'rounded-md border border-border px-2 py-1 text-xs disabled:opacity-40'
-const fieldClass = 'h-8 rounded-md border border-border bg-surface-0 px-2 text-sm disabled:opacity-60'
-
 const BINDING_KINDS = [
-  { kind: 'tap', label: 'Tap' },
-  { kind: 'down', label: 'Press' },
-  { kind: 'up', label: 'Release' },
+  { value: 'tap', label: 'Tap' },
+  { value: 'down', label: 'Press' },
+  { value: 'up', label: 'Release' },
 ] as const
-type BindingKind = (typeof BINDING_KINDS)[number]['kind']
+type BindingKind = (typeof BINDING_KINDS)[number]['value']
 
 const bindingStep = (kind: BindingKind, binding: BindingValue): MacroStepInit => ({ step: { case: kind, value: binding } })
 const delayStep = (delayMs: number): MacroStepInit => ({ step: { case: 'delay', value: { delayMs } } })
 const textStep = (packedKeys: Uint8Array): MacroStepInit => ({ step: { case: 'keyTapSequence', value: { packedKeys } } })
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(' ')
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
 
-function stepSummary({ step }: MacroStep, context: DescribeContext): string {
+/** What a step does, and to what. */
+function stepWords({ step }: MacroStep, context: DescribeContext): { verb: string; target: string } {
   switch (step.case) {
     case 'tap':
     case 'down':
     case 'up': {
       const { primary, secondary } = describeBinding(step.value, context)
-      const legend = [primary, secondary].filter(Boolean).join(' ') || 'no action'
-      return `${BINDING_KINDS.find((each) => each.kind === step.case)?.label} ${legend}`
+      return {
+        verb: BINDING_KINDS.find((each) => each.value === step.case)?.label ?? '',
+        target: [primary, secondary].filter(Boolean).join(' ') || 'no action',
+      }
     }
     case 'delay':
-      return `Wait ${step.value.delayMs} ms`
+      return { verb: 'Wait', target: `${step.value.delayMs} ms` }
     case 'keyTapSequence': {
       const text = unpackKeyTaps(step.value.packedKeys)
-      return text === null ? `Tap keys ${hex(step.value.packedKeys)}` : `Type “${text}”`
+      return text === null ? { verb: 'Tap keys', target: hex(step.value.packedKeys) } : { verb: 'Type', target: `“${text}”` }
     }
     default:
-      return 'Unknown step'
+      return { verb: 'Unknown step', target: '' }
   }
 }
 
@@ -93,34 +94,37 @@ function StepEditor(props: {
       const { behaviorId, param1, param2 } = step.value
       const binding = { behaviorId, param1, param2 }
       return (
-        <div className="flex flex-wrap items-start gap-6">
-          <label className="flex flex-col gap-1">
-            <span className={labelClass}>Do</span>
-            <select
-              value={kind}
-              disabled={props.busy}
-              onChange={(event) => props.onChange(bindingStep(event.target.value as BindingKind, binding))}
-              className={`${fieldClass} w-28`}
-            >
-              {BINDING_KINDS.map((each) => (
-                <option key={each.kind} value={each.kind}>
-                  {each.label}
-                </option>
-              ))}
-            </select>
-          </label>
+        <>
+          <Segmented
+            label="Kind of step"
+            value={kind}
+            options={[...BINDING_KINDS]}
+            disabled={props.busy}
+            onChange={(next) => props.onChange(bindingStep(next, binding))}
+          />
           <BindingEditor value={binding} behaviors={props.keyboard.behaviors} layers={props.layers} disabled={props.busy} onChange={(next) => props.onChange(bindingStep(kind, next))} />
-        </div>
+        </>
       )
     }
     case 'delay':
-      return <NumberField label="Wait (ms)" value={step.value.delayMs} min={0} max={0xffffffff} disabled={props.busy} onCommit={(delayMs) => props.onChange(delayStep(delayMs))} />
+      return (
+        <NumberField
+          label="Wait for"
+          unit="ms"
+          value={step.value.delayMs}
+          min={0}
+          max={0xffffffff}
+          hint="The pause before the next step starts."
+          disabled={props.busy}
+          onCommit={(delayMs) => props.onChange(delayStep(delayMs))}
+        />
+      )
     case 'keyTapSequence': {
       const text = unpackKeyTaps(step.value.packedKeys)
       if (text === null) {
         return (
-          <p className="text-xs text-fg-muted">
-            This sequence taps keys that type no character, so it is shown as stored: <span className="font-mono">{hex(step.value.packedKeys)}</span>. Remove it and add steps to change it.
+          <p className="help">
+            This step taps keys that type no character, so it is shown as stored: <span className="mono">{hex(step.value.packedKeys)}</span>. Remove it and add steps to change it.
           </p>
         )
       }
@@ -129,7 +133,6 @@ function StepEditor(props: {
           label="Text to type"
           value={text}
           disabled={props.busy}
-          className="w-96 font-mono"
           hint={`Typed as US-layout key taps, at most ${MACRO_LIMITS.packedKeys} per step.`}
           check={(typed) => (packKeyTaps(typed) ? null : `Only US-keyboard letters, digits, punctuation and spaces, at most ${MACRO_LIMITS.packedKeys}.`)}
           onCommit={(typed) => props.onChange(textStep(packKeyTaps(typed) ?? new Uint8Array()))}
@@ -146,7 +149,7 @@ function NewMacroForm(props: { maxBytes: number; full: boolean; busy: boolean; o
   const problem = name.trim() === '' ? null : tooLongFor(props.maxBytes)(name)
   return (
     <form
-      className="flex flex-col gap-1 border-t border-border-subtle px-2 pt-3"
+      className="field px-3 pt-2"
       onSubmit={(event) => {
         event.preventDefault()
         if (name.trim() === '' || problem) return
@@ -154,10 +157,10 @@ function NewMacroForm(props: { maxBytes: number; full: boolean; busy: boolean; o
         setName('')
       }}
     >
-      <label htmlFor="new-macro-name" className={labelClass}>
+      <label htmlFor="new-macro-name" className="label">
         New macro
       </label>
-      <div className="flex gap-2">
+      <div className="hstack">
         <input
           id="new-macro-name"
           value={name}
@@ -165,15 +168,15 @@ function NewMacroForm(props: { maxBytes: number; full: boolean; busy: boolean; o
           disabled={props.busy || props.full}
           aria-invalid={problem !== null}
           onChange={(event) => setName(event.target.value)}
-          className={`${fieldClass} min-w-0 flex-1 aria-invalid:border-danger`}
+          className="control min-w-0"
         />
-        <button type="submit" disabled={props.busy || props.full || name.trim() === '' || problem !== null} className="rounded-md bg-ink px-3 text-xs font-medium text-white disabled:opacity-40">
+        <button type="submit" disabled={props.busy || props.full || name.trim() === '' || problem !== null} className="btn primary !px-3">
           Create
         </button>
       </div>
-      <p className={`text-[11px] ${problem ? 'text-danger' : 'text-fg-subtle'}`}>
-        {problem ?? (props.full ? 'Every macro slot is in use.' : 'Stored on the keyboard as soon as it is created.')}
-      </p>
+      <span className={problem ? 'err' : 'help'}>
+        {problem ?? (props.full ? 'Every macro is in use. Delete one to make room.' : 'Stored on the keyboard as soon as it is created.')}
+      </span>
     </form>
   )
 }
@@ -183,10 +186,19 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
   const [selected, setSelected] = useState<number | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
   const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const [timing, setTiming] = useState(false)
   const layers = layerLabels(keyboard)
   const context = describeContext(keyboard)
 
-  if (!data) return <p className="p-6 text-sm text-fg-muted">Reading macros…</p>
+  if (!data) {
+    return (
+      <div className="body">
+        <main className="panel main center">
+          <p className="help">Reading macros…</p>
+        </main>
+      </div>
+    )
+  }
   const { list, settings, details } = data
   const slot = selected !== null && details.has(selected) ? selected : (list.macros[0]?.slot ?? null)
   const summary = list.macros.find((each) => each.slot === slot)
@@ -197,6 +209,7 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
     setSelected(next)
     setEditing(null)
     setConfirmingDelete(false)
+    setTiming(false)
   }
 
   const run = <T,>(change: (macros: RuntimeMacroApi) => Promise<T>, pending: boolean) =>
@@ -244,147 +257,201 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
     edit((macros) => macros.appendStep(slot, step))
   }
 
+  const macro = !timing && slot !== null && summary && detail ? { slot, summary, detail } : null
+  const step = macro && editing !== null ? steps[editing] : undefined
+  const used = settings.poolBytesTotal > 0 ? Math.min(100, (settings.poolBytesUsed / settings.poolBytesTotal) * 100) : 0
+
   return (
-    <div className="flex min-h-0 flex-1">
-      <div className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-r border-border-subtle bg-surface-1 p-3">
-        <nav aria-label="Macros" className="flex flex-col gap-1">
-          <h2 className={`px-2 pb-1 ${labelClass}`}>
-            Macros · {list.macros.length} of {settings.maxEntries}
-          </h2>
-          {list.macros.length === 0 && <p className="px-2 text-sm text-fg-muted">No macros yet.</p>}
-          {list.macros.map((each) => {
-            const current = each.slot === slot
-            return (
-              <button
-                key={each.slot}
-                type="button"
-                aria-current={current}
-                aria-label={`Macro ${each.name}, slot ${each.slot}, ${each.encodedSize} bytes${each.hasUnsavedChanges ? ', unsaved' : ''}`}
-                onClick={() => select(each.slot)}
-                className={`flex items-baseline gap-2 rounded-md px-2 py-1.5 text-left text-sm ${
-                  current ? 'bg-ink text-white' : 'text-fg-muted hover:bg-ink-soft hover:text-fg'
-                }`}
-              >
-                <span className="font-mono text-xs opacity-70">{each.slot}</span>
-                <span className="min-w-0 flex-1 truncate font-medium">{each.name}</span>
-                {each.hasUnsavedChanges && (
-                  <span className={`text-[10px] uppercase tracking-wide ${current ? '' : 'text-warning'}`}>unsaved</span>
-                )}
-                <span className="font-mono text-[11px] opacity-70">{each.encodedSize} B</span>
-              </button>
-            )
-          })}
-        </nav>
-
-        <NewMacroForm
-          maxBytes={nameBytes}
-          full={list.macros.length >= settings.maxEntries}
-          busy={busy}
-          onCreate={(name) => void storeAtOnce((macros) => macros.createMacro(name))}
-        />
-
-        <section aria-label="All macros" className="flex flex-col gap-2 border-t border-border-subtle px-2 pt-3">
-          <h2 className={labelClass}>All macros</h2>
-          <NumberField label="Tap time (ms)" value={settings.tapMs} min={0} max={MACRO_LIMITS.maxTapMs} disabled={busy} onCommit={(tapMs) => edit((macros) => macros.setTapMs(tapMs))} />
-          <p className="text-[11px] text-fg-subtle">How long a tap step holds its key.</p>
-          <p className="font-mono text-xs text-fg-muted" aria-label="Macro storage used">
-            Storage {settings.poolBytesUsed} / {settings.poolBytesTotal} B
-          </p>
-        </section>
-      </div>
-
-      {slot === null || !summary || !detail ? (
-        <p className="p-6 text-sm text-fg-muted">Create a macro to give it steps. A key then runs it through the Runtime Macro behavior.</p>
-      ) : (
-        <section aria-label={`Macro ${summary.name}`} className="flex min-w-0 flex-1 flex-col gap-5 overflow-auto p-6">
-          <div className="flex flex-wrap items-start gap-6">
-            <div className="flex flex-col items-center rounded-xl border border-border bg-surface-0 px-5 py-2">
-              <span className={labelClass}>Slot</span>
-              <span className="font-mono text-3xl font-semibold" aria-label={`Slot ${slot}`}>
-                {slot}
-              </span>
-            </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-1">
-              <h2 className="text-base font-semibold">{summary.name}</h2>
-              <p className="text-sm text-fg-muted">
-                A key runs this macro through the <span className="font-medium text-fg">Runtime Macro</span> behavior with {slot} as its parameter.
-              </p>
-              <p className="font-mono text-xs text-fg-subtle">
-                {detail.encodedSize} / {list.maxMacroBytes} B · {steps.length} {steps.length === 1 ? 'step' : 'steps'}
-                {summary.hasUnsavedChanges ? ' · unsaved' : ''}
-              </p>
-            </div>
-            <div className="flex items-start gap-2">
-              {confirmingDelete ? (
-                <>
-                  <button type="button" disabled={busy} onClick={() => void storeAtOnce((macros) => macros.deleteMacro(summary.name).then(() => null))} className={`${buttonClass} border-danger text-danger`}>
-                    Delete for good
-                  </button>
-                  <button type="button" onClick={() => setConfirmingDelete(false)} className={buttonClass}>
-                    Keep
-                  </button>
-                </>
-              ) : (
-                <button type="button" disabled={busy} title="Erased from the keyboard at once. Not undone by Discard." onClick={() => setConfirmingDelete(true)} className={buttonClass}>
-                  Delete
-                </button>
-              )}
-            </div>
-          </div>
-
-          <TextField
-            key={summary.name}
-            label="Name"
-            value={summary.name}
-            disabled={busy}
-            hint="Renaming is stored at once and moves the macro to another slot; update the keys that run it."
-            check={(typed) => (typed.trim() === '' ? 'A macro needs a name.' : tooLongFor(nameBytes)(typed))}
-            onCommit={(typed) => void storeAtOnce((macros) => macros.renameMacro(summary.name, typed.trim()))}
+    <div className="body">
+      <Rail label="Macros" wide>
+        <RailGroup title={`Macros · ${list.macros.length} of ${settings.maxEntries}`}>
+          {list.macros.map((each) => (
+            <RailItem
+              key={each.slot}
+              selected={!timing && each.slot === slot}
+              onSelect={() => select(each.slot)}
+              detail={`${count(details.get(each.slot)?.steps.length ?? 0, 'step')}${each.hasUnsavedChanges ? ' · not saved yet' : ''}`}
+            >
+              <span className="truncate">{each.name}</span>
+            </RailItem>
+          ))}
+          <NewMacroForm
+            maxBytes={nameBytes}
+            full={list.macros.length >= settings.maxEntries}
+            busy={busy}
+            onCreate={(name) => void storeAtOnce((macros) => macros.createMacro(name))}
           />
+        </RailGroup>
+        <RailGroup title="All macros">
+          <RailItem selected={timing} onSelect={() => setTiming(true)}>
+            Timing
+          </RailItem>
+        </RailGroup>
+        <div className="stack mt-auto !gap-1.5 px-3">
+          <div className="hstack justify-between">
+            <span className="help">Storage</span>
+            <span className="help mono">
+              {settings.poolBytesUsed} / {settings.poolBytesTotal} bytes
+            </span>
+          </div>
+          <div className="meter" role="img" aria-label={`${settings.poolBytesUsed} of ${settings.poolBytesTotal} bytes used`}>
+            <i style={{ width: `${used}%` }} />
+          </div>
+        </div>
+      </Rail>
 
-          <div className="flex flex-col gap-2">
-            <h3 className={labelClass}>Steps</h3>
-            {steps.length === 0 && <p className="text-sm text-fg-muted">No steps yet. The macro does nothing until it has one.</p>}
-            <ol aria-label="Steps" className="flex flex-col gap-1">
-              {steps.map((step, index) => (
-                <li key={index} className="rounded-md border border-border bg-surface-0">
-                  <div className="flex items-center gap-2 px-2 py-1.5">
-                    <span className="w-5 text-right font-mono text-xs text-fg-subtle">{index + 1}</span>
-                    <span className="min-w-0 flex-1 truncate text-sm">{stepSummary(step, context)}</span>
-                    <button type="button" aria-expanded={editing === index} aria-label={`Edit step ${index + 1}`} disabled={busy} onClick={() => setEditing(editing === index ? null : index)} className={buttonClass}>
-                      {editing === index ? 'Done' : 'Edit'}
+      {timing && (
+        <main className="panel main" aria-label="Timing">
+          <ScreenHead title="Timing">Shared by every macro on this keyboard. Kept by Save, like the steps.</ScreenHead>
+          <div className="max-w-[240px]">
+            <NumberField
+              label="Tap time"
+              unit="ms"
+              value={settings.tapMs}
+              min={0}
+              max={MACRO_LIMITS.maxTapMs}
+              hint="How long a tap step holds its key."
+              disabled={busy}
+              onCommit={(tapMs) => edit((macros) => macros.setTapMs(tapMs))}
+            />
+          </div>
+        </main>
+      )}
+
+      {!timing && !macro && (
+        <main className="panel main center">
+          <div className="stack max-w-[420px] items-center text-center">
+            <strong>No macros yet</strong>
+            <span className="help">
+              A macro is a list of steps, such as key taps, pauses and text, that one key plays back in order. Name one under New macro on the left to start.
+            </span>
+          </div>
+        </main>
+      )}
+
+      {macro && (
+        <>
+          <main className="panel main" aria-label={`Macro ${macro.summary.name}`}>
+            <ScreenHead
+              title={macro.summary.name}
+              action={
+                confirmingDelete ? (
+                  <div className="hstack">
+                    <button type="button" disabled={busy} onClick={() => void storeAtOnce((macros) => macros.deleteMacro(macro.summary.name).then(() => null))} className="btn danger">
+                      Delete for good
                     </button>
-                    <button type="button" aria-label={`Move step ${index + 1} up`} disabled={busy || index === 0} onClick={() => move(index, index - 1)} className={buttonClass}>
-                      ↑
-                    </button>
-                    <button type="button" aria-label={`Move step ${index + 1} down`} disabled={busy || index === steps.length - 1} onClick={() => move(index, index + 1)} className={buttonClass}>
-                      ↓
-                    </button>
-                    <button type="button" aria-label={`Remove step ${index + 1}`} disabled={busy} onClick={() => rewrite(steps.filter((_, each) => each !== index), index)} className={buttonClass}>
-                      Remove
+                    <button type="button" onClick={() => setConfirmingDelete(false)} className="btn">
+                      Keep
                     </button>
                   </div>
-                  {editing === index && (
-                    <div className="border-t border-border-subtle p-3">
-                      <StepEditor step={step} keyboard={keyboard} layers={layers} busy={busy} onChange={(next) => edit((macros) => macros.setStep(slot, index, next))} />
-                    </div>
-                  )}
-                </li>
-              ))}
-            </ol>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <button type="button" disabled={busy} onClick={() => append(bindingStep('tap', starterBinding))} className={buttonClass}>
-                Add key step
-              </button>
-              <button type="button" disabled={busy} onClick={() => append(delayStep(100))} className={buttonClass}>
-                Add wait
-              </button>
-              <button type="button" disabled={busy} onClick={() => append(textStep(new Uint8Array()))} className={buttonClass}>
-                Add text
-              </button>
+                ) : (
+                  <button type="button" disabled={busy} onClick={() => setConfirmingDelete(true)} className="btn danger">
+                    Delete
+                  </button>
+                )
+              }
+            >
+              Runs these steps in order. To use it, give a key the Runtime Macro behavior in Keymap and choose <strong className="text-fg">Macro {macro.slot}</strong>.
+            </ScreenHead>
+
+            <div className="max-w-[680px]">
+              <TextField
+                key={macro.summary.name}
+                label="Name"
+                value={macro.summary.name}
+                disabled={busy}
+                hint="Renaming and deleting are stored at once; Discard does not undo them. A renamed macro gets a new number, so update the keys that run it."
+                check={(typed) => (typed.trim() === '' ? 'A macro needs a name.' : tooLongFor(nameBytes)(typed))}
+                onCommit={(typed) => void storeAtOnce((macros) => macros.renameMacro(macro.summary.name, typed.trim()))}
+              />
             </div>
-          </div>
-        </section>
+
+            <Section
+              title="Steps"
+              className="max-w-[680px]"
+              action={
+                <span className="help mono">
+                  {macro.detail.encodedSize} / {list.maxMacroBytes} bytes
+                </span>
+              }
+            >
+              {steps.length === 0 && <p className="help">No steps yet. The macro does nothing until it has one.</p>}
+              <ol aria-label="Steps" className="stack !gap-1.5">
+                {steps.map((each, index) => {
+                  const { verb, target } = stepWords(each, context)
+                  return (
+                    <li key={index} className="hstack !gap-1.5">
+                      <button
+                        type="button"
+                        aria-current={editing === index}
+                        aria-label={`Step ${index + 1}: ${verb} ${target}`.trim()}
+                        onClick={() => setEditing(editing === index ? null : index)}
+                        className={`item min-w-0 flex-1 ${editing === index ? 'on' : ''}`}
+                      >
+                        <span className="num">{index + 1}</span>
+                        <span className="what whitespace-nowrap">{verb}</span>
+                        <span className="mono truncate">{target}</span>
+                        {each.step.case === 'tap' && <span className="kind whitespace-nowrap">held {settings.tapMs} ms</span>}
+                      </button>
+                      <button type="button" aria-label={`Move step ${index + 1} up`} disabled={busy || index === 0} onClick={() => move(index, index - 1)} className={`sq ${index === 0 ? 'off' : ''}`}>
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`Move step ${index + 1} down`}
+                        disabled={busy || index === steps.length - 1}
+                        onClick={() => move(index, index + 1)}
+                        className={`sq ${index === steps.length - 1 ? 'off' : ''}`}
+                      >
+                        ↓
+                      </button>
+                    </li>
+                  )
+                })}
+              </ol>
+              <div className="hstack flex-wrap">
+                <span className="help">Add a step</span>
+                <button type="button" disabled={busy} onClick={() => append(bindingStep('tap', starterBinding))} className="btn sm">
+                  Tap a key
+                </button>
+                <button type="button" disabled={busy} onClick={() => append(delayStep(100))} className="btn sm">
+                  Wait
+                </button>
+                <button type="button" disabled={busy} onClick={() => append(textStep(new Uint8Array()))} className="btn sm">
+                  Type text
+                </button>
+              </div>
+            </Section>
+          </main>
+
+          {step && editing !== null ? (
+            <Inspector
+              label="Step"
+              title={`Step ${editing + 1} · ${stepWords(step, context).verb}`}
+              subtitle={`${macro.summary.name}${macro.summary.hasUnsavedChanges ? ' · not saved yet' : ''}`}
+              footer={
+                <div className="hstack">
+                  <button type="button" disabled={busy} onClick={() => rewrite(steps.filter((_, each) => each !== editing), editing)} className="btn danger">
+                    Remove step
+                  </button>
+                </div>
+              }
+            >
+              <StepEditor key={`${macro.slot}:${editing}`} step={step} keyboard={keyboard} layers={layers} busy={busy} onChange={(next) => edit((macros) => macros.setStep(macro.slot, editing, next))} />
+            </Inspector>
+          ) : (
+            <Inspector
+              label="Step"
+              empty={
+                <div className="stack items-center">
+                  <strong className="text-fg">Select a step</strong>
+                  <span>Its kind and what it acts on are edited here.</span>
+                  <span>Changes reach the keyboard at once. Save keeps them after a restart.</span>
+                </div>
+              }
+            />
+          )}
+        </>
       )}
     </div>
   )

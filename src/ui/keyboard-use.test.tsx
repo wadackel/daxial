@@ -1,0 +1,145 @@
+// @vitest-environment jsdom
+import { cleanup, render, screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it } from 'vitest'
+import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
+import type { Connector } from '../app/connectors'
+import { KeyboardStore } from '../app/keyboard-store'
+import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { createFakeKeyboard } from '../transport/fake-keyboard'
+import { App } from './App'
+
+const fake: Connector = {
+  id: 'fake',
+  label: 'Fake keyboard',
+  description: 'In memory',
+  open: async () => createFakeKeyboard(fromSnapshot(snapshot as DeviceSnapshot)),
+}
+
+async function connect() {
+  const user = userEvent.setup()
+  render(<App store={new KeyboardStore()} connectors={[fake]} />)
+  await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+  await screen.findByRole('heading', { name: 'dax6' })
+  return user
+}
+
+const keys = () => within(screen.getByRole('group', { name: 'Keys' }))
+const pressed = () =>
+  keys()
+    .getAllByRole('button', { pressed: true })
+    .map((key) => key.getAttribute('aria-label'))
+
+afterEach(cleanup)
+
+describe('driving the keymap from the keyboard', () => {
+  it('moves across keys with the arrows and assigns the key that is pressed next', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('{ArrowRight}')
+    expect(pressed()).toEqual(['Key 2: W'])
+
+    await user.keyboard('{Enter}')
+    expect(screen.getByText('Press the key you want here')).toBeDefined()
+    await user.keyboard('z')
+    expect(await keys().findByRole('button', { name: 'Key 2: Z' })).toBeDefined()
+    expect(await screen.findByText('Unsaved changes')).toBeDefined()
+  })
+
+  it('leaves the key alone when the wait for a key is cancelled', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('{Enter}{Escape}')
+    expect(screen.queryByText('Press the key you want here')).toBeNull()
+    await user.keyboard('z')
+    expect(keys().getByRole('button', { name: 'Key 1: Q' })).toBeDefined()
+    expect(screen.getByText('All changes saved')).toBeDefined()
+  })
+
+  it('keeps the hold half of a hold-tap when a key is assigned by pressing it', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 40: Space, Shift' }))
+    await user.keyboard('{Enter}b')
+    expect(await keys().findByRole('button', { name: 'Key 40: B, Shift' })).toBeDefined()
+  })
+
+  it('gives several selected keys the same thing in one step', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('{Shift>}')
+    await user.click(keys().getByRole('button', { name: 'Key 2: W' }))
+    await user.click(keys().getByRole('button', { name: 'Key 3: E' }))
+    await user.keyboard('{/Shift}')
+    expect(screen.getByRole('heading', { name: '3 keys selected' })).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: /Fall through/ }))
+    expect(await keys().findByRole('button', { name: 'Key 3: ▽' })).toBeDefined()
+    expect(keys().getByRole('button', { name: 'Key 1: ▽' })).toBeDefined()
+    expect(keys().getByRole('button', { name: 'Key 2: ▽' })).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    expect(await keys().findByRole('button', { name: 'Key 1: Q' })).toBeDefined()
+  })
+
+  it('copies a block of keys to another layer', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('{Shift>}{ArrowRight}{/Shift}')
+    expect(pressed()).toEqual(['Key 1: Q', 'Key 2: W'])
+    await user.keyboard('{Meta>}c{/Meta}3{Meta>}v{/Meta}')
+    expect(await keys().findByRole('button', { name: 'Key 2: W' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Layer 3' }).getAttribute('aria-current')).toBe('true')
+  })
+
+  it('lets go of the selection with Escape and with a second click on the only selected key', async () => {
+    const user = await connect()
+    const q = keys().getByRole('button', { name: 'Key 1: Q' })
+    await user.click(q)
+    await user.keyboard('{Escape}')
+    expect(keys().queryAllByRole('button', { pressed: true })).toHaveLength(0)
+    await user.click(q)
+    await user.click(q)
+    expect(keys().queryAllByRole('button', { pressed: true })).toHaveLength(0)
+  })
+
+  it('jumps to a layer by its number, and by name through the commands', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('3')
+    expect(screen.getByRole('button', { name: 'Layer 3' }).getAttribute('aria-current')).toBe('true')
+
+    await user.keyboard('{Meta>}k{/Meta}')
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'layer 5{Enter}')
+    expect(screen.queryByRole('dialog', { name: 'Commands' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Layer 5' }).getAttribute('aria-current')).toBe('true')
+  })
+
+  it('opens another screen from the commands and lists the shortcuts on ?', async () => {
+    const user = await connect()
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'encoders{Enter}')
+    expect(screen.getByRole('tab', { name: 'Encoders' }).getAttribute('aria-selected')).toBe('true')
+
+    await user.keyboard('?')
+    expect(screen.getByRole('dialog', { name: 'Keyboard shortcuts' })).toBeDefined()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog', { name: 'Keyboard shortcuts' })).toBeNull()
+  })
+
+  it('saves with the shortcut, and asks before disconnecting with unsaved changes', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('{Enter}z')
+    expect(await screen.findByText('Unsaved changes')).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }))
+    const leaving = screen.getByRole('alertdialog', { name: 'Unsaved changes' })
+    await user.click(within(leaving).getByRole('button', { name: 'Stay' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+
+    await user.keyboard('{Meta>}s{/Meta}')
+    expect(await screen.findByText('All changes saved')).toBeDefined()
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }))
+    expect(await screen.findByRole('button', { name: /Fake keyboard/ })).toBeDefined()
+  })
+})

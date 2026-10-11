@@ -43,17 +43,54 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
     onChange(withModifiers(nextBase, splitModifiers(nextBase).mods | mods))
 
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          placeholder="Search keys"
-          aria-label="Search keys"
-          className="h-8 w-44 rounded-md border border-border bg-surface-0 px-2 text-sm"
-        />
-        <div className="flex flex-wrap gap-1" role="group" aria-label="Modifiers">
+    <div className="stack">
+      <input
+        type="search"
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        placeholder="Search keys"
+        aria-label="Search keys"
+        data-key-search
+        className="control"
+      />
+
+      {query.trim() === '' && (
+        <div className="chips" role="tablist" aria-label="Key categories">
+          {KEY_CATEGORIES.map((name) => (
+            <button
+              key={name}
+              type="button"
+              role="tab"
+              aria-selected={name === category}
+              onClick={() => setCategory(name)}
+              className={`chip ${name === category ? 'on' : ''}`}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div className="grid max-h-64 grid-cols-6 content-start gap-1.5 overflow-y-auto p-0.5" role="group" aria-label="Key choices">
+        {visible.map((keycode) => (
+          <button
+            key={keycode.value}
+            type="button"
+            title={keycode.names.join(', ')}
+            aria-pressed={keycode.value === baseValue}
+            disabled={disabled}
+            onClick={() => emit(keycode.value, extraMods)}
+            className={`pick truncate px-1 ${keycode.value === baseValue ? 'on' : ''}`}
+          >
+            {keycode.label}
+          </button>
+        ))}
+        {visible.length === 0 && <p className="help col-span-6">No key matches “{query}”.</p>}
+      </div>
+
+      <div className="stack gap-2">
+        <span className="caps">With modifiers</span>
+        <div className="chips" role="group" aria-label="Modifiers">
           {MODIFIERS.map((modifier) => {
             const implied = (splitModifiers(baseValue).mods & modifier.bit) !== 0
             const active = implied || (extraMods & modifier.bit) !== 0
@@ -66,55 +103,13 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
                 aria-pressed={active}
                 disabled={disabled || implied}
                 onClick={() => emit(baseValue, extraMods ^ modifier.bit)}
-                className={`h-8 rounded-md border px-2 text-xs ${
-                  active ? 'border-ink bg-ink text-white' : 'border-border bg-surface-0 text-fg-muted'
-                } disabled:opacity-60`}
+                className={`chip ${active ? 'on' : ''}`}
               >
                 {modifier.short}
               </button>
             )
           })}
         </div>
-      </div>
-
-      {query.trim() === '' && (
-        <div className="flex flex-wrap gap-1" role="tablist" aria-label="Key categories">
-          {KEY_CATEGORIES.map((name) => (
-            <button
-              key={name}
-              type="button"
-              role="tab"
-              aria-selected={name === category}
-              onClick={() => setCategory(name)}
-              className={`rounded-full px-2.5 py-1 text-xs ${
-                name === category ? 'bg-ink text-white' : 'bg-ink-soft text-fg-muted hover:text-fg'
-              }`}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div className="flex max-h-44 flex-wrap content-start gap-1 overflow-y-auto" role="group" aria-label="Key choices">
-        {visible.map((keycode) => (
-          <button
-            key={keycode.value}
-            type="button"
-            title={keycode.names.join(', ')}
-            aria-pressed={keycode.value === baseValue}
-            disabled={disabled}
-            onClick={() => emit(keycode.value, extraMods)}
-            className={`h-9 min-w-9 rounded-md border px-2 font-mono text-xs shadow-key ${
-              keycode.value === baseValue
-                ? 'border-accent bg-accent text-white'
-                : 'border-border bg-keycap-idle hover:border-border-strong'
-            } disabled:opacity-60`}
-          >
-            {keycode.label}
-          </button>
-        ))}
-        {visible.length === 0 && <p className="text-sm text-fg-subtle">No key matches “{query}”.</p>}
       </div>
     </div>
   )

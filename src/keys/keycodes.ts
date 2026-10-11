@@ -87,6 +87,12 @@ function labelFor(names: string[]): string {
     const digit = kpDigit.exec(name)
     if (digit) return `KP ${digit[1]}`
   }
+  // Consumer and application keys have no short form worth showing: C_AC_BACK reads "Back".
+  const prefixed = /^(?:C_AC_|C_AL_|C_|K_)(.+)$/.exec(names[0])
+  if (prefixed) {
+    const words = prefixed[1].toLowerCase().replaceAll('_', ' ')
+    return words.charAt(0).toUpperCase() + words.slice(1)
+  }
   return names.reduce((shortest, name) => (name.length < shortest.length ? name : shortest))
 }
 

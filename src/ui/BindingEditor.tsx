@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useId } from 'react'
 import type { GetBehaviorDetailsResponse } from '../gen/behaviors_pb.js'
 import {
   type BindingValue,
@@ -11,6 +11,8 @@ import {
 import { decodeTwoAxis, encodeTwoAxis, type TwoAxisKind, twoAxisKind } from '../keymap/two-axis'
 import type { LayerLabel } from './context'
 import { KeycodePicker } from './KeycodePicker'
+import { NumberField } from './kit'
+import { humanize } from './text'
 
 interface Props {
   value: BindingValue
@@ -22,67 +24,10 @@ interface Props {
   onChange(binding: BindingValue): void
 }
 
-const fieldClass = 'h-8 rounded-md border border-border bg-surface-0 px-2 text-sm disabled:opacity-60'
-const labelClass = 'text-[11px] font-semibold uppercase tracking-wide text-fg-subtle'
-
 const of = (descriptors: ParamDescriptor[], kind: ParamDescriptor['valueType']['case']) =>
   descriptors.filter((descriptor) => descriptor.valueType.case === kind)
 
-interface NumberFieldProps {
-  label: string
-  value: number
-  min?: number
-  max?: number
-  disabled?: boolean
-  /** Commit every valid keystroke instead of waiting for blur or Enter. */
-  live?: boolean
-  onCommit(value: number): void
-}
-
-/**
- * While focused the field shows what was typed; otherwise it shows the real
- * value, so a rejected or normalized entry never lingers on screen.
- */
-export function NumberField({ label, value, min, max, disabled, live, onCommit }: NumberFieldProps) {
-  const id = useId()
-  const [typed, setTyped] = useState<string | null>(null)
-  const parse = (text: string) => {
-    const next = Number(text)
-    const valid = text.trim() !== '' && Number.isInteger(next) && (min === undefined || next >= min) && (max === undefined || next <= max)
-    return valid ? next : null
-  }
-  const commit = (text: string) => {
-    const next = parse(text)
-    if (next !== null && next !== value) onCommit(next)
-  }
-  return (
-    <div className="flex flex-col gap-1">
-      <label htmlFor={id} className={labelClass}>
-        {label}
-      </label>
-      <input
-        id={id}
-        type="number"
-        value={typed ?? String(value)}
-        min={min}
-        max={max}
-        disabled={disabled}
-        aria-invalid={typed !== null && parse(typed) === null}
-        onFocus={() => setTyped(String(value))}
-        onChange={(event) => {
-          setTyped(event.target.value)
-          if (live) commit(event.target.value)
-        }}
-        onBlur={(event) => {
-          setTyped(null)
-          if (!live) commit(event.target.value)
-        }}
-        onKeyDown={(event) => event.key === 'Enter' && event.currentTarget.blur()}
-        className={`${fieldClass} w-28 font-mono aria-invalid:border-danger`}
-      />
-    </div>
-  )
-}
+export { NumberField }
 
 function DescribedParam(props: {
   live?: boolean
@@ -100,10 +45,10 @@ function DescribedParam(props: {
   const takesKey = of(props.descriptors, 'hidUsage').length > 0
 
   return (
-    <div className="flex flex-col gap-2">
+    <>
       {constants.length > 0 && (
-        <div className="flex flex-col gap-1">
-          <label htmlFor={`${id}-constant`} className={labelClass}>
+        <div className="field">
+          <label htmlFor={`${id}-constant`} className="label">
             {props.title}
           </label>
           <select
@@ -111,7 +56,7 @@ function DescribedParam(props: {
             value={props.value}
             disabled={props.disabled}
             onChange={(event) => props.onChange(Number(event.target.value))}
-            className={`${fieldClass} w-56`}
+            className="control"
           >
             {constants.map((descriptor) => (
               <option key={descriptor.name} value={descriptor.valueType.value as number}>
@@ -122,8 +67,8 @@ function DescribedParam(props: {
         </div>
       )}
       {takesLayer && (
-        <div className="flex flex-col gap-1">
-          <label htmlFor={`${id}-layer`} className={labelClass}>
+        <div className="field">
+          <label htmlFor={`${id}-layer`} className="label">
             {props.descriptors[0].name || props.title}
           </label>
           <select
@@ -131,7 +76,7 @@ function DescribedParam(props: {
             value={props.value}
             disabled={props.disabled}
             onChange={(event) => props.onChange(Number(event.target.value))}
-            className={`${fieldClass} w-56`}
+            className="control"
           >
             {props.layers.map((layer) => (
               <option key={layer.id} value={layer.id}>
@@ -157,21 +102,21 @@ function DescribedParam(props: {
         )
       })}
       {takesKey && (
-        <div className="flex flex-col gap-1">
-          <span className={labelClass}>{props.descriptors[0].name || props.title}</span>
+        <div className="stack" role="group" aria-label={props.descriptors[0].name || props.title}>
+          <span className="caps">{props.descriptors[0].name || props.title}</span>
           <KeycodePicker value={props.value} disabled={props.disabled} onChange={props.onChange} />
         </div>
       )}
-    </div>
+    </>
   )
 }
 
 function TwoAxisParam(props: { kind: TwoAxisKind; value: number; disabled?: boolean; live?: boolean; onChange(value: number): void }) {
   const { x, y } = decodeTwoAxis(props.value)
   return (
-    <div className="flex gap-3">
-      <NumberField label="X (right +)" value={x} min={-32768} max={32767} disabled={props.disabled} live={props.live} onCommit={(next) => props.onChange(encodeTwoAxis({ x: next, y }))} />
-      <NumberField label={`Y (${props.kind.positiveY} +)`} value={y} min={-32768} max={32767} disabled={props.disabled} live={props.live} onCommit={(next) => props.onChange(encodeTwoAxis({ x, y: next }))} />
+    <div className="two">
+      <NumberField label="Sideways" hint="Right is positive" value={x} min={-32768} max={32767} disabled={props.disabled} live={props.live} onCommit={(next) => props.onChange(encodeTwoAxis({ x: next, y }))} />
+      <NumberField label="Up and down" hint={`${props.kind.positiveY === 'up' ? 'Up' : 'Down'} is positive`} value={y} min={-32768} max={32767} disabled={props.disabled} live={props.live} onCommit={(next) => props.onChange(encodeTwoAxis({ x, y: next }))} />
     </div>
   )
 }
@@ -180,7 +125,7 @@ export function BindingEditor({ value, behaviors, layers, disabled, liveNumbers,
   const behaviorFieldId = useId()
   const context = { layerIds: layers.map((layer) => layer.id) }
   const behavior = behaviors.find((candidate) => candidate.id === value.behaviorId)
-  const sorted = [...behaviors].sort((a, b) => a.displayName.localeCompare(b.displayName))
+  const sorted = [...behaviors].sort((a, b) => humanize(a.displayName).localeCompare(humanize(b.displayName)))
 
   const change = (next: BindingValue) => {
     const target = behaviors.find((candidate) => candidate.id === next.behaviorId)
@@ -220,9 +165,9 @@ export function BindingEditor({ value, behaviors, layers, disabled, liveNumbers,
   }
 
   return (
-    <div className="flex flex-col gap-3">
-      <div className="flex flex-col gap-1">
-        <label htmlFor={behaviorFieldId} className={labelClass}>
+    <div className="flex flex-col gap-[22px]">
+      <div className="field">
+        <label htmlFor={behaviorFieldId} className="label">
           Behavior
         </label>
         <select
@@ -230,12 +175,12 @@ export function BindingEditor({ value, behaviors, layers, disabled, liveNumbers,
           value={value.behaviorId}
           disabled={disabled}
           onChange={(event) => change({ ...value, behaviorId: Number(event.target.value) })}
-          className={`${fieldClass} w-56`}
+          className="control"
         >
           {!behavior && <option value={value.behaviorId}>Unknown (#{value.behaviorId})</option>}
           {sorted.map((candidate) => (
             <option key={candidate.id} value={candidate.id}>
-              {candidate.displayName}
+              {humanize(candidate.displayName)}
             </option>
           ))}
         </select>

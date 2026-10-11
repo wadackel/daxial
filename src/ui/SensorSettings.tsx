@@ -2,7 +2,7 @@ import type { KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { CUSTOM_SETTINGS_IDENTIFIER, CustomSettingsApi } from '../subsystems/custom-settings'
 import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER } from '../subsystems/dax-trackball'
-import { NumberField } from './BindingEditor'
+import { NumberField } from './kit'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -51,31 +51,28 @@ export function SensorSettings({ store, busy, revision }: Props) {
       }
     })
 
-  const range = cpi.min !== null && cpi.max !== null ? ` (${cpi.min}–${cpi.max})` : ''
+  const range = cpi.min !== null && cpi.max !== null ? `between ${cpi.min} and ${cpi.max}` : undefined
   return (
-    <section aria-label="Sensor" className="flex w-96 flex-col gap-3 self-start rounded-xl border border-border bg-surface-0 p-4">
-      <div className="flex items-baseline justify-between">
-        <h2 className="font-mono text-sm font-semibold">sensor</h2>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => void reset()}
-          className="rounded-md border border-border px-2 py-1 text-xs disabled:opacity-40"
-        >
-          Reset to firmware default
+    <section aria-label="Sensor" className="card max-w-[520px] min-w-0 flex-[0.8_1_260px]">
+      <div className="hstack">
+        <h2>Sensor</h2>
+        <button type="button" disabled={busy} onClick={() => void reset()} className="btn sm ghost ml-auto">
+          Reset
         </button>
       </div>
       <NumberField
-        label={`Resolution, CPI${range}`}
+        label="Resolution"
+        unit="CPI"
         value={cpi.value}
         min={cpi.min ?? undefined}
         max={cpi.max ?? undefined}
+        defaultValue={cpi.defaultValue}
+        hint={range}
         disabled={busy}
         onCommit={(value) => void change(value)}
       />
-      <p className="text-xs text-fg-subtle">
-        How finely the sensor reports movement. Higher moves the pointer further for the same roll
-        {cpi.defaultValue !== null ? `; the firmware default is ${cpi.defaultValue}.` : '.'}
+      <p className="help">
+        How finely the sensor reports movement. A higher value moves the pointer further for the same roll, before any speed is applied.
       </p>
     </section>
   )
