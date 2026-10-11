@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState, useRef } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
-import { describeBinding } from '../keymap/describe'
+import { bindingPhrase } from '../keymap/describe'
 import type { BindingValue } from '../keymap/params'
 import { CUSTOM_SETTINGS_IDENTIFIER, CustomSettingsApi } from '../subsystems/custom-settings'
 import {
@@ -19,6 +19,7 @@ import {
 import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
 import { Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, Switch } from './kit'
+import { walkItems } from './walk'
 import { humanize } from './text'
 import { useDeviceData } from './use-device-data'
 
@@ -140,10 +141,7 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
   const selected = slotIndex === null ? null : (gestures.find((entry) => entry.index === slotIndex) ?? null)
   const freeSlot = config.slots.findIndex((gesture) => gesture === null)
 
-  const legendOf = (binding: BindingValue) => {
-    const description = describeBinding(binding, context)
-    return [description.secondary, description.primary].filter(Boolean).join(' ')
-  }
+  const legendOf = (binding: BindingValue) => bindingPhrase(binding, context)
 
   const tune = <K extends keyof GestureTuning>(setting: K, value: GestureTuning[K]) =>
     void write((api) => api.setTuning(setting, value))
@@ -246,7 +244,7 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
             }
           >
             {freeSlot < 0 && <span className="help">All {config.slots.length} gestures the keyboard can hold are in use.</span>}
-            <ul ref={gestureList} className="stack gap-1.5">
+            <ul ref={gestureList} className="stack gap-1.5" onKeyDown={walkItems}>
               {gestures.map(({ gesture, index }) => {
                 const legend = legendOf(gesture.binding)
                 return (
@@ -323,12 +321,12 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
             </div>
             <div className="field">
               <Switch
-                label="Fire without waiting when no longer gesture starts the same way"
+                label="Fire early when no longer gesture could follow"
                 checked={config.tuning.eager}
                 disabled={busy}
                 onChange={(value) => tune('eager', value)}
               />
-              <span className="help">Off, every gesture waits for the pause, even when nothing longer could follow.</span>
+              <span className="help">When off, every gesture waits for the pause.</span>
             </div>
           </section>
         </main>
@@ -414,11 +412,13 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
                 })}
                 <button
                   type="button"
-                  className="btn sm ghost ml-auto"
+                  aria-label="Remove the last stroke"
+                  title="Remove the last stroke"
+                  className={`sq ${selected.gesture.pattern.length <= 1 ? 'off' : ''}`}
                   disabled={busy || selected.gesture.pattern.length <= 1}
                   onClick={() => changeGesture(selected.index, { ...selected.gesture, pattern: selected.gesture.pattern.slice(0, -1) })}
                 >
-                  Remove last
+                  ⌫
                 </button>
               </div>
               <span className="help">A stroke cannot repeat the one before it: a long roll is still one stroke.</span>

@@ -21,8 +21,6 @@ interface Props {
 
 /** Physical layouts are in hundredths of a key; a key is at most this many pixels wide. */
 const MAX_KEY_PX = 62
-/** Pixels between two keys' faces. */
-const GAP = 7
 
 const toneClass = {
   key: '',
@@ -40,7 +38,7 @@ const toneClass = {
  */
 const legendSize = (text: string, keyShare: number) => {
   const [share, max] = text.length <= 1 ? [0.32, 15] : text.length <= 3 ? [0.28, 13] : text.length <= 5 ? [0.22, 11] : [0.18, 10]
-  return `clamp(${text.length > 3 ? 7 : 8}px, ${(share * keyShare).toFixed(2)}cqw, ${max}px)`
+  return `clamp(${text.length > 3 ? 8 : 9}px, ${(share * keyShare).toFixed(2)}cqw, ${max}px)`
 }
 
 interface Box {
@@ -128,7 +126,7 @@ export function KeyboardView({ keys, layer, context, selected, marked, listening
   return (
     <div
       ref={stage}
-      className={`relative flex min-h-0 flex-1 flex-col items-center gap-7 ${multiple ? 'select-none px-6 pt-10 pb-6' : 'pt-4'}`}
+      className={`relative flex min-h-0 flex-1 flex-col items-center gap-7 ${multiple ? 'select-none px-4 pt-10 pb-6' : 'pt-4'}`}
       onMouseDown={onMouseDown}
       onMouseMove={onMouseMove}
       onMouseUp={endDrag}
@@ -157,7 +155,8 @@ export function KeyboardView({ keys, layer, context, selected, marked, listening
                 top: `${(key.y / height) * 100}%`,
                 width: `${(key.width / width) * 100}%`,
                 height: `${(key.height / height) * 100}%`,
-                padding: GAP / 2,
+                // The gap shrinks with the keyboard: a fixed one eats a quarter of a small key.
+                padding: 'clamp(1.5px, 0.38cqw, 3.5px)',
                 transform: key.r ? `rotate(${key.r / 100}deg)` : undefined,
                 transformOrigin: key.r ? `${((key.rx - key.x) / key.width) * 100}% ${((key.ry - key.y) / key.height) * 100}%` : undefined,
               }}

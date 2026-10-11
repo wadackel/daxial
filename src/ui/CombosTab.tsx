@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
-import { describeBinding, type DescribeContext } from '../keymap/describe'
+import { bindingPhrase, describeBinding } from '../keymap/describe'
 import { type BindingValue, normalizeBinding } from '../keymap/params'
 import {
   COMBO_LIMITS,
@@ -49,10 +49,7 @@ const SOURCE_TEXT: Record<ComboSource, string> = {
 /** The combo's layer mask counts layers by their place in the keymap, not by layer id. */
 const MASK_BITS = 32
 
-const bindingText = (binding: BindingValue, context: DescribeContext) => {
-  const { primary, secondary } = describeBinding(binding, context)
-  return [primary, secondary].filter(Boolean).join(' ') || 'no action'
-}
+const bindingText = bindingPhrase
 
 /** A time that either follows the shared setting (0 on the wire) or replaces it for this combo. */
 function InheritedMs(props: {

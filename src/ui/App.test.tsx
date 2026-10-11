@@ -293,7 +293,7 @@ describe('App', () => {
     const rail = await screen.findByRole('navigation', { name: 'Combos' })
     // Four combos, the row that starts a new one, and the shared timing.
     expect(within(rail).getAllByRole('button')).toHaveLength(6)
-    expect(within(rail).getByRole('button', { name: /^to_device\s*Tab \+ B · Layer 7 MO$/ })).toBeDefined()
+    expect(within(rail).getByRole('button', { name: /^to_device\s*Tab \+ B · MO Layer 7$/ })).toBeDefined()
     expect(within(rail).getByRole('button', { name: '+ New combo' })).toBeDefined()
 
     const main = screen.getByRole('main')
@@ -350,7 +350,7 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'Discard' }))
     await screen.findByText('All changes saved')
     await vi.waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Keys must land within' })).toHaveProperty('value', '50'))
-    await user.click(await screen.findByRole('button', { name: /^to_device\s*Tab \+ B · Layer 7 MO$/ }))
+    await user.click(await screen.findByRole('button', { name: /^to_device\s*Tab \+ B · MO Layer 7$/ }))
     expect(screen.getByRole('checkbox', { name: 'Layer 2' }).getAttribute('aria-checked')).toBe('false')
     expect(screen.getByRole('spinbutton', { name: 'Keys must land within' })).toHaveProperty('value', '50')
     expect(screen.queryByText('Only this combo')).toBeNull()
@@ -372,7 +372,7 @@ describe('App', () => {
     await user.selectOptions(within(editor).getByRole('combobox', { name: 'Behavior' }), 'Toggle Layer')
     await user.click(add())
 
-    await screen.findByRole('button', { name: /^Unnamed\s*Q \+ W · Layer 0 TG$/ })
+    await screen.findByRole('button', { name: /^Unnamed\s*Q \+ W · TG Layer 0$/ })
     expect(within(editor).getByText('Added by you')).toBeDefined()
     expect(screen.getByText('Unsaved changes')).toBeDefined()
   })
@@ -451,7 +451,7 @@ describe('App', () => {
     const field = await screen.findByRole('textbox', { name: 'New macro' })
     await user.type(field, 'x'.repeat(25))
     expect(screen.getByRole('button', { name: 'Create' })).toHaveProperty('disabled', true)
-    expect(screen.getByText('Too long: at most 24 bytes.')).toBeDefined()
+    expect(screen.getByText('Too long: at most 24 characters.')).toBeDefined()
 
     await user.clear(field)
     await user.type(field, 'twin{Enter}')

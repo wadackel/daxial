@@ -91,3 +91,9 @@ export function describeBinding(binding: BindingValue, context: DescribeContext)
   if (first !== null) return { primary: first, secondary: short, tone: usesLayer ? 'layer' : 'action' }
   return { primary: short, tone: 'action' }
 }
+
+/** A binding as words in a list or a heading: what kind, then what. "MO Layer 7", "Scroll ↑120", "Nothing". */
+export function bindingPhrase(binding: BindingValue, context: DescribeContext): string {
+  const { primary, secondary } = describeBinding(binding, context)
+  return [secondary, primary].filter(Boolean).join(' ') || 'Nothing'
+}

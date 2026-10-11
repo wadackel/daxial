@@ -183,6 +183,10 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
             <span className="wide-only">Commands </span>
             <Kbd>⌘K</Kbd>
           </button>
+          <button type="button" className="btn sm ghost" onClick={() => openOverlay('shortcuts')} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
+            <span className="roomy-only">Shortcuts </span>
+            <Kbd>?</Kbd>
+          </button>
           <span role="status" className={`state ${unsaved ? 'dirty' : ''}`}>
             <i aria-hidden="true" />
             {unsaved ? 'Unsaved changes' : 'All changes saved'}

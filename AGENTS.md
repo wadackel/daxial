@@ -64,8 +64,16 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
 - **Anything Discard cannot undo asks first**, with `ConfirmButton` (`ResetButton` for a return to
   the firmware's values). After such an action the screen calls `store.clearPending` if nothing of
   its own is left in RAM only, so the save state does not claim changes that are already stored.
-- **A text or number field never applies what it shows as wrong**: a refused text stays with its
-  reason, and Escape puts the real value back.
+- **A text or number field never applies what it shows as wrong**: a refused text or number stays
+  with its reason, Escape puts the real value back, and a value that changes from outside (a
+  discard, a reset) replaces what was left in the field. The save shortcut first applies a field
+  that is being typed, and does not save if the keyboard refused it.
+- **A macro is named, never numbered**: a binding that plays one shows and chooses it by name
+  (`macros` on `BindingEditor`, `isMacroSlot` in `describe.ts`). The store keeps the names
+  (`keyboard.macros`); the macros screen hands it the list it reads.
+- **No hidden element may stretch the page.** A visually hidden element is absolutely placed, so
+  every panel that scrolls is `position: relative` (see `index.css`). After a change, check
+  `document.documentElement.scrollHeight === innerHeight` with a long inspector open.
 - **Arrows work where there is a list or a grid**: Up and Down in a `Rail` select the neighbor,
   and the encoder table moves by cell. On the keymap they move across keys except while the focus
   is in the rail.

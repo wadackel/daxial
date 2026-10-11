@@ -113,7 +113,7 @@
   .body{display:flex;flex:1;gap:14px;min-height:0}
   .rail{width:236px;box-sizing:border-box;padding:18px 10px;display:flex;flex-direction:column;gap:18px}
   .group{display:flex;flex-direction:column;gap:2px}
-  .caps{font-size:12px;font-weight:700;color:#646a7a}
+  .caps{font-size:11px;font-weight:700;letter-spacing:.02em;color:#646a7a}
   .rail .caps{padding:0 12px 6px}
   .row{display:flex;align-items:center;gap:10px;width:100%;min-height:38px;padding:4px 12px;box-sizing:border-box;border:0;border-radius:8px;background:none;text-align:left;font-weight:600;color:#3d4150}
   .row .n{width:14px;font-size:11px;font-weight:500;color:#646a7a}
@@ -147,7 +147,7 @@
 
   /* fields */
   .field{display:flex;flex-direction:column;gap:7px}
-  .label{font-size:12px;font-weight:600;color:#3d4150}
+  .label{font-size:12px;font-weight:600;color:#1b1d27}
   .control{height:38px;border-radius:8px;border:0;background:#f1f2f6;padding:0 12px;width:100%;box-sizing:border-box;text-align:left}
   .control.active{background:#fff;box-shadow:0 0 0 2px #5b5bd6}
   .unit{display:flex;align-items:center;height:38px;border-radius:8px;background:#f1f2f6;overflow:hidden}
@@ -265,7 +265,7 @@
      reference, it sits at its unscrolled spot and stretches the page. */
   .rail,.main,.insp,.ibody,.dialog,.palette .list{position:relative}
   .rail.wide{width:264px}
-  @media (max-width:1320px){.rail{width:200px}.rail.wide{width:224px}.insp{width:340px}.main{padding:22px 20px}.top{gap:12px}.tab{padding:0 10px}.top .btn{padding:0 10px}}
+  @media (max-width:1320px){.rail{width:200px}.rail.wide{width:224px}.insp{width:340px}.main{padding:22px 20px}.top{gap:12px}.tab{padding:0 10px}.top .btn{padding:0 10px}.top .roomy-only{display:none}}
   /* A narrow window gives the middle what it can: the keys are the first thing to become unreadable. */
   @media (max-width:1100px){.rail{width:164px}.rail.wide{width:196px}.insp{width:304px}.main{padding:18px 16px}.top{gap:8px;padding:0 8px 0 14px}.tab{padding:0 8px}.top .wide-only{display:none}}
   .rail{flex:none}

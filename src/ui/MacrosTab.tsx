@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
-import { describeBinding, type DescribeContext } from '../keymap/describe'
+import { bindingPhrase, type DescribeContext } from '../keymap/describe'
 import { type BindingValue, normalizeBinding } from '../keymap/params'
 import { HID_PAGE_KEYBOARD, keycodeLabel } from '../keys/keycodes'
 import {
@@ -17,6 +17,7 @@ import {
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type LayerLabel, layerLabels } from './context'
 import { ConfirmButton, Inspector, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, Segmented, TextField } from './kit'
+import { walkItems } from './walk'
 import { tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
 
@@ -64,11 +65,7 @@ function stepWords({ step }: MacroStep, context: DescribeContext): { verb: strin
     case 'tap':
     case 'down':
     case 'up': {
-      const { primary, secondary } = describeBinding(step.value, context)
-      return {
-        verb: BINDING_KINDS.find((each) => each.value === step.case)?.label ?? '',
-        target: [primary, secondary].filter(Boolean).join(' ') || 'no action',
-      }
+      return { verb: BINDING_KINDS.find((each) => each.value === step.case)?.label ?? '', target: bindingPhrase(step.value, context) }
     }
     case 'delay':
       return { verb: 'Wait', target: `${step.value.delayMs} ms` }
@@ -152,11 +149,19 @@ function StepEditor(props: {
 function NewMacro(props: { maxBytes: number; full: boolean; busy: boolean; startOpen: boolean; onCreate(name: string): Promise<boolean> }) {
   const [open, setOpen] = useState(props.startOpen)
   const [name, setName] = useState('')
+  const opener = useRef<HTMLButtonElement>(null)
+  // Closing the field with Escape gives the focus back to the row that opened it.
+  const closed = useRef(false)
+  useEffect(() => {
+    if (open || !closed.current) return
+    closed.current = false
+    opener.current?.focus()
+  }, [open])
   const problem = name.trim() === '' ? null : tooLongFor(props.maxBytes)(name)
   if (props.full) return <span className="help px-3 pt-2">Every macro is in use. Delete one to make room.</span>
   if (!open) {
     return (
-      <button type="button" className="row add" onClick={() => setOpen(true)}>
+      <button ref={opener} type="button" aria-expanded={false} className="row add" onClick={() => setOpen(true)}>
         + New macro
       </button>
     )
@@ -190,11 +195,13 @@ function NewMacro(props: { maxBytes: number; full: boolean; busy: boolean; start
           onKeyDown={(event) => {
             if (event.key !== 'Escape') return
             setName('')
-            if (!props.startOpen) setOpen(false)
+            if (props.startOpen) return
+            closed.current = true
+            setOpen(false)
           }}
           className="control min-w-0"
         />
-        <button type="submit" disabled={props.busy || name.trim() === '' || problem !== null} className="btn primary !px-3">
+        <button type="submit" disabled={props.busy || name.trim() === '' || problem !== null} className="btn primary !h-[38px] !px-3">
           Create
         </button>
       </div>
@@ -397,7 +404,7 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                 hint={
                   list.macros.length >= settings.maxEntries
                     ? `Renaming needs one free macro, and all ${settings.maxEntries} are in use. Delete one first.`
-                    : 'Stored for good as soon as it is written. Discard does not undo it. A renamed macro gets a new number, so choose it again on the keys that run it.'
+                    : 'Stored for good as soon as it is written. Discard does not undo it. Renaming makes it a new macro: choose it again on the keys, combos and gestures that run it.'
                 }
                 check={(typed) => (typed.trim() === '' ? 'A macro needs a name.' : tooLongFor(nameBytes)(typed))}
                 onCommit={(typed) => void storeAtOnce((macros) => macros.renameMacro(macro.summary.name, typed.trim()))}
@@ -414,7 +421,7 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
               }
             >
               {steps.length === 0 && <p className="help">No steps yet. The macro does nothing until it has one.</p>}
-              <ol ref={stepList} aria-label="Steps" className="stack !gap-1.5">
+              <ol ref={stepList} aria-label="Steps" className="stack !gap-1.5" onKeyDown={walkItems}>
                 {steps.map((each, index) => {
                   const { verb, target } = stepWords(each, context)
                   return (
@@ -462,10 +469,11 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                 </button>
               </div>
             </Section>
-            <div className="hstack mt-auto pt-2">
+            <div className="hstack mt-auto flex-wrap pt-2">
               <ConfirmButton
                 key={macro.slot}
                 label="Delete"
+                description="Stored for good as soon as it is written. Discard does not undo it."
                 confirmLabel="Delete for good"
                 disabled={busy}
                 onConfirm={() =>
@@ -478,6 +486,7 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                   )
                 }
               />
+              <span className="help">Stored for good as soon as it is written. Discard does not undo it.</span>
             </div>
           </main>
 

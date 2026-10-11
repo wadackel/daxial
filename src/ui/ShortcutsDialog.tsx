@@ -31,7 +31,7 @@ const GROUPS: { title: string; lines: [string, string[]][] }[] = [
   {
     title: 'Lists and tables',
     lines: [
-      ['Previous, next item in the list on the left', ['↑', '↓']],
+      ['Previous, next item in a list', ['↑', '↓']],
       ['Move across the turns of an encoder', ['←', '↑', '↓', '→']],
       ['Leave a search or a text field as it was', ['Esc']],
     ],

@@ -185,7 +185,7 @@ describe('found by exploratory testing', () => {
     await user.click(await screen.findByRole('button', { name: /^Browse/ }))
     await user.click(screen.getByRole('button', { name: 'Add gesture' }))
     await screen.findByRole('button', { name: /^Gesture ↑ ↓:/ })
-    await user.click(screen.getByRole('button', { name: 'Remove last' }))
+    await user.click(screen.getByRole('button', { name: 'Remove the last stroke' }))
     await screen.findByText(/Another gesture in this set has the same shape/)
     expect(screen.getAllByRole('button', { name: /same shape as another gesture/ })).toHaveLength(2)
   })
@@ -276,7 +276,7 @@ describe('macros by name', () => {
     await user.click(key('Key 1: Q'))
     await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Runtime Macro')
     await keys().findByRole('button', { name: 'Key 1: Macro 0, Macro' })
-    expect(screen.getByText(/No macro has this number/)).toBeDefined()
+    expect(screen.getByText(/Nothing plays here yet/)).toBeDefined()
   })
 })
 

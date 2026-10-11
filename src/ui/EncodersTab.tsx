@@ -88,7 +88,7 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
         <ScreenHead title="Encoders">What each turn does, layer by layer. Select a turn to change it.</ScreenHead>
         <div
           ref={table}
-          className="grid grid-cols-[repeat(auto-fit,minmax(400px,1fr))] gap-[14px]"
+          className="grid grid-cols-[repeat(auto-fit,minmax(360px,1fr))] gap-[14px]"
           onKeyDown={(event) => {
             const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 }[event.key]
             if (step === undefined || !(event.target instanceof HTMLElement) || !event.target.classList.contains('cell')) return

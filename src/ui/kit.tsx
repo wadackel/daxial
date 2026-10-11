@@ -427,7 +427,8 @@ export function Rail(props: { label: string; wide?: boolean; children: ReactNode
         event.preventDefault()
         event.stopPropagation()
         next.focus()
-        next.click()
+        // A row that opens something, rather than selects, waits for Enter.
+        if (!next.hasAttribute('aria-expanded')) next.click()
       }}
     >
       {props.children}

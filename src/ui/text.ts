@@ -1,7 +1,13 @@
 const byteLength = (text: string) => new TextEncoder().encode(text).length
 
 /** A `TextField` check for a name the firmware stores in a fixed number of bytes. */
-export const tooLongFor = (maxBytes: number) => (text: string) =>
-  byteLength(text.trim()) > maxBytes ? `Too long: at most ${maxBytes} bytes.` : null
+export const tooLongFor = (maxBytes: number) => (text: string) => {
+  const name = text.trim()
+  if (byteLength(name) <= maxBytes) return null
+  // Plain letters take one place each; the limit only needs explaining when they are not all plain.
+  return byteLength(name) === name.length
+    ? `Too long: at most ${maxBytes} characters.`
+    : `Too long: accented letters and kana take two or three of the ${maxBytes} places each.`
+}
 
 export { humanize } from '../keymap/names'

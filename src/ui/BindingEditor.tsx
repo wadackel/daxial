@@ -102,14 +102,14 @@ function DescribedParam(props: {
             Macro
           </label>
           <select id={`${id}-macro`} value={props.value} disabled={props.disabled} onChange={(event) => props.onChange(Number(event.target.value))} className="control">
-            {!names.has(props.value) && <option value={props.value}>{`Macro ${props.value} · none yet`}</option>}
+            {!names.has(props.value) && <option value={props.value}>No macro yet</option>}
             {props.macros?.map((macro) => (
               <option key={macro.slot} value={macro.slot}>
                 {macroLabel(macro.slot, names)}
               </option>
             ))}
           </select>
-          {!names.has(props.value) && <span className="help">No macro has this number. Make one on the Macros screen, then choose it here.</span>}
+          {!names.has(props.value) && <span className="help">Nothing plays here yet. Make a macro on the Macros screen, then choose it here.</span>}
         </div>
       )}
       {ranges.map((descriptor) => {
