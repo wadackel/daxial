@@ -137,7 +137,10 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   // The field goes away; the focus goes to the layer it named rather than nowhere.
   const endRenaming = () => {
     setRenaming(false)
-    requestAnimationFrame(() => screen.current?.querySelector<HTMLElement>('.rail .row.on')?.focus())
+    // Only when the field's going left the focus nowhere: a click elsewhere keeps what it chose.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) screen.current?.querySelector<HTMLElement>('.rail .row.on')?.focus()
+    })
   }
   const startRenaming = () => {
     setListening(false)

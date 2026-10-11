@@ -494,3 +494,20 @@ describe('found by the third exploratory pass', () => {
     expect(document.activeElement).toBe(tap)
   })
 })
+
+describe('a number applied with Enter', () => {
+  it('follows a discard while the field still has the focus, and writes nothing on leaving', async () => {
+    const user = await connect('Combos')
+    await user.click(await screen.findByRole('button', { name: 'Timing' }))
+    const field = screen.getByRole('spinbutton', { name: 'Keys must land within' })
+    await user.clear(field)
+    await user.type(field, '80{Enter}')
+    await screen.findByText('Unsaved changes')
+    expect(document.activeElement).toBe(field)
+    await user.keyboard('{Meta>}{Shift>}z{/Shift}{/Meta}')
+    await screen.findByText('All changes saved')
+    await vi.waitFor(() => expect(field).toHaveProperty('value', '50'))
+    await user.tab()
+    expect(screen.getByText('All changes saved')).toBeDefined()
+  })
+})

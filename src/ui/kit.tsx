@@ -191,11 +191,11 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
           aria-invalid={invalid}
           onFocus={() => {
             setFocused(true)
-            if (typed !== null) return
-            before.current = value
-            setTyped(String(value))
+            // Nothing typed yet: the field goes on showing the real value, and follows it if it changes.
+            if (typed === null) before.current = value
           }}
           onChange={(event) => {
+            if (typed === null) before.current = value
             setTyped(event.target.value)
             if (!live) return
             // What is in use always matches a number the field accepts: while the text is refused,
@@ -212,12 +212,16 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
             if (!live) commit(event.target.value)
           }}
           onKeyDown={(event) => {
-            // Enter applies in place: the focus stays where the user is working.
-            if (event.key === 'Enter' && !live) commit(event.currentTarget.value)
+            // Enter applies in place: the focus stays where the user is working. With nothing typed
+            // left over, the field shows the real value again, so a later discard or a value the
+            // keyboard adjusted is what the user sees, and leaving the field writes nothing.
+            if (event.key === 'Enter' && !live && parse(event.currentTarget.value) !== null) {
+              commit(event.currentTarget.value)
+              setTyped(null)
+            }
             if (event.key === 'Escape') {
-              const back = live ? before.current : value
-              setTyped(String(back))
-              if (live) commit(String(back))
+              if (live) commit(String(before.current))
+              setTyped(null)
             }
             // The browser steps by one on its own; Shift makes it ten.
             if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {

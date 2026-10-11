@@ -145,9 +145,9 @@ function StepEditor(props: {
   }
 }
 
-/** Like the combos list, a row that starts a new one. A macro needs its name first, so the row opens a field. */
 const TAKEN = 'A macro has that name already.'
 
+/** Like the combos list, a row that starts a new one. A macro needs its name first, so the row opens a field. */
 function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; busy: boolean; startOpen: boolean; onCreate(name: string): Promise<boolean> }) {
   const [open, setOpen] = useState(props.startOpen)
   const [name, setName] = useState('')
@@ -507,7 +507,6 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
               <ConfirmButton
                 key={macro.slot}
                 label="Delete"
-                description="Stored for good as soon as it is written. Discard does not undo it."
                 confirmLabel="Delete for good"
                 disabled={busy}
                 onConfirm={() =>

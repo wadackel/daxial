@@ -175,7 +175,12 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
   }
 
   const sameKeys = (a: readonly number[], b: readonly number[]) => a.length === b.length && a.every((position) => b.includes(position))
-  const twin = shownKeys.length < COMBO_LIMITS.minKeyPositions ? undefined : slots.find((each, index) => index !== slot && each && !isEmptyCombo(each) && sameKeys(each.keyPositions, shownKeys))
+  // Two combos clash only where both are on and work on a common layer; no layers chosen means every layer.
+  const meets = (a: number, b: number) => a === 0 || b === 0 || (a & b) !== 0
+  const twin =
+    shownKeys.length < COMBO_LIMITS.minKeyPositions || !config.enabled
+      ? undefined
+      : slots.find((each, index) => index !== slot && each && !isEmptyCombo(each) && each.enabled && meets(each.layerMask, config.layerMask) && sameKeys(each.keyPositions, shownKeys))
   const chosen = shownKeys.length
   const short = COMBO_LIMITS.minKeyPositions - chosen
   const source = empty ? ComboSource.EMPTY : (combo?.source ?? ComboSource.EMPTY)
@@ -305,6 +310,8 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
                       disabled={busy || chosen < COMBO_LIMITS.minKeyPositions}
                       onClick={() =>
                         void write((combos) => combos.setCombo(slot, config)).then(() => {
+                          // A combo the keyboard refused is still a draft to correct.
+                          if (store.getState().error !== null) return
                           setDraft({ slot, keyPositions: [], binding: null })
                           focusSelected()
                         })

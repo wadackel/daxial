@@ -15,7 +15,9 @@ export interface DescribeContext {
 /** The runtime macro module names the parameter that holds a macro's slot "Macro". */
 export const isMacroSlot = (descriptor: ParamDescriptor) => descriptor.valueType.case === 'range' && descriptor.name === 'Macro'
 
-export const macroLabel = (slot: number, macros: Map<number, string> | undefined) => macros?.get(slot) || 'No macro'
+const NO_MACRO = 'No macro'
+
+export const macroLabel = (slot: number, macros: Map<number, string> | undefined) => macros?.get(slot) || NO_MACRO
 
 export type BindingTone = 'key' | 'layer' | 'action' | 'transparent' | 'none' | 'unknown'
 
@@ -94,8 +96,11 @@ export function describeBinding(binding: BindingValue, context: DescribeContext)
 
 /** A binding as words in a list or a heading: what kind, then what. "MO Layer 7", "Scroll ↑120", "Nothing". */
 export function bindingPhrase(binding: BindingValue, context: DescribeContext): string {
-  const { primary, secondary } = describeBinding(binding, context)
+  return phraseOf(describeBinding(binding, context))
+}
+
+export function phraseOf({ primary, secondary }: BindingDescription): string {
   // "Macro" before "No macro" would say the word twice.
-  if (secondary && primary.toLowerCase().includes(secondary.toLowerCase())) return primary
+  if (primary === NO_MACRO) return primary
   return [secondary, primary].filter(Boolean).join(' ') || 'Nothing'
 }
