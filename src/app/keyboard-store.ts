@@ -170,6 +170,11 @@ export class KeyboardStore {
     return this.run(async (session) => void (result = await operation(session))).then(() => result)
   }
 
+  /** Resolves once every request queued so far is through. Unlike `use`, it does not touch the error on show. */
+  settled(): Promise<void> {
+    return this.queue
+  }
+
   /**
    * Call after a RAM-only write to a subsystem; cleared by the next save or discard. `part` names
    * what was edited when a subsystem can have one piece stored while another still waits.

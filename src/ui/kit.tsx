@@ -68,7 +68,7 @@ export function ConfirmButton(props: {
     setAsking(false)
     if (confirmed) props.onConfirm()
   }
-  const small = props.className?.includes('sm') ? 'sm' : ''
+  const small = props.className?.split(' ').includes('sm') ? 'sm' : ''
   if (!asking) {
     return (
       <>
@@ -149,6 +149,13 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
   const [typed, setTyped] = useState<string | null>(null)
   // A live field has already passed on what was typed, so the value to go back to is the one the edit began with.
   const before = useRef(value)
+  const [focused, setFocused] = useState(false)
+  // A value that changes from outside (a discard, a reset) replaces whatever was left in the field.
+  const [shown, setShown] = useState(value)
+  if (shown !== value) {
+    setShown(value)
+    if (!focused) setTyped(null)
+  }
   const parse = (text: string) => {
     const next = Number(text)
     const valid = text.trim() !== '' && Number.isInteger(next) && (min === undefined || next >= min) && (max === undefined || next <= max)
@@ -181,6 +188,7 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
           disabled={disabled}
           aria-invalid={invalid}
           onFocus={() => {
+            setFocused(true)
             if (typed !== null) return
             before.current = value
             setTyped(String(value))
@@ -190,17 +198,20 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
             if (live) commit(event.target.value)
           }}
           onBlur={(event) => {
+            setFocused(false)
             // A number that cannot be sent stays, with its reason, until it is fixed or Escape drops it.
-            // An emptied field is an edit given up, and gets its value back.
-            if (parse(event.target.value) === null && event.target.value.trim() !== '') return
+            // An emptied field is an edit given up, and gets its value back. So does a live field: its
+            // last good keystroke is already in use, and the field must show what is in use.
+            if (!live && parse(event.target.value) === null && event.target.value.trim() !== '') return
             setTyped(null)
             if (!live) commit(event.target.value)
           }}
           onKeyDown={(event) => {
             if (event.key === 'Enter') event.currentTarget.blur()
             if (event.key === 'Escape') {
-              setTyped(String(before.current))
-              if (live) commit(String(before.current))
+              const back = live ? before.current : value
+              setTyped(String(back))
+              if (live) commit(String(back))
             }
             // The browser steps by one on its own; Shift makes it ten.
             if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {

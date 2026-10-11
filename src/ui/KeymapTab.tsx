@@ -435,7 +435,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                     Paste <Kbd>⌘V</Kbd>
                   </button>
                 </div>
-                <span className="help">One copied key goes to every selected key. Several go onto as many selected keys, in order.</span>
+                <span className="help">One copied key goes to every selected key. Several go onto as many selected keys, in order; with another number selected they go back where they came from.</span>
                 <SelectField
                   label="Copy these keys from another layer"
                   value={-1}

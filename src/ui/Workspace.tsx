@@ -93,12 +93,11 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
       // A field applies on leaving it. What is being typed goes in first, so Save keeps it too; whether
       // there is anything to save is only known once that write is through.
       if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur()
-      void store
-        .use(async () => undefined)
-        .then(() => {
-          const { keyboard: current, pendingFeatures: pending } = store.getState()
-          if (current?.unsaved || pending) void store.saveChanges()
-        })
+      void store.settled().then(() => {
+        const { keyboard: current, pendingFeatures: pending, error: refused } = store.getState()
+        // A write the keyboard refused must stay on show, not be followed by "saved".
+        if (refused === null && (current?.unsaved || pending)) void store.saveChanges()
+      })
     } else if (command && event.shiftKey && key === 'z') {
       event.preventDefault()
       if (canSave) void store.discardChanges()

@@ -58,10 +58,10 @@ const LABELS: Record<string, string> = {
   C_PP: 'Play/Pause', C_NEXT: 'Next', C_PREV: 'Prev', C_STOP: 'Stop',
   KP_PLUS: 'KP +', KP_MINUS: 'KP -', KP_MULTIPLY: 'KP *', KP_DIVIDE: 'KP /', KP_DOT: 'KP .',
   KP_ENTER: 'KP Enter', KP_EQUAL: 'KP =', KP_COMMA: 'KP ,', KP_LPAR: 'KP (', KP_RPAR: 'KP )', KP_CLEAR: 'KP Clear',
-  KP_NUM: 'Num Lock', KP_EQUAL_AS400: 'KP = (AS/400)', SLCK: 'Scroll Lock', PAUSE_BREAK: 'Pause', SYSREQ: 'SysRq',
+  KP_NUM: 'Num Lock', KP_EQUAL_AS400: 'KP = alt', SLCK: 'Scroll Lock', PAUSE_BREAK: 'Pause', SYSREQ: 'SysRq',
   NUHS: 'Non-US #', TILDE2: 'Non-US ~', NUBS: 'Non-US \\', PIPE2: 'Non-US |',
   LCAPS: 'Locking Caps', LNLCK: 'Locking Num', LSLCK: 'Locking Scroll',
-  C_PIP: 'Picture in picture', C_AL_IM: 'Instant messaging', C_AL_WWW: 'Browser', K_WWW: 'Browser',
+  C_PIP: 'PiP', C_AL_IM: 'Messaging', C_AL_WWW: 'Browser', K_WWW: 'Browser',
 }
 
 /** Where a consumer or application key comes from, shown only when two keys would read the same. */
@@ -107,7 +107,7 @@ function labelFor(names: string[]): string {
   const words = (prefixed ? prefixed[1] : names.reduce((shortest, name) => (name.length < shortest.length ? name : shortest)))
     .toLowerCase()
     .replaceAll('_', ' ')
-  return /^(int|lang)\d$/.test(words) ? `${words.charAt(0).toUpperCase()}${words.slice(1)}` : words.charAt(0).toUpperCase() + words.slice(1)
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 const familyOf = (names: string[]) => FAMILIES.find(([pattern]) => pattern.test(names[0]))?.[1]

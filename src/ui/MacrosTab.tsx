@@ -469,8 +469,12 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                 confirmLabel="Delete for good"
                 disabled={busy}
                 onConfirm={() =>
-                  void storeAtOnce((macros) => macros.deleteMacro(macro.summary.name).then(() => null)).then(() =>
-                    requestAnimationFrame(() => document.querySelector<HTMLElement>('.rail .row.on, .rail .row')?.focus()),
+                  void storeAtOnce((macros) => macros.deleteMacro(macro.summary.name).then(() => null)).then(
+                    (deleted) =>
+                      deleted &&
+                      requestAnimationFrame(() =>
+                        (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus(),
+                      ),
                   )
                 }
               />

@@ -36,7 +36,8 @@ const api = (session: DeviceSession) => {
 const loadSlots = (session: DeviceSession) => api(session).listSlots()
 
 /** After something is deleted or reset its button is gone; the focus goes to what the list now shows. */
-const focusSelected = () => requestAnimationFrame(() => document.querySelector<HTMLElement>('.rail .row.on, .rail .row')?.focus())
+const focusSelected = () =>
+  requestAnimationFrame(() => (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus())
 
 const SOURCE_TEXT: Record<ComboSource, string> = {
   [ComboSource.EMPTY]: 'New combo · not added yet',
@@ -72,7 +73,7 @@ function InheritedMs(props: {
         min={props.min}
         max={COMBO_LIMITS.maxMs}
         unit="ms"
-        hint={inherits ? (props.shared === 0 ? 'Shared setting · off' : 'Shared setting') : 'Only this combo'}
+        hint={inherits ? (props.shared === 0 ? 'Shared setting · off' : 'Shared setting') : props.min === 0 ? 'Only this combo · 0 goes back to the shared setting' : 'Only this combo'}
         disabled={props.busy}
         onCommit={props.onChange}
       />
