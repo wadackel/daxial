@@ -1,4 +1,4 @@
-import { type ReactNode, useId, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import type { LayerLabel } from './context'
 
 /**
@@ -44,29 +44,58 @@ export function Switch(props: { label: string; checked: boolean; disabled?: bool
  * A button for something Discard cannot undo. The first press only asks; the focus then sits on the
  * way out, so a second Enter keeps things as they are.
  */
-export function ConfirmButton(props: { label: string; confirmLabel: string; className?: string; disabled?: boolean; onConfirm(): void }) {
+export function ConfirmButton(props: {
+  label: string
+  confirmLabel: string
+  className?: string
+  disabled?: boolean
+  /** Read with the button: what pressing it costs. */
+  description?: string
+  onConfirm(): void
+}) {
   const [asking, setAsking] = useState(false)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const descriptionId = useId()
+  // The two answers replace the button; when they go, the focus goes back to it rather than nowhere.
+  const answered = useRef(false)
+  useEffect(() => {
+    if (asking || !answered.current) return
+    answered.current = false
+    trigger.current?.focus()
+  }, [asking])
+  const answer = (confirmed: boolean) => {
+    answered.current = true
+    setAsking(false)
+    if (confirmed) props.onConfirm()
+  }
   if (!asking) {
     return (
-      <button type="button" disabled={props.disabled} onClick={() => setAsking(true)} className={props.className ?? 'btn danger'}>
-        {props.label}
-      </button>
+      <>
+        <button
+          ref={trigger}
+          type="button"
+          disabled={props.disabled}
+          title={props.description}
+          aria-describedby={props.description ? descriptionId : undefined}
+          onClick={() => setAsking(true)}
+          className={props.className ?? 'btn danger'}
+        >
+          {props.label}
+        </button>
+        {props.description && (
+          <span id={descriptionId} className="sr-only">
+            {props.description}
+          </span>
+        )}
+      </>
     )
   }
   return (
-    <span className="hstack">
-      <button
-        type="button"
-        disabled={props.disabled}
-        onClick={() => {
-          setAsking(false)
-          props.onConfirm()
-        }}
-        className="btn danger"
-      >
+    <span className="hstack" role="group" aria-label={`${props.label}?`} onKeyDown={(event) => event.key === 'Escape' && answer(false)}>
+      <button type="button" disabled={props.disabled} onClick={() => answer(true)} className="btn danger">
         {props.confirmLabel}
       </button>
-      <button type="button" autoFocus onClick={() => setAsking(false)} onKeyDown={(event) => event.key === 'Escape' && setAsking(false)} className="btn">
+      <button type="button" autoFocus onClick={() => answer(false)} className="btn">
         Keep
       </button>
     </span>
@@ -76,9 +105,14 @@ export function ConfirmButton(props: { label: string; confirmLabel: string; clas
 /** Back to what the firmware was built with. The keyboard stores a reset at once, so it asks first. */
 export function ResetButton(props: { disabled: boolean; onConfirm(): void }) {
   return (
-    <span title="Back to the values the firmware ships with. Stored at once; Discard does not undo it.">
-      <ConfirmButton label="Reset" confirmLabel="Reset for good" className="btn sm ghost" disabled={props.disabled} onConfirm={props.onConfirm} />
-    </span>
+    <ConfirmButton
+      label="Reset"
+      confirmLabel="Reset for good"
+      className="btn sm ghost"
+      description="Back to the values the firmware ships with. Stored at once; Discard does not undo it."
+      disabled={props.disabled}
+      onConfirm={props.onConfirm}
+    />
   )
 }
 

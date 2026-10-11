@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import {
   baseKeycode,
   KEY_CATEGORIES,
@@ -38,6 +38,7 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
     if (base) setCategory(base.category)
   }
   const [query, setQuery] = useState('')
+  const choices = useRef<HTMLDivElement>(null)
   const visible = useMemo(() => {
     if (query.trim() === '') return KEYCODES.filter((keycode) => keycode.category === category)
     const match = matches(query)
@@ -53,18 +54,20 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
         type="search"
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="Search keys, Enter takes the first"
+        placeholder="Search keys"
         aria-label="Search keys"
         data-key-search
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return
-          if (event.key === 'Escape') {
+          // Leaving the search hands the focus to the keys below it, not to nowhere.
+          const leave = () => {
             setQuery('')
-            event.currentTarget.blur()
-          } else if (event.key === 'Enter' && query.trim() !== '' && visible[0]) {
+            requestAnimationFrame(() => choices.current?.querySelector<HTMLElement>('[aria-pressed="true"], button')?.focus())
+          }
+          if (event.key === 'Escape') leave()
+          else if (event.key === 'Enter' && query.trim() !== '' && visible[0]) {
             emit(visible[0].value, extraMods)
-            setQuery('')
-            event.currentTarget.blur()
+            leave()
           }
         }}
         className="control"
@@ -87,7 +90,7 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
         </div>
       )}
 
-      <div className="flex max-h-64 flex-wrap content-start gap-1.5 overflow-y-auto p-0.5" role="group" aria-label="Key choices">
+      <div className="flex max-h-64 flex-wrap content-start gap-1.5 overflow-y-auto p-0.5" role="group" aria-label="Key choices" ref={choices}>
         {visible.map((keycode) => (
           <button
             key={keycode.value}
@@ -103,6 +106,9 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
         ))}
         {visible.length === 0 && <p className="help">No key matches “{query}”.</p>}
       </div>
+      <span role="status" className={query.trim() === '' || visible.length === 0 ? 'sr-only' : 'help'}>
+        {query.trim() !== '' && visible[0] ? `Enter takes ${visible[0].label}, the first of ${visible.length}.` : ''}
+      </span>
 
       <div className="stack gap-2">
         <span className="label">With modifiers</span>

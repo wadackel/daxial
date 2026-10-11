@@ -159,7 +159,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
           ))}
         </div>
         <div className="actions">
-          <button type="button" className="btn ghost" onClick={() => openOverlay('commands')} aria-label="Commands">
+          <button type="button" className="btn ghost" onClick={() => openOverlay('commands')} aria-label="Commands" title="Commands (⌘K)">
             <span className="wide-only">Commands </span>
             <Kbd>⌘K</Kbd>
           </button>

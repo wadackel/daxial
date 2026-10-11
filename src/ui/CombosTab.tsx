@@ -269,7 +269,7 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
                     <i className="m" aria-hidden="true" />
                     In this combo
                   </span>
-                  <span className={held ? 'font-semibold text-accent' : ''}>
+                  <span role="status" className={held ? 'font-semibold text-accent' : ''}>
                     {held
                       ? `Pick ${short} more ${short === 1 ? 'key' : 'keys'}. The keyboard keeps ${keysText(config.keyPositions)} until then.`
                       : chosen >= COMBO_LIMITS.maxKeyPositions

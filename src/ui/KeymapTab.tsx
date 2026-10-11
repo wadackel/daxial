@@ -251,7 +251,9 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
         <i aria-hidden="true" />
         Press the key you want here
       </div>
-      {unknownKey && <p className="note">That key has no code the app can assign. Press another, or cancel and search for it.</p>}
+      <div role="status">
+        {unknownKey && <p className="note">That key has no code the app can assign. Press another, or cancel and search for it.</p>}
+      </div>
       <p className="help">
         The next key you press is assigned. Hold modifiers with it for a combination. <Kbd spoken="Escape">Esc</Kbd> cancels. A key the browser or the
         keyboard keeps for itself never arrives; search for it instead.
