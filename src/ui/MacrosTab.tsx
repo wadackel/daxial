@@ -3,6 +3,7 @@ import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { describeBinding, type DescribeContext } from '../keymap/describe'
 import { type BindingValue, normalizeBinding } from '../keymap/params'
+import { HID_PAGE_KEYBOARD, keycodeLabel } from '../keys/keycodes'
 import {
   MACRO_LIMITS,
   type MacroDetail,
@@ -52,7 +53,9 @@ const bindingStep = (kind: BindingKind, binding: BindingValue): MacroStepInit =>
 const delayStep = (delayMs: number): MacroStepInit => ({ step: { case: 'delay', value: { delayMs } } })
 const textStep = (packedKeys: Uint8Array): MacroStepInit => ({ step: { case: 'keyTapSequence', value: { packedKeys } } })
 
-const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join(' ')
+/** Key taps that type no text, by name: one byte is a keyboard usage, with bit 7 for Shift. */
+const tappedKeys = (bytes: Uint8Array) =>
+  Array.from(bytes, (byte) => `${byte & 0x80 ? '⇧' : ''}${keycodeLabel((HID_PAGE_KEYBOARD << 16) | (byte & 0x7f))}`).join(' ')
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
 
 /** What a step does, and to what. */
@@ -71,7 +74,7 @@ function stepWords({ step }: MacroStep, context: DescribeContext): { verb: strin
       return { verb: 'Wait', target: `${step.value.delayMs} ms` }
     case 'keyTapSequence': {
       const text = unpackKeyTaps(step.value.packedKeys)
-      return text === null ? { verb: 'Tap keys', target: hex(step.value.packedKeys) } : { verb: 'Type', target: `“${text}”` }
+      return text === null ? { verb: 'Tap keys', target: tappedKeys(step.value.packedKeys) } : { verb: 'Type', target: `“${text}”` }
     }
     default:
       return { verb: 'Unknown step', target: '' }
@@ -124,7 +127,7 @@ function StepEditor(props: {
       if (text === null) {
         return (
           <p className="help">
-            This step taps keys that type no character, so it is shown as stored: <span className="mono">{hex(step.value.packedKeys)}</span>. Remove it and add steps to change it.
+            This step taps keys that type no character, so it cannot be edited as text: <span className="mono">{tappedKeys(step.value.packedKeys)}</span>. Remove it and add steps to change it.
           </p>
         )
       }
