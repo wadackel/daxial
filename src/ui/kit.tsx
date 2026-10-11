@@ -284,7 +284,7 @@ export function Section(props: { title: string; action?: ReactNode; children: Re
 /** The list on the left: what the screen lets you choose among. */
 export function Rail(props: { label: string; wide?: boolean; children: ReactNode }) {
   return (
-    <nav aria-label={props.label} className="panel rail" style={props.wide ? { width: 264 } : undefined}>
+    <nav aria-label={props.label} className={`panel rail ${props.wide ? 'wide' : ''}`}>
       {props.children}
     </nav>
   )

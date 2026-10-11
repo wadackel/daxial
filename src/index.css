@@ -257,7 +257,8 @@
   .marquee{position:absolute;border:1px solid #5b5bd6;background:rgba(91,91,214,.1);border-radius:3px;pointer-events:none}
 
   .rail,.main,.insp{min-height:0;overflow-y:auto}
-  @media (max-width:1320px){.rail{width:200px}.insp{width:340px}.main{padding:22px 20px}}
+  .rail.wide{width:264px}
+  @media (max-width:1320px){.rail{width:200px}.rail.wide{width:224px}.insp{width:340px}.main{padding:22px 20px}}
   .rail{flex:none}
   .insp{flex:none;max-width:none}
   .insp{overflow:hidden}
