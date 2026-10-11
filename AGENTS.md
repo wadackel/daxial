@@ -35,6 +35,30 @@ pilot keyboard is dax6 (`wadackel/zmk-config-dax6`).
   ...) nor for pointer behaviors (`&mmv`, `&msc`). `src/keymap/params.ts` and
   `two-axis.ts` recognize them by the names ZMK gives them.
 
+## How the screens are built
+
+The look was settled in issue #12: borderless white panels on a tinted ground ("Soft"), the Indigo
+mist palette, Manrope for the interface and JetBrains Mono for key names and numbers.
+
+- **Every screen is the same three parts**: a rail on the left (what you choose among), the main
+  area (the thing itself) and an inspector on the right (the editor of what is selected). A
+  screen's root is `<div className="body">`. Settings that apply to everything on a screen are an
+  item in the rail, never a form under the list.
+- **Use the parts in `src/ui/kit.tsx`** (`Rail`, `Inspector`, `Section`, `NumberField`, `TextField`,
+  `Switch`, `LayerPicker`, `SelectField`, `Segmented`, `Kbd`) and the classes in the components
+  block of `src/index.css`. One-off spacing is a Tailwind utility; a new look is a new class there.
+- **The accent color means three things only**: selected, focused, not saved (plus the one filled
+  button). Membership, such as a key that belongs to a combo, is ink.
+- **Nothing the firmware spelled for itself is shown raw.** `humanize` turns `encoder_left` into
+  words; key positions are shown as their legends; a number's unit sits inside its control.
+- **Layers are picked with `LayerPicker`**, by name. It works in layer positions, which is what
+  every bitmask in the firmware uses.
+- **Keyboard use**: screen shortcuts are window listeners that stand down while a text box has
+  focus or a dialog is open, so they work when nothing has focus. A single letter or digit is a
+  shortcut only under those conditions. Add a new shortcut to `ShortcutsDialog.tsx` as well.
+- **The keymap never marks which keys are unsaved.** The keyboard only says whether anything is
+  unsaved, and the app keeps no second copy of the saved state to compare against.
+
 ## Verifying a change
 
 Run all three; each sees something the others cannot.
