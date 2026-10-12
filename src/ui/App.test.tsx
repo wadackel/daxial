@@ -259,6 +259,17 @@ describe('App', () => {
 
     await user.click(within(screen.getByRole('region', { name: 'Gesture' })).getByRole('button', { name: 'Remove gesture' }))
     await vi.waitFor(() => expect(screen.getAllByRole('button', { name: /^Gesture / })).toHaveLength(1))
+
+    // One press puts it back, and the offer goes once anything else changes or is settled.
+    expect(await screen.findByText('Removed the gesture ↑ →.')).toBeDefined()
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await vi.waitFor(() => expect(screen.getAllByRole('button', { name: /^Gesture / })).toHaveLength(2))
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    await user.click(within(screen.getByRole('region', { name: 'Gesture' })).getByRole('button', { name: 'Remove gesture' }))
+    await screen.findByRole('button', { name: 'Undo' })
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull())
+    expect(screen.getAllByRole('button', { name: /^Gesture / })).toHaveLength(2)
   })
 
   it('takes a pattern drawn on the trackball and shows what the keyboard recognizes', async () => {
@@ -410,6 +421,13 @@ describe('App', () => {
         .map((item) => within(item).getAllByRole('button')[0].getAttribute('aria-label'))
     await vi.waitFor(() => expect(texts()).toHaveLength(2))
     expect(texts()[0]).toBe('Step 1: Tap A')
+    expect(screen.getByText('Removed step 1.')).toBeDefined()
+    await user.click(screen.getByRole('button', { name: 'Undo' }))
+    await vi.waitFor(() => expect(texts()).toHaveLength(3))
+    expect(texts()[0]).toBe('Step 1: Type “Hi there”')
+    expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull()
+    await user.click(within(screen.getByRole('region', { name: 'Step' })).getByRole('button', { name: 'Remove step' }))
+    await vi.waitFor(() => expect(texts()).toHaveLength(2))
     expect(texts()[1]).toBe('Step 2: Wait 100 ms')
 
     await user.click(screen.getByRole('button', { name: 'Save' }))

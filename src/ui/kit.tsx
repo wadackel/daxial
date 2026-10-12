@@ -111,6 +111,35 @@ export function ConfirmButton(props: {
   )
 }
 
+/** What a removal that is not saved yet leaves behind: one press puts the thing back, without a Discard that drops everything else. */
+export interface Removed {
+  message: string
+  undo(): void
+  /** The store's revision when it was removed. A save or discard since then has settled it. */
+  revision: number
+}
+
+/** Stays until it is used, dismissed, or overtaken by the next change. It never takes the focus. */
+export function UndoToast(props: { removed: Removed | null; revision: number; disabled: boolean; onDismiss(): void }) {
+  const shown = props.removed && props.removed.revision === props.revision ? props.removed : null
+  return (
+    <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center">
+      {shown && (
+        <div className="toast pointer-events-auto">
+          <i aria-hidden="true" />
+          {shown.message}
+          <button type="button" className="btn sm" disabled={props.disabled} onClick={shown.undo}>
+            Undo
+          </button>
+          <button type="button" className="btn sm" aria-label="Dismiss" onClick={props.onDismiss}>
+            ✕
+          </button>
+        </div>
+      )}
+    </div>
+  )
+}
+
 /** Back to what the firmware was built with. The keyboard stores a reset at once, so it asks first. */
 export function ResetButton(props: { disabled: boolean; onConfirm(): void }) {
   return (

@@ -21,7 +21,7 @@ import {
 } from '../subsystems/runtime-macro'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
-import { ConfirmButton, Inspector, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, Segmented, TextField } from './kit'
+import { ConfirmButton, Inspector, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
 import { walkItems } from './walk'
 import { tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
@@ -229,6 +229,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const [selected, setSelected] = useState<number | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
   const [timing, setTiming] = useState(false)
+  const [removed, setRemoved] = useState<Removed | null>(null)
   const [jumped, setJumped] = useState(0)
   if (jump && jump.nonce !== jumped) {
     setJumped(jump.nonce)
@@ -277,8 +278,10 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
 
   // The keyboard gives one answer for three limits, so the sentence names all three.
   const outOfRoom = `That would make the macro too long. A macro runs at most ${MACRO_LIMITS.actions} actions, counting every key of a text step, and takes at most ${list.maxMacroBytes} bytes; all macros together take at most ${settings.poolBytesTotal} bytes. Shorten this macro, split it into two, or delete another one.`
-  const run = <T,>(change: (macros: RuntimeMacroApi) => Promise<T>, pending: 'steps' | 'tap time' | null) =>
-    store.use(async (session) => {
+  const run = <T,>(change: (macros: RuntimeMacroApi) => Promise<T>, pending: 'steps' | 'tap time' | null) => {
+    // The removed step goes back into the list as it was; any change since makes that list stale.
+    setRemoved(null)
+    return store.use(async (session) => {
       try {
         const value = await change(api(session))
         if (pending) {
@@ -291,6 +294,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
         await refresh(session)
       }
     })
+  }
   /** Steps and the tap time stay in RAM until the shared Save. */
   const edit = (change: (macros: RuntimeMacroApi) => Promise<void>, part: 'steps' | 'tap time' = 'steps') => void run(change, part)
   /** Creating, renaming and deleting are stored by the keyboard at once. */
@@ -384,6 +388,23 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
     next.splice(to, 0, ...next.splice(from, 1))
     focusAfterMove.current = `${to < from ? 'up' : 'down'}:${to}`
     rewrite(next, Math.min(from, to), editing === null ? null : editing === from ? to : editing === to ? from : editing)
+  }
+  const removeStep = (index: number) => {
+    if (slot === null) return
+    const [before, from] = [steps, slot]
+    setEditing(null)
+    void run((macros) => macros.rewriteSteps(from, before.filter((_, each) => each !== index), index).then(() => true), 'steps').then((done) => {
+      if (!done) return
+      setRemoved({
+        message: `Removed step ${index + 1}.`,
+        revision,
+        undo: () => {
+          setSelected(from)
+          setEditing(index)
+          edit((macros) => macros.rewriteSteps(from, before, index))
+        },
+      })
+    })
   }
   const append = (step: MacroStepInit) => {
     if (slot === null) return
@@ -604,7 +625,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
               subtitle={`${macro.summary.name}${macro.summary.hasUnsavedChanges ? ' · not saved yet' : ''}`}
               footer={
                 <div className="hstack">
-                  <button type="button" disabled={busy} onClick={() => rewrite(steps.filter((_, each) => each !== editing), editing)} className="btn danger">
+                  <button type="button" disabled={busy} onClick={() => removeStep(editing)} className="btn danger">
                     Remove step
                   </button>
                 </div>
@@ -626,6 +647,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
           )}
         </>
       )}
+      <UndoToast removed={removed} revision={revision} disabled={busy} onDismiss={() => setRemoved(null)} />
     </div>
   )
 }

@@ -18,7 +18,7 @@ import {
 } from '../subsystems/dax-gesture'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, layerLabels } from './context'
-import { Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, Switch } from './kit'
+import { Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Switch, UndoToast } from './kit'
 import { walkItems } from './walk'
 import { humanize } from './text'
 import { useDeviceData } from './use-device-data'
@@ -64,16 +64,21 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
   const [seen, setSeen] = useState<{ pattern: GestureDirection[]; firedSlot: number | null } | null>(null)
   /** The gesture being redrawn on the trackball, and what has been drawn so far. */
   const [capture, setCapture] = useState<{ index: number; gesture: Gesture; drawn: GestureDirection[] } | null>(null)
-  const write = (operation: (api: DaxGestureApi) => Promise<void>) =>
-    store.use(async (session) => {
+  const [removed, setRemoved] = useState<Removed | null>(null)
+  const write = (operation: (api: DaxGestureApi) => Promise<void>) => {
+    // Whatever changes next may take the slot the removed gesture had: putting it back is off the table.
+    setRemoved(null)
+    return store.use(async (session) => {
       const api = connect(session)
       try {
         await operation(api)
         store.markPending(DAX_GESTURE_IDENTIFIER)
+        return true
       } finally {
         await refresh(session)
       }
     })
+  }
 
   const onEvent = useEffectEvent((event: GestureEvent) => {
     switch (event.kind) {
@@ -372,8 +377,20 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                     className="btn danger"
                     disabled={busy}
                     onClick={() => {
+                      const gone = selected
                       setSlotIndex(null)
-                      void write((api) => api.setSlot(selected.index, null))
+                      void write((api) => api.setSlot(gone.index, null)).then((done) => {
+                        if (!done) return
+                        setRemoved({
+                          message: `Removed the gesture ${arrows(gone.gesture.pattern)}.`,
+                          revision,
+                          undo: () => {
+                            setProfileIndex(gone.gesture.profile)
+                            setSlotIndex(gone.index)
+                            void write((api) => api.setSlot(gone.index, gone.gesture))
+                          },
+                        })
+                      })
                     }}
                   >
                     Remove gesture
@@ -467,6 +484,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
             }
           />
         ))}
+      <UndoToast removed={removed} revision={revision} disabled={busy} onDismiss={() => setRemoved(null)} />
     </div>
   )
 }
