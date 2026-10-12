@@ -595,3 +595,25 @@ describe('a macro that keys play', () => {
     expect(keys().getByRole('button', { name: /^Key 41: renamed/ })).toBeDefined()
   })
 })
+
+describe('a copied block pasted at one key', () => {
+  it('keeps its shape where rows differ in length, and says what had no place', async () => {
+    const user = await connect()
+    // Tab, Q over Ctrl, A: two keys on each of two rows.
+    await user.click(key('Key 0: Tab'))
+    await user.keyboard('{Shift>}{ArrowRight}{ArrowDown}{ArrowLeft}{/Shift}{Meta>}c{/Meta}')
+    await user.click(key('Key 14: S'))
+    await user.keyboard('{Meta>}v{/Meta}')
+    await keys().findByRole('button', { name: 'Key 14: Tab' })
+    expect(key('Key 15: Q')).toBeDefined()
+    expect(key('Key 26: Ctrl')).toBeDefined()
+    expect(key('Key 27: A')).toBeDefined()
+
+    // From the right edge only the left column of the block has anywhere to go.
+    await user.click(key('Key 11: -'))
+    await user.keyboard('{Meta>}v{/Meta}')
+    await keys().findByRole('button', { name: 'Key 11: Tab' })
+    expect(key('Key 23: Ctrl')).toBeDefined()
+    expect(screen.getByText('2 copied keys have no key in that place from here, and were left out.')).toBeDefined()
+  })
+})

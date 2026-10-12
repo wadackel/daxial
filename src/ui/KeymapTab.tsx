@@ -6,7 +6,7 @@ import { describeBinding } from '../keymap/describe'
 import { type BindingValue, paramEditors } from '../keymap/params'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
-import { neighborKey } from './key-geometry'
+import { neighborKey, placeBlock } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { Inspector, Kbd, Rail, RailGroup, RailItem, Section, SelectField, TextField, ScreenHead } from './kit'
 import { tooLongFor } from './text'
@@ -46,6 +46,8 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   const [renaming, setRenaming] = useState(false)
   /** The last key pressed while waiting had no code the app can assign. */
   const [unknownKey, setUnknownKey] = useState(false)
+  /** Copied keys the last paste had no place for. */
+  const [leftOut, setLeftOut] = useState(0)
   const screen = useRef<HTMLDivElement>(null)
   // A modifier is assigned only if it was pressed and released with nothing in between.
   const loneModifier = useRef<string | null>(null)
@@ -100,6 +102,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   }
 
   const copy = () => {
+    setLeftOut(0)
     const taken = new Map<number, BindingValue>()
     for (const position of selected) {
       const binding = layer.bindings[position]
@@ -111,6 +114,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   // the places it came from, which is how it is carried to another layer.
   const paste = () => {
     if (!clipboard) return
+    setLeftOut(0)
     const [only] = clipboard.values()
     if (clipboard.size === 1 && only && selected.length > 0) return void write(selected.map((position) => [position, only]))
     // As many keys selected as copied: the block lands on them, in key order.
@@ -119,13 +123,12 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     if (to.length === from.length && to.some((position, index) => position !== from[index])) {
       return void write(to.map((position, index) => [position, clipboard.get(from[index])!]))
     }
-    // One key selected: the block starts there, each key as far from it as it was from the block's first.
+    // One key selected: the block starts there, in the shape it was copied in.
     if (to.length === 1 && to[0] !== from[0]) {
-      const moved = from.map((position) => position - from[0] + to[0])
-      if (moved.every((position) => position < keys.length)) {
-        void write(moved.map((position, index) => [position, clipboard.get(from[index])!]))
-        return setSelected(moved)
-      }
+      const placed = placeBlock(keys, from, to[0]!)
+      setLeftOut(from.length - placed.size)
+      void write([...placed].map(([source, target]) => [target, clipboard.get(source)!]))
+      return setSelected([...placed.values()])
     }
     void write([...clipboard.entries()])
     setSelected([...clipboard.keys()])
@@ -342,6 +345,11 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
           multiple
           onSelect={select}
         >
+          {leftOut > 0 && (
+            <p className="note" role="status">
+              {leftOut === 1 ? '1 copied key has' : `${leftOut} copied keys have`} no key in that place from here, and {leftOut === 1 ? 'was' : 'were'} left out.
+            </p>
+          )}
           <div className="legend">
             <span>
               <i aria-hidden="true" />
@@ -451,7 +459,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                     Paste <Kbd>⌘V</Kbd>
                   </button>
                 </div>
-                <span className="help">One copied key goes to every selected key. A copied block starts at a single selected key, or goes onto as many selected keys in order.</span>
+                <span className="help">One copied key goes to every selected key. A copied block starts at a single selected key and keeps its shape, or goes onto as many selected keys in order.</span>
                 <SelectField
                   label="Copy these keys from another layer"
                   value={-1}
