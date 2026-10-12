@@ -30,12 +30,12 @@ export interface BindingDescription {
 }
 
 const SHORT_NAMES: Record<string, string> = {
-  'Momentary Layer': 'MO',
-  'Toggle Layer': 'TG',
-  'To Layer': 'TO',
-  'Sticky Layer': 'SL',
-  'Sticky Key': 'SK',
-  'Key Toggle': 'KT',
+  'Momentary Layer': 'Hold',
+  'Toggle Layer': 'Toggle',
+  'To Layer': 'Go to',
+  'Sticky Layer': 'Sticky',
+  'Sticky Key': 'Sticky',
+  'Key Toggle': 'Toggle',
   'Mouse Key Press': 'Click',
   Bluetooth: 'BT',
   'Output Selection': 'Out',
@@ -94,7 +94,7 @@ export function describeBinding(binding: BindingValue, context: DescribeContext)
   return { primary: short, tone: 'action' }
 }
 
-/** A binding as words in a list or a heading: what kind, then what. "MO Layer 7", "Scroll ↑120", "Nothing". */
+/** A binding as words in a list or a heading: what kind, then what. "Hold Layer 7", "Scroll ↑120", "Nothing". */
 export function bindingPhrase(binding: BindingValue, context: DescribeContext): string {
   return phraseOf(describeBinding(binding, context))
 }

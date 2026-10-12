@@ -86,10 +86,10 @@ describe('App', () => {
     const user = await connect()
     await user.click(screen.getByRole('button', { name: 'Key 1: Q' }))
     await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Momentary Layer')
-    expect(await screen.findByRole('button', { name: 'Key 1: Layer 0, MO' })).toBeDefined()
+    expect(await screen.findByRole('button', { name: 'Key 1: Layer 0, Hold' })).toBeDefined()
 
     await user.selectOptions(screen.getByRole('combobox', { name: 'Layer' }), 'Layer 4')
-    expect(await screen.findByRole('button', { name: 'Key 1: Layer 4, MO' })).toBeDefined()
+    expect(await screen.findByRole('button', { name: 'Key 1: Layer 4, Hold' })).toBeDefined()
   })
 
   it('writes an encoder binding only when asked, and warns about a tap too short to scroll', async () => {
@@ -297,7 +297,7 @@ describe('App', () => {
     const rail = await screen.findByRole('navigation', { name: 'Combos' })
     // Four combos, the row that starts a new one, and the shared timing.
     expect(within(rail).getAllByRole('button')).toHaveLength(6)
-    expect(within(rail).getByRole('button', { name: /^to_device\s*Tab \+ B · MO Layer 7$/ })).toBeDefined()
+    expect(within(rail).getByRole('button', { name: /^to_device\s*Tab \+ B · Hold Layer 7$/ })).toBeDefined()
     expect(within(rail).getByRole('button', { name: '+ New combo' })).toBeDefined()
 
     const main = screen.getByRole('main')
@@ -354,7 +354,7 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'Discard' }))
     await screen.findByText('All changes saved')
     await vi.waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Keys must land within' })).toHaveProperty('value', '50'))
-    await user.click(await screen.findByRole('button', { name: /^to_device\s*Tab \+ B · MO Layer 7$/ }))
+    await user.click(await screen.findByRole('button', { name: /^to_device\s*Tab \+ B · Hold Layer 7$/ }))
     expect(screen.getByRole('checkbox', { name: 'Layer 2' }).getAttribute('aria-checked')).toBe('false')
     expect(screen.getByRole('spinbutton', { name: 'Keys must land within' })).toHaveProperty('value', '50')
     expect(screen.queryByText('Only this combo')).toBeNull()
@@ -376,7 +376,7 @@ describe('App', () => {
     await user.selectOptions(within(editor).getByRole('combobox', { name: 'Behavior' }), 'Toggle Layer')
     await user.click(add())
 
-    await screen.findByRole('button', { name: /^Unnamed\s*Q \+ W · TG Layer 0$/ })
+    await screen.findByRole('button', { name: /^Unnamed\s*Q \+ W · Toggle Layer 0$/ })
     expect(within(editor).getByText('Added by you')).toBeDefined()
     expect(screen.getByText('Unsaved changes')).toBeDefined()
   })

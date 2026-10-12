@@ -101,7 +101,7 @@ describe('describeBinding', () => {
   })
 
   it('shows a layer action with a short behavior name', () => {
-    expect(describeIt('Momentary Layer', layerIds[3])).toEqual({ primary: 'Layer 3', secondary: 'MO', tone: 'layer' })
+    expect(describeIt('Momentary Layer', layerIds[3])).toEqual({ primary: 'Layer 3', secondary: 'Hold', tone: 'layer' })
   })
 
   it('names a constant parameter and marks transparent and empty keys', () => {
