@@ -73,11 +73,11 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   const selectLayer = onLayerChange
   const select = (positions: number[]) => {
     setSelected(positions)
+    setLeftOut(0)
     setListening(false)
   }
-  const write = async (changes: [number, BindingValue][]) => {
-    for (const [position, binding] of changes) await store.setKeyBinding(layer.id, position, binding)
-  }
+  const write = (changes: [number, BindingValue][]) =>
+    store.setKeyBindings(changes.map(([keyPosition, binding]) => ({ layerId: layer.id, keyPosition, binding })))
   const setAll = (binding: BindingValue) => void write(selected.map((position) => [position, binding]))
 
   /** A single key keeps its behavior when that behavior takes a key (the tap half of a hold-tap); otherwise it becomes a plain key press. */

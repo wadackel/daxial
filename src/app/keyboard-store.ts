@@ -138,17 +138,28 @@ export class KeyboardStore {
 
   /** Takes effect on the keyboard at once, in RAM; `saveChanges` makes it survive a power cycle. */
   setKeyBinding(layerId: number, keyPosition: number, binding: BindingValue): Promise<void> {
+    return this.setKeyBindings([{ layerId, keyPosition, binding }])
+  }
+
+  /**
+   * Several keys as one operation. Written one operation each, a key the keyboard refused would have
+   * its error cleared by the start of the next write, and stay as it was without a word.
+   */
+  setKeyBindings(changes: { layerId: number; keyPosition: number; binding: BindingValue }[]): Promise<void> {
     return this.run(async (session, keyboard) => {
+      const keymap = clone(KeymapSchema, keyboard.keymap)
       try {
-        await session.studio.setLayerBinding({ layerId, keyPosition, binding })
+        for (const { layerId, keyPosition, binding } of changes) {
+          await session.studio.setLayerBinding({ layerId, keyPosition, binding })
+          const layer = keymap.layers.find((candidate) => candidate.id === layerId)
+          if (layer) layer.bindings[keyPosition] = create(BehaviorBindingSchema, binding)
+        }
       } catch (error) {
-        const keymap = await session.studio.getKeymap().catch(() => null)
-        if (keymap) this.patchKeyboard({ keymap })
+        // Some keys may have been written before the one that failed: show what the keyboard has.
+        const read = await session.studio.getKeymap().catch(() => null)
+        if (read) await this.patchKeymap(session, read)
         throw error
       }
-      const keymap = clone(KeymapSchema, keyboard.keymap)
-      const layer = keymap.layers.find((candidate) => candidate.id === layerId)
-      if (layer) layer.bindings[keyPosition] = create(BehaviorBindingSchema, binding)
       await this.patchKeymap(session, keymap)
     })
   }

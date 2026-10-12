@@ -428,11 +428,12 @@ describe('found by the third exploratory pass', () => {
   })
 
   it('starts a macro behavior on a macro that exists, not on a number carried over', async () => {
-    const user = await connect('Macros')
-    // The thumb key of the fixture plays macro 0; a macro made first takes that number.
-    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'held{Enter}')
-    await screen.findByRole('main', { name: 'Macro held' })
-    await user.click(screen.getByRole('button', { name: '+ New macro' }))
+    const user = await connect()
+    // The thumb key of the fixture plays macro 0, and a macro keys play cannot be deleted.
+    await user.click(keys().getByRole('button', { name: /^Key 41:/ }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Key Press')
+    await screen.findByText('Unsaved changes')
+    await user.click(screen.getByRole('tab', { name: 'Macros' }))
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
     await screen.findByRole('main', { name: 'Macro first' })
     await user.click(screen.getByRole('button', { name: '+ New macro' }))
@@ -441,12 +442,12 @@ describe('found by the third exploratory pass', () => {
     await user.click(screen.getByRole('button', { name: /^first/ }))
     await user.click(await screen.findByRole('button', { name: 'Delete' }))
     await user.click(screen.getByRole('button', { name: 'Delete for good' }))
-    await vi.waitFor(() => expect(screen.queryByRole('button', { name: /^first/ })).toBeNull())
+    await screen.findByRole('main', { name: 'Macro second' })
 
     await user.click(screen.getByRole('tab', { name: 'Keymap' }))
     await user.click(key('Key 22: ;, Layer 5'))
     await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Runtime Macro')
-    await keys().findByRole('button', { name: 'Key 22: held, Macro' })
+    await keys().findByRole('button', { name: 'Key 22: second, Macro' })
   })
 
   it('drops what is being typed when the discard shortcut is pressed', async () => {
@@ -619,7 +620,6 @@ describe('a copied block pasted at one key', () => {
     expect(screen.getByText('2 copied keys have no key in that place from here, and were left out.')).toBeDefined()
   })
 })
-
 
 describe('left open after the exploratory rounds', () => {
   const pressedKey = () => keys().getByRole('button', { pressed: true }).getAttribute('data-key')

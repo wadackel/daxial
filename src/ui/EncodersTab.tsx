@@ -55,13 +55,16 @@ const humanize = (name: string) => {
 const phrase = phraseOf
 
 export function EncodersTab({ keyboard, store, busy, edit, onEdit }: Props) {
-  const selection = edit?.selection ?? null
-  const draft = edit?.draft ?? null
-  const setDraft = (next: RsrBinding) => selection && onEdit({ selection, draft: next })
   const table = useRef<HTMLDivElement>(null)
   const write = useRef<HTMLButtonElement>(null)
   // Another turn was asked for while this one waits to be written.
   const [held, setHeld] = useState(false)
+  const selection = edit?.selection ?? null
+  const draft = edit?.draft ?? null
+  const setDraft = (next: RsrBinding) => {
+    setHeld(false)
+    if (selection) onEdit({ selection, draft: next })
+  }
 
   if (!keyboard.encoders) {
     return (

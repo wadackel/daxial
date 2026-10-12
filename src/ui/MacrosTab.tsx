@@ -295,11 +295,11 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
         const behavior = behaviors.get(binding.behaviorId)
         if (!behavior) return []
         const editors = paramEditors(behavior, binding, params)
-        return (['param1', 'param2'] as const).flatMap((param) => {
+        const playing = (['param1', 'param2'] as const).filter((param) => {
           const editor = editors[param]
-          const plays = editor.kind === 'described' && editor.descriptors.some(isMacroSlot) && binding[param] === macroSlot
-          return plays ? [{ layerId: layer.id, label: layers[position]?.label ?? `layer ${position}`, keyPosition, binding, param }] : []
+          return editor.kind === 'described' && editor.descriptors.some(isMacroSlot) && binding[param] === macroSlot
         })
+        return playing.length === 0 ? [] : [{ layerId: layer.id, label: layers[position]?.label ?? `layer ${position}`, keyPosition, binding, playing }]
       }),
     )
   }
@@ -433,7 +433,7 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                 hint={
                   list.macros.length >= settings.maxEntries
                     ? `Renaming needs one free macro, and all ${settings.maxEntries} are in use. Delete one first.`
-                    : 'Stored for good as soon as it is written. Discard does not undo it. Renaming makes it a new macro: the keys that play it follow, but choose it again on the combos, gestures and encoder turns that run it.'
+                    : 'Stored for good as soon as it is written. Discard does not undo it. Renaming makes it a new macro. The keys that play it are moved to it, which Save keeps and Discard undoes; choose it again on the combos, gestures and encoder turns that run it.'
                 }
                 check={(typed) =>
                   typed.trim() === ''
@@ -448,7 +448,13 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                   const keys = keysPlaying(macro.slot)
                   void storeAtOnce(async (macros) => {
                     const renamed = await macros.renameMacro(macro.summary.name, typed.trim())
-                    for (const key of keys) void store.setKeyBinding(key.layerId, key.keyPosition, { ...key.binding, [key.param]: renamed })
+                    void store.setKeyBindings(
+                      keys.map(({ layerId, keyPosition, binding, playing }) => ({
+                        layerId,
+                        keyPosition,
+                        binding: { behaviorId: binding.behaviorId, param1: binding.param1, param2: binding.param2, ...Object.fromEntries(playing.map((param) => [param, renamed])) },
+                      })),
+                    )
                     return renamed
                   })
                 }}
