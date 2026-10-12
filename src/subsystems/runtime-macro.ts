@@ -20,6 +20,11 @@ export const MACRO_LIMITS = {
   packedKeys: 64,
   /** The most steps `set_macro_step_count` accepts. */
   steps: 64,
+  /**
+   * The most actions one macro plays, where a key sequence is one action per key. This is the default of
+   * CONFIG_ZMK_RUNTIME_MACRO_QUEUE_SIZE; the keyboard does not report the value it was built with.
+   */
+  actions: 64,
   maxTapMs: 10000,
 } as const
 
@@ -36,6 +41,12 @@ export class RuntimeMacroError extends Error {
     this.name = 'RuntimeMacroError'
   }
 }
+
+/**
+ * The firmware refuses a macro with too many actions, one with too many bytes, and one the shared
+ * pool has no room for with the same sentence, so the three cannot be told apart.
+ */
+export const isMacroOutOfRoom = (error: unknown): boolean => error instanceof RuntimeMacroError && error.message.includes('Macro pool full')
 
 const KEY_TAP_SHIFT = 0x80
 

@@ -564,4 +564,22 @@ describe('left open after the exploratory rounds', () => {
     await user.click(document.querySelector<HTMLElement>('[data-key="24"]')!)
     expect(await walk(user, '{ArrowLeft}', 1)).toEqual(['24'])
   })
+
+  it('says what the limits of a macro are when the keyboard has no room for a step', async () => {
+    const user = await connect('Macros')
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'long{Enter}')
+    await user.click(await screen.findByRole('button', { name: 'Type text' }))
+    const text = await screen.findByRole('textbox', { name: 'Text to type' })
+    await user.click(text)
+    await user.paste('a'.repeat(64))
+    await user.keyboard('{Enter}')
+    await screen.findByRole('button', { name: /^Step 1: Type “a{64}”/ })
+    await user.click(screen.getByRole('button', { name: 'Wait' }))
+    await screen.findByText(
+      'That would make the macro too long. A macro runs at most 64 actions, counting every key of a text step, and takes at most 256 bytes; all macros together take at most 1024 bytes. Shorten this macro, split it into two, or delete another one.',
+    )
+    expect(screen.queryByText(/Macro pool full/)).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Step 2/ })).toBeNull()
+  })
 })
+
