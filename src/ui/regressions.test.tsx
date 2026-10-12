@@ -32,6 +32,14 @@ const key = (name: string) => keys().getByRole('button', { name })
 afterEach(cleanup)
 
 describe('found by exploratory testing', () => {
+  it('leaves the behaviors that only an encoder turn can run out of the choices for a key', async () => {
+    const user = await connect()
+    await user.click(key('Key 1: Q'))
+    const choices = within(screen.getByRole('combobox', { name: 'Behavior' })).getAllByRole('option').map((option) => option.textContent)
+    expect(choices).toContain('Layer-Tap')
+    expect(choices.filter((choice) => choice?.startsWith('Rsr'))).toEqual([])
+  })
+
   it('starts an undescribed behavior from zero rather than reading the old key as its numbers', async () => {
     const user = await connect()
     await user.click(key('Key 1: Q'))

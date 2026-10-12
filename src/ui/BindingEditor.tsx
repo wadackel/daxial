@@ -147,11 +147,18 @@ function TwoAxisParam(props: { kind: TwoAxisKind; value: number; disabled?: bool
   )
 }
 
+/** zmk-behavior-runtime-sensor-rotate nodes carry no display name, and by convention are named `rsr_*`. */
+const isEncoderOnly = (displayName: string) => displayName.startsWith('rsr_')
+
 export function BindingEditor({ value, behaviors, layers, macros, disabled, liveNumbers, onChange }: Props) {
   const behaviorFieldId = useId()
   const context = { layerIds: layers.map((layer) => layer.id) }
   const behavior = behaviors.find((candidate) => candidate.id === value.behaviorId)
-  const sorted = [...behaviors].sort((a, b) => humanize(a.displayName).localeCompare(humanize(b.displayName)))
+  // The firmware tells nothing apart about a behavior that only an encoder turn can run, and bound
+  // anywhere else it does nothing. The one already chosen stays, so the select can show it.
+  const sorted = behaviors
+    .filter((candidate) => !isEncoderOnly(candidate.displayName) || candidate.id === value.behaviorId)
+    .sort((a, b) => humanize(a.displayName).localeCompare(humanize(b.displayName)))
 
   const change = (next: BindingValue) => {
     const target = behaviors.find((candidate) => candidate.id === next.behaviorId)
