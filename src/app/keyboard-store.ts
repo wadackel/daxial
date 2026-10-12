@@ -38,7 +38,7 @@ export interface StoreState {
    * A save or discard went through since connecting. Until then nothing says the keyboard holds no
    * unsaved edits: it may have been left with some, and reports them only for the keymap.
    */
-  settled: boolean
+  reconciled: boolean
   /** Bumped after a save or discard, so feature screens know to read their data again. */
   revision: number
   /** A request to the keyboard is in flight. */
@@ -50,7 +50,7 @@ const DISCONNECTED: StoreState = {
   phase: 'disconnected',
   keyboard: null,
   pendingFeatures: false,
-  settled: false,
+  reconciled: false,
   revision: 0,
   busy: false,
   error: null,
@@ -209,7 +209,9 @@ export class KeyboardStore {
       await session.studio.saveChanges()
       this.savedLayerNames = namesOf(keyboard.keymap)
       await this.patchKeymap(session, keyboard.keymap)
-      await this.settleFeatures(keyboard, (changes) => changes.save(session))
+      // Only what this visit edited: a save also fixes a feature's current values in flash, where
+      // they would outlive a later change to the firmware's defaults.
+      await this.settleFeatures([...this.pendingParts.keys()], (changes) => changes.save(session))
     })
   }
 
@@ -224,7 +226,9 @@ export class KeyboardStore {
         else await session.studio.setLayerName(layer.id, saved, keyboard.keymap.maxLayerNameLength)
       }
       await this.patchKeymap(session, await session.studio.getKeymap())
-      await this.settleFeatures(keyboard, (changes) => changes.discard(session))
+      // Every feature the keyboard has: edits left by an earlier visit are still on it, and the
+      // firmware does not tell whether trackball or combo edits are waiting.
+      await this.settleFeatures(keyboard.subsystems, (changes) => changes.discard(session))
       if (stuck.length > 0) {
         throw new Error(
           `The firmware cannot clear a layer name once set, so ${stuck.join(', ')} stays until you save it or restart the keyboard.`,
@@ -274,14 +278,13 @@ export class KeyboardStore {
     return next
   }
 
-  private async settleFeatures(keyboard: ConnectedKeyboard, settle: (changes: (typeof FEATURE_CHANGES)[string]) => Promise<unknown>): Promise<void> {
-    for (const identifier of keyboard.subsystems) {
-      const changes = FEATURE_CHANGES[identifier]
-      if (!changes) continue
-      await settle(changes)
+  private async settleFeatures(identifiers: readonly string[], settle: (changes: (typeof FEATURE_CHANGES)[string]) => Promise<unknown>): Promise<void> {
+    for (const identifier of identifiers) {
+      if (!Object.hasOwn(FEATURE_CHANGES, identifier)) continue
+      await settle(FEATURE_CHANGES[identifier])
       this.pendingParts.delete(identifier)
     }
-    this.update({ pendingFeatures: this.pendingParts.size > 0, settled: true, revision: this.state.revision + 1 })
+    this.update({ pendingFeatures: this.pendingParts.size > 0, reconciled: true, revision: this.state.revision + 1 })
   }
 
   private reset(error: string | null): void {

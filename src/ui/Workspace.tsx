@@ -23,7 +23,7 @@ interface Props {
   busy: boolean
   error: string | null
   pendingFeatures: boolean
-  settled: boolean
+  reconciled: boolean
   revision: number
 }
 
@@ -42,7 +42,7 @@ type Overlay = 'commands' | 'shortcuts' | 'leaving' | null
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
 
-export function Workspace({ keyboard, store, busy, error, pendingFeatures, settled, revision }: Props) {
+export function Workspace({ keyboard, store, busy, error, pendingFeatures, reconciled, revision }: Props) {
   const [tab, setTab] = useState<Tab>('Keymap')
   const [overlay, setOverlay] = useState<Overlay>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
@@ -55,7 +55,8 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, settl
   )
   const unsaved = keyboard.unsaved || pendingFeatures
   // Save and Discard are offered whenever the keyboard is free, not only when something is known to
-  // be unsaved: edits left by an earlier visit are on the keyboard without the app hearing of them.
+  // be unsaved: edits left by an earlier visit are on the keyboard without the app hearing of them,
+  // and Discard is the way to drop them.
   const canSave = !busy
 
   // Unsaved edits stay on the keyboard until it restarts, where a reload of the page cannot reach them by name.
@@ -98,7 +99,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, settl
     if (lost?.isConnected && document.activeElement === document.body) lost.focus()
   }, [busy])
 
-  const disconnect = () => (unsaved ?openOverlay('leaving') : void store.disconnect())
+  const disconnect = () => (unsaved ? openOverlay('leaving') : void store.disconnect())
   // A failed save leaves its error on the store rather than rejecting; leaving then would hide it and lose the changes.
   const saveAndDisconnect = async () => {
     await store.saveChanges()
@@ -223,8 +224,8 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, settl
           </button>
           {/* Right after connecting the app cannot tell: it says nothing rather than claim all is saved. */}
           <span role="status" className={`state ${unsaved ? 'dirty' : ''}`}>
-            {(unsaved || settled) && <i aria-hidden="true" />}
-            {unsaved ? 'Unsaved changes' : settled ? 'All changes saved' : ''}
+            {(unsaved || reconciled) && <i aria-hidden="true" />}
+            {unsaved ? 'Unsaved changes' : reconciled ? 'All changes saved' : ''}
           </span>
           <button type="button" disabled={!canSave} onClick={() => void store.discardChanges()} className="btn ghost">
             Discard

@@ -45,9 +45,8 @@ interface FeatureChanges {
 }
 
 /**
- * How each feature stores or drops what was applied but not saved. Save and Discard go to every
- * feature the keyboard has, not only those edited in this session: the firmware does not tell
- * whether trackball or combo edits are waiting, and they outlive a reload of the page.
+ * How each feature stores or drops what was applied but not saved. Kept apart from the screens
+ * because Discard goes to every feature the keyboard has, edited in this visit or not.
  */
 export const FEATURE_CHANGES: Record<string, FeatureChanges> = {
   [RIP_IDENTIFIER]: {
@@ -55,8 +54,14 @@ export const FEATURE_CHANGES: Record<string, FeatureChanges> = {
     discard: (session) => trackballApi(session).discardAll(),
   },
   [DAX_TRACKBALL_IDENTIFIER]: {
-    save: (session) => sensorSettings(session).api.save(sensorSettings(session).owner),
-    discard: (session) => sensorSettings(session).api.discard(sensorSettings(session).owner),
+    save: (session) => {
+      const { api, owner } = sensorSettings(session)
+      return api.save(owner)
+    },
+    discard: (session) => {
+      const { api, owner } = sensorSettings(session)
+      return api.discard(owner)
+    },
   },
   [DAX_GESTURE_IDENTIFIER]: {
     save: (session) => gestureApi(session).save(),
