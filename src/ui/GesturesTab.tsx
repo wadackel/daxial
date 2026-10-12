@@ -17,7 +17,7 @@ import {
   MAX_STROKES,
 } from '../subsystems/dax-gesture'
 import { BindingEditor } from './BindingEditor'
-import { describeContext, layerLabels } from './context'
+import { describeContext, type Jump, layerLabels } from './context'
 import { Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, Switch } from './kit'
 import { walkItems } from './walk'
 import { humanize } from './text'
@@ -28,6 +28,8 @@ interface Props {
   store: KeyboardStore
   busy: boolean
   revision: number
+  /** The index of the gesture set to show. */
+  jump?: Jump
 }
 
 const loadGestures = (session: DeviceSession) => connect(session).load()
@@ -46,11 +48,18 @@ function Strokes({ pattern, large }: { pattern: GestureDirection[]; large?: bool
   ))
 }
 
-export function GesturesTab({ keyboard, store, busy, revision }: Props) {
+export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data: config, refresh } = useDeviceData(store, revision, loadGestures)
   const [view, setView] = useState<'set' | 'recognition' | 'live'>('set')
   const [profileIndex, setProfileIndex] = useState(0)
   const [slotIndex, setSlotIndex] = useState<number | null>(null)
+  const [jumped, setJumped] = useState(0)
+  if (jump && jump.nonce !== jumped) {
+    setJumped(jump.nonce)
+    setView('set')
+    setProfileIndex(jump.id)
+    setSlotIndex(null)
+  }
   const [live, setLive] = useState(false)
   const [seen, setSeen] = useState<{ pattern: GestureDirection[]; firedSlot: number | null } | null>(null)
   /** The gesture being redrawn on the trackball, and what has been drawn so far. */

@@ -20,7 +20,7 @@ import {
   unpackKeyTaps,
 } from '../subsystems/runtime-macro'
 import { BindingEditor } from './BindingEditor'
-import { describeContext, type LayerLabel, layerLabels } from './context'
+import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
 import { ConfirmButton, Inspector, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, Segmented, TextField } from './kit'
 import { walkItems } from './walk'
 import { tooLongFor } from './text'
@@ -31,6 +31,8 @@ interface Props {
   store: KeyboardStore
   busy: boolean
   revision: number
+  /** The slot of the macro to show. */
+  jump?: Jump
 }
 
 async function loadMacros(session: DeviceSession) {
@@ -221,12 +223,19 @@ const loadOtherUsers = async (session: DeviceSession) => ({
   gestures: session.subsystem(DAX_GESTURE_IDENTIFIER) ? await gestureApi(session).load().catch(() => null) : null,
 })
 
-export function MacrosTab({ keyboard, store, busy, revision }: Props) {
+export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data, refresh } = useDeviceData(store, revision, loadMacros)
   const { data: others } = useDeviceData(store, revision, loadOtherUsers)
   const [selected, setSelected] = useState<number | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
   const [timing, setTiming] = useState(false)
+  const [jumped, setJumped] = useState(0)
+  if (jump && jump.nonce !== jumped) {
+    setJumped(jump.nonce)
+    setSelected(jump.id)
+    setEditing(null)
+    setTiming(false)
+  }
   // Where the focus goes once the steps are read back after a move.
   const focusAfterMove = useRef<string | null>(null)
   const stepList = useRef<HTMLOListElement>(null)

@@ -1,13 +1,15 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
+import { comboApi, gestureApi } from '../app/features'
+import type { DeviceSession } from '../device/session'
 import type { BindingValue } from '../keymap/params'
 import { DAX_GESTURE_IDENTIFIER } from '../subsystems/dax-gesture'
 import { RIP_IDENTIFIER } from '../subsystems/rip'
-import { RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
+import { isEmptyCombo, RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
 import { RUNTIME_MACRO_IDENTIFIER } from '../subsystems/runtime-macro'
 import { CombosTab } from './CombosTab'
 import { type Command, CommandPalette } from './CommandPalette'
-import { layerLabels } from './context'
+import { type Jump, layerLabels } from './context'
 import { type EncoderEdit, EncodersTab } from './EncodersTab'
 import { FieldEpoch } from './field-epoch'
 import { GesturesTab } from './GesturesTab'
@@ -40,11 +42,21 @@ const SCREENS = [
 type Tab = (typeof SCREENS)[number]['name']
 type Overlay = 'commands' | 'shortcuts' | 'export' | 'leaving' | null
 
+/** The combos and gesture sets by name, for the commands. A feature the keyboard lacks, or will not list, has none. */
+const loadNamed = async (session: DeviceSession) => {
+  const combos = session.subsystem(RUNTIME_COMBO_IDENTIFIER) ? await comboApi(session).listSlots().catch(() => null) : null
+  const gestures = session.subsystem(DAX_GESTURE_IDENTIFIER) ? await gestureApi(session).load().catch(() => null) : null
+  return {
+    combos: (combos?.slots ?? []).flatMap((combo, slot) => (combo && !isEmptyCombo(combo) ? [{ slot, name: combo.name || `Combo ${slot + 1}` }] : [])),
+    sets: (gestures?.profiles ?? []).map(({ index, name }) => ({ index, name: name.charAt(0).toUpperCase() + name.slice(1) })),
+  }
+}
+
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
 
 export function Workspace({ keyboard, store, busy, error, pendingFeatures, reconciled, revision }: Props) {
-  const [tab, setTab] = useState<Tab>('Keymap')
+  const [tab, setShownTab] = useState<Tab>('Keymap')
   const [overlay, setOverlay] = useState<Overlay>(null)
   const returnFocus = useRef<HTMLElement | null>(null)
   const keyDown = useRef(false)
@@ -52,6 +64,29 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   const [keymapLayer, setKeymapLayer] = useState(layers[0]?.id ?? 0)
   const [keyClipboard, setKeyClipboard] = useState<Map<number, BindingValue> | null>(null)
   const [encoderEdit, setEncoderEdit] = useState<EncoderEdit | null>(null)
+  const [jump, setJump] = useState<(Jump & { tab: Tab }) | null>(null)
+  const [named, setNamed] = useState<Awaited<ReturnType<typeof loadNamed>>>({ combos: [], sets: [] })
+  // Read when the commands open, not kept current: a combo may have been named on its screen since.
+  useEffect(() => {
+    if (overlay !== 'commands') return
+    let stale = false
+    void store.use(loadNamed).then((next) => {
+      if (!stale && next) setNamed(next)
+    })
+    return () => {
+      stale = true
+    }
+  }, [overlay, store])
+  // Going to a screen by any other way shows it as it was, not the item last jumped to.
+  const setTab = (to: Tab) => {
+    setShownTab(to)
+    setJump(null)
+  }
+  const show = (to: Tab, id: number) => {
+    setShownTab(to)
+    setJump({ tab: to, id, nonce: (jump?.nonce ?? 0) + 1 })
+  }
+  const jumpTo = (to: Tab) => (jump?.tab === to ? jump : undefined)
   const tabs = SCREENS.filter((screen) => screen.subsystem === null || keyboard.subsystems.includes(screen.subsystem)).map(
     (screen) => screen.name,
   )
@@ -174,6 +209,9 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
         setTab('Keymap')
       },
     })),
+    ...(tabs.includes('Combos') ? named.combos : []).map((combo) => ({ id: `combo-${combo.slot}`, group: 'Go to', label: combo.name, detail: 'Combo', run: () => show('Combos', combo.slot) })),
+    ...(tabs.includes('Macros') ? keyboard.macros : []).map((macro) => ({ id: `macro-${macro.slot}`, group: 'Go to', label: macro.name, detail: 'Macro', run: () => show('Macros', macro.slot) })),
+    ...(tabs.includes('Gestures') ? named.sets : []).map((set) => ({ id: `set-${set.index}`, group: 'Go to', label: set.name, detail: 'Gesture set', run: () => show('Gestures', set.index) })),
     ...(canSave
       ? [
           { id: 'save', group: 'Do', label: 'Save', detail: 'Keep the changes after a restart', shortcut: '⌘S', run: () => void store.saveChanges() },
@@ -256,9 +294,9 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       )}
       {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} edit={encoderEdit} onEdit={setEncoderEdit} />}
       {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
-      {tab === 'Gestures' && <GesturesTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
-      {tab === 'Combos' && <CombosTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
-      {tab === 'Macros' && <MacrosTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
+      {tab === 'Gestures' && <GesturesTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Gestures')} />}
+      {tab === 'Combos' && <CombosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Combos')} />}
+      {tab === 'Macros' && <MacrosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Macros')} />}
 
       </div>
       </FieldEpoch>

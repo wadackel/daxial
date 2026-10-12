@@ -10,6 +10,12 @@ export interface LayerLabel {
 export const layerLabels = (keyboard: ConnectedKeyboard): LayerLabel[] =>
   keyboard.keymap.layers.map((layer, index) => ({ id: layer.id, label: layer.name || `Layer ${index}` }))
 
+/** A request from outside a screen to show one of its items. A new `nonce` tells a new request from a re-render. */
+export interface Jump {
+  id: number
+  nonce: number
+}
+
 export const describeContext = (keyboard: ConnectedKeyboard): DescribeContext => ({
   behaviors: new Map(keyboard.behaviors.map((behavior) => [behavior.id, behavior])),
   layers: layerLabels(keyboard),

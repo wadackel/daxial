@@ -719,6 +719,34 @@ describe('the key picture of a combo', () => {
 })
 
 describe('what each screen puts where', () => {
+  it('goes straight to a combo, a gesture set or a macro from the commands', async () => {
+    const user = await connect('Macros')
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
+    await screen.findByRole('main', { name: 'Macro first' })
+    await user.click(screen.getByRole('button', { name: '+ New macro' }))
+    await user.type(screen.getByRole('textbox', { name: 'New macro' }), 'second{Enter}')
+    await screen.findByRole('main', { name: 'Macro second' })
+    const go = async (words: string) => {
+      await user.click(screen.getByRole('button', { name: 'Commands' }))
+      await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), `${words}{Enter}`)
+    }
+
+    await go('to_device_left')
+    expect(screen.getByRole('tab', { name: 'Combos' }).getAttribute('aria-selected')).toBe('true')
+    expect(await screen.findByRole('heading', { name: 'to_device_left' })).toBeDefined()
+
+    await go('macro first')
+    expect(await screen.findByRole('main', { name: 'Macro first' })).toBeDefined()
+
+    await go('gesture set mac')
+    expect(screen.getByRole('tab', { name: 'Gestures' }).getAttribute('aria-selected')).toBe('true')
+    expect(await screen.findByRole('heading', { name: 'Mac' })).toBeDefined()
+
+    // Opened by its tab, a screen shows what it would have shown, not the item last jumped to.
+    await user.click(screen.getByRole('tab', { name: 'Combos' }))
+    expect(await screen.findByRole('heading', { name: 'to_device' })).toBeDefined()
+  })
+
   it('marks the turns that match the first layer, and stops once one is changed', async () => {
     const user = await connect('Encoders')
     const cell = (layer: number) => screen.getByRole('button', { name: new RegExp(`^Left encoder, Layer ${layer}, Clockwise`) })

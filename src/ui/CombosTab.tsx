@@ -15,7 +15,7 @@ import {
   SlowReleaseOverride,
 } from '../subsystems/runtime-combo'
 import { BindingEditor } from './BindingEditor'
-import { describeContext, layerLabels } from './context'
+import { describeContext, type Jump, layerLabels } from './context'
 import { neighborKey } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { ConfirmButton, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
@@ -27,6 +27,8 @@ interface Props {
   store: KeyboardStore
   busy: boolean
   revision: number
+  /** The slot of the combo to show. */
+  jump?: Jump
 }
 
 const loadSlots = (session: DeviceSession) => api(session).listSlots()
@@ -79,7 +81,7 @@ function InheritedMs(props: {
   )
 }
 
-export function CombosTab({ keyboard, store, busy, revision }: Props) {
+export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data, refresh } = useDeviceData(store, revision, loadSlots)
   const [selected, setSelected] = useState<number | 'timing'>(0)
   // A free slot has nothing on the keyboard to edit yet, so its keys and binding collect here until added.
@@ -91,6 +93,12 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
   // Taking a key out of a two-key combo leaves something the keyboard would refuse. The keys are held
   // here, off the keyboard, until there are enough again.
   const [loose, setLoose] = useState<{ slot: number; revision: number; keyPositions: number[] } | null>(null)
+  const [jumped, setJumped] = useState(0)
+  if (jump && jump.nonce !== jumped) {
+    setJumped(jump.nonce)
+    setSelected(jump.id)
+    setLoose(null)
+  }
   const layers = layerLabels(keyboard)
   const context = describeContext(keyboard)
 
