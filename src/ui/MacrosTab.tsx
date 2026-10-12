@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { macroApi as api } from '../app/features'
+import { macroApi as api, comboApi, gestureApi } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { bindingPhrase, type DescribeContext, isMacroSlot } from '../keymap/describe'
 import { type BindingValue, normalizeBinding, paramEditors } from '../keymap/params'
 import { HID_PAGE_KEYBOARD, keycodeLabel } from '../keys/keycodes'
+import { sensorLabel } from '../keymap/names'
+import { DAX_GESTURE_IDENTIFIER, type GestureDirection } from '../subsystems/dax-gesture'
+import { comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
 import {
   isMacroOutOfRoom,
   MACRO_LIMITS,
@@ -210,8 +213,17 @@ function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; bus
   )
 }
 
+const ARROWS: Record<GestureDirection, string> = { up: '↑', down: '↓', left: '←', right: '→' }
+
+/** What else can play a macro besides a key. A feature the keyboard lacks, or will not list, has nothing that plays one. */
+const loadOtherUsers = async (session: DeviceSession) => ({
+  combos: session.subsystem(RUNTIME_COMBO_IDENTIFIER) ? await comboApi(session).listSlots().catch(() => null) : null,
+  gestures: session.subsystem(DAX_GESTURE_IDENTIFIER) ? await gestureApi(session).load().catch(() => null) : null,
+})
+
 export function MacrosTab({ keyboard, store, busy, revision }: Props) {
   const { data, refresh } = useDeviceData(store, revision, loadMacros)
+  const { data: others } = useDeviceData(store, revision, loadOtherUsers)
   const [selected, setSelected] = useState<number | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
   const [timing, setTiming] = useState(false)
@@ -287,30 +299,64 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
   }
 
   // Only the keymap is at hand here; combos, gestures and encoder turns are read by their own screens.
-  const keysPlaying = (macroSlot: number) => {
-    const params = { layerIds: layers.map((layer) => layer.id) }
-    const behaviors = new Map(keyboard.behaviors.map((behavior) => [behavior.id, behavior]))
-    return keyboard.keymap.layers.flatMap((layer, position) =>
+  const behaviorsById = new Map(keyboard.behaviors.map((behavior) => [behavior.id, behavior]))
+  /** The parameters of a binding that name this macro. */
+  const playing = (binding: BindingValue, macroSlot: number) => {
+    const behavior = behaviorsById.get(binding.behaviorId)
+    if (!behavior) return []
+    const editors = paramEditors(behavior, binding, { layerIds: layers.map((layer) => layer.id) })
+    return (['param1', 'param2'] as const).filter((param) => {
+      const editor = editors[param]
+      return editor.kind === 'described' && editor.descriptors.some(isMacroSlot) && binding[param] === macroSlot
+    })
+  }
+  const keysPlaying = (macroSlot: number) =>
+    keyboard.keymap.layers.flatMap((layer, position) =>
       layer.bindings.flatMap((binding, keyPosition) => {
-        const behavior = behaviors.get(binding.behaviorId)
-        if (!behavior) return []
-        const editors = paramEditors(behavior, binding, params)
-        const playing = (['param1', 'param2'] as const).filter((param) => {
-          const editor = editors[param]
-          return editor.kind === 'described' && editor.descriptors.some(isMacroSlot) && binding[param] === macroSlot
-        })
-        return playing.length === 0 ? [] : [{ layerId: layer.id, label: layers[position]?.label ?? `layer ${position}`, keyPosition, binding, playing }]
+        const params = playing(binding, macroSlot)
+        return params.length === 0 ? [] : [{ layerId: layer.id, label: layers[position]?.label ?? `layer ${position}`, keyPosition, binding, playing: params }]
       }),
     )
-  }
   const places = (macroSlot: number) => {
     const counts = new Map<string, number>()
     for (const { label } of keysPlaying(macroSlot)) counts.set(label, (counts.get(label) ?? 0) + 1)
     return [...counts].map(([label, count]) => `${count} on ${label}`).join(', ')
   }
+  /** Combos, gestures and encoder turns that play the macro, each as a few words. */
+  const otherUsers = (macroSlot: number) => {
+    const plays = (binding: BindingValue | undefined) => binding !== undefined && playing(binding, macroSlot).length > 0
+    const layerName = (id: number) => layers.find((layer) => layer.id === id)?.label ?? `layer ${id}`
+    return [
+      ...(others?.combos?.slots ?? []).flatMap((combo, slot) =>
+        combo && !isEmptyCombo(combo) && plays(comboConfigOf(combo).binding) ? [`the combo ${combo.name || `in slot ${slot}`}`] : [],
+      ),
+      ...(others?.gestures?.slots ?? []).flatMap((gesture) => {
+        if (!gesture || !plays(gesture.binding)) return []
+        const set = others?.gestures?.profiles.find((profile) => profile.index === gesture.profile)?.name
+        return [`the gesture ${gesture.pattern.map((direction) => ARROWS[direction]).join(' ')}${set ? ` in ${set}` : ''}`]
+      }),
+      ...(keyboard.encoders ?? []).flatMap((encoder) =>
+        encoder.layers.flatMap((turn) =>
+          ([['clockwise', turn.cwBinding], ['counterclockwise', turn.ccwBinding]] as const).flatMap(([direction, binding]) =>
+            plays(binding) ? [`the ${sensorLabel(encoder.sensor.name).toLowerCase()} turned ${direction} on ${layerName(turn.layer)}`] : [],
+          ),
+        ),
+      ),
+    ]
+  }
   const playedBy = (macroSlot: number) => {
     const where = places(macroSlot)
-    return where === '' ? 'No key on the keymap plays it yet.' : `Keys that play it: ${where}.`
+    const also = otherUsers(macroSlot)
+    if (where === '' && also.length === 0) return 'Nothing plays it yet.'
+    return [where === '' ? '' : `Keys that play it: ${where}.`, also.length === 0 ? '' : `${where === '' ? 'Played' : 'Also played'} by ${also.join(', ')}.`].filter(Boolean).join(' ')
+  }
+  /** Why the macro cannot be deleted now, or '' when it can. */
+  const stillPlayed = (macroSlot: number) => {
+    const where = places(macroSlot)
+    const also = otherUsers(macroSlot)
+    if (where === '' && also.length === 0) return ''
+    if (also.length === 0) return `Keys still play it (${where}). Give them something else first.`
+    return `${where === '' ? '' : `Keys still play it (${where}). `}Still played by ${also.join(', ')}. Give them something else first.`
   }
 
   const starter = keyboard.behaviors.find((behavior) => behavior.displayName === 'Key Press') ?? keyboard.behaviors[0]
@@ -524,7 +570,7 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                 key={macro.slot}
                 label="Delete"
                 confirmLabel="Delete for good"
-                disabled={busy || places(macro.slot) !== ''}
+                disabled={busy || stillPlayed(macro.slot) !== ''}
                 onConfirm={() =>
                   void storeAtOnce((macros) => macros.deleteMacro(macro.summary.name).then(() => null)).then(
                     (deleted) =>
@@ -536,10 +582,8 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                 }
               />
               <span className="help">
-                {places(macro.slot) === ''
-                  ? 'Stored for good as soon as it is written. Discard does not undo it.'
-                  : // A deleted macro's number goes to the next macro made, and the keys would play that one.
-                    `Keys still play it (${places(macro.slot)}). Give them something else first.`}
+                {/* A deleted macro's number goes to the next macro made, and whatever played it would play that one. */}
+                {stillPlayed(macro.slot) || 'Stored for good as soon as it is written. Discard does not undo it.'}
               </span>
             </div>
           </main>

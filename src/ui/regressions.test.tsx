@@ -586,6 +586,35 @@ describe('an encoder turn edited but not written', () => {
 })
 
 describe('a macro that keys play', () => {
+  it('names the combo and the encoder turn that play it too, and stays until they let go', async () => {
+    const user = await connect('Macros')
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
+    await screen.findByRole('main', { name: 'Macro first' })
+
+    await user.click(screen.getByRole('tab', { name: 'Combos' }))
+    await user.click(await screen.findByRole('button', { name: /^to_device\s*Tab \+ B/ }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Runtime Macro')
+    await screen.findByText('Unsaved changes')
+
+    await user.click(screen.getByRole('tab', { name: 'Encoders' }))
+    await user.click(screen.getByRole('button', { name: /^Left encoder, Layer 3, Clockwise/ }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Runtime Macro')
+    await user.click(screen.getByRole('button', { name: 'Write to keyboard' }))
+    await screen.findByRole('button', { name: /^Left encoder, Layer 3, Clockwise: .*first/ })
+
+    await user.click(screen.getByRole('tab', { name: 'Macros' }))
+    const editor = await screen.findByRole('main', { name: 'Macro first' })
+    await within(editor).findByText(
+      'Keys that play it: 1 on Layer 0. Also played by the combo to_device, the left encoder turned clockwise on Layer 3.',
+    )
+    expect(within(editor).getByRole('button', { name: 'Delete' })).toHaveProperty('disabled', true)
+    expect(
+      within(editor).getByText(
+        'Keys still play it (1 on Layer 0). Still played by the combo to_device, the left encoder turned clockwise on Layer 3. Give them something else first.',
+      ),
+    ).toBeDefined()
+  })
+
   it('takes its keys along when renamed, and cannot be deleted from under them', async () => {
     const user = await connect('Macros')
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
