@@ -421,6 +421,10 @@ describe('App', () => {
   it('drops unsaved macro steps on discard and moves a renamed macro to a new slot', async () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Macros' }))
+    // The thumb key of the fixture plays macro 0; a macro made first takes that number.
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'held{Enter}')
+    await screen.findByRole('main', { name: 'Macro held' })
+    await user.click(screen.getByRole('button', { name: '+ New macro' }))
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'm{Enter}')
     await screen.findByRole('main', { name: 'Macro m' })
     await user.click(screen.getByRole('button', { name: 'Wait' }))
@@ -445,7 +449,8 @@ describe('App', () => {
 
     await user.click(within(editor).getByRole('button', { name: 'Delete' }))
     await user.click(screen.getByRole('button', { name: 'Delete for good' }))
-    await screen.findByText('No macros yet')
+    await screen.findByRole('main', { name: 'Macro held' })
+    expect(screen.queryByRole('button', { name: /^renamed/ })).toBeNull()
     expect(screen.getByText('All changes saved')).toBeDefined()
   })
 

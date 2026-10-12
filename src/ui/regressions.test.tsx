@@ -146,7 +146,12 @@ describe('found by exploratory testing', () => {
 
   it('has nothing left to save once a macro with new steps is stored by renaming it', async () => {
     const user = await connect('Macros')
+    // The thumb key of the fixture plays macro 0; a macro made first takes that number.
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'held{Enter}')
+    await screen.findByRole('main', { name: 'Macro held' })
+    await user.click(screen.getByRole('button', { name: '+ New macro' }))
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
+    await screen.findByRole('main', { name: 'Macro first' })
     await user.click(await screen.findByRole('button', { name: 'Wait' }))
     await screen.findByText('Unsaved changes')
     const name = screen.getByRole('textbox', { name: 'Name' })
@@ -424,6 +429,10 @@ describe('found by the third exploratory pass', () => {
 
   it('starts a macro behavior on a macro that exists, not on a number carried over', async () => {
     const user = await connect('Macros')
+    // The thumb key of the fixture plays macro 0; a macro made first takes that number.
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'held{Enter}')
+    await screen.findByRole('main', { name: 'Macro held' })
+    await user.click(screen.getByRole('button', { name: '+ New macro' }))
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
     await screen.findByRole('main', { name: 'Macro first' })
     await user.click(screen.getByRole('button', { name: '+ New macro' }))
@@ -432,12 +441,12 @@ describe('found by the third exploratory pass', () => {
     await user.click(screen.getByRole('button', { name: /^first/ }))
     await user.click(await screen.findByRole('button', { name: 'Delete' }))
     await user.click(screen.getByRole('button', { name: 'Delete for good' }))
-    await screen.findByRole('main', { name: 'Macro second' })
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: /^first/ })).toBeNull())
 
     await user.click(screen.getByRole('tab', { name: 'Keymap' }))
     await user.click(key('Key 22: ;, Layer 5'))
     await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Runtime Macro')
-    await keys().findByRole('button', { name: 'Key 22: second, Macro' })
+    await keys().findByRole('button', { name: 'Key 22: held, Macro' })
   })
 
   it('drops what is being typed when the discard shortcut is pressed', async () => {
@@ -565,5 +574,24 @@ describe('an encoder turn edited but not written', () => {
     await user.click(other())
     expect(other().getAttribute('aria-pressed')).toBe('true')
     expect(screen.queryByText('Write or revert this turn first.')).toBeNull()
+  })
+})
+
+describe('a macro that keys play', () => {
+  it('takes its keys along when renamed, and cannot be deleted from under them', async () => {
+    const user = await connect('Macros')
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
+    const editor = await screen.findByRole('main', { name: 'Macro first' })
+    expect(within(editor).getByRole('button', { name: 'Delete' })).toHaveProperty('disabled', true)
+    expect(within(editor).getByText('Keys still play it (1 on Layer 0). Give them something else first.')).toBeDefined()
+
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.clear(name)
+    await user.type(name, 'renamed{Enter}')
+    const renamed = await screen.findByRole('main', { name: 'Macro renamed' })
+    await within(renamed).findByText('Keys that play it: 1 on Layer 0.')
+    await screen.findByText('Unsaved changes')
+    await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+    expect(keys().getByRole('button', { name: /^Key 41: renamed/ })).toBeDefined()
   })
 })

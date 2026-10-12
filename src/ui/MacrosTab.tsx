@@ -282,22 +282,30 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
   }
 
   // Only the keymap is at hand here; combos, gestures and encoder turns are read by their own screens.
-  const playedBy = (macroSlot: number) => {
+  const keysPlaying = (macroSlot: number) => {
     const params = { layerIds: layers.map((layer) => layer.id) }
     const behaviors = new Map(keyboard.behaviors.map((behavior) => [behavior.id, behavior]))
-    const places = keyboard.keymap.layers.flatMap((layer, position) => {
-      const count = layer.bindings.filter((binding) => {
+    return keyboard.keymap.layers.flatMap((layer, position) =>
+      layer.bindings.flatMap((binding, keyPosition) => {
         const behavior = behaviors.get(binding.behaviorId)
-        if (!behavior) return false
+        if (!behavior) return []
         const editors = paramEditors(behavior, binding, params)
-        return (['param1', 'param2'] as const).some((slot) => {
-          const editor = editors[slot]
-          return editor.kind === 'described' && editor.descriptors.some(isMacroSlot) && binding[slot] === macroSlot
+        return (['param1', 'param2'] as const).flatMap((param) => {
+          const editor = editors[param]
+          const plays = editor.kind === 'described' && editor.descriptors.some(isMacroSlot) && binding[param] === macroSlot
+          return plays ? [{ layerId: layer.id, label: layers[position]?.label ?? `layer ${position}`, keyPosition, binding, param }] : []
         })
-      }).length
-      return count === 0 ? [] : [`${count} on ${layers[position]?.label ?? `layer ${position}`}`]
-    })
-    return places.length === 0 ? 'No key on the keymap plays it yet.' : `Keys that play it: ${places.join(', ')}.`
+      }),
+    )
+  }
+  const places = (macroSlot: number) => {
+    const counts = new Map<string, number>()
+    for (const { label } of keysPlaying(macroSlot)) counts.set(label, (counts.get(label) ?? 0) + 1)
+    return [...counts].map(([label, count]) => `${count} on ${label}`).join(', ')
+  }
+  const playedBy = (macroSlot: number) => {
+    const where = places(macroSlot)
+    return where === '' ? 'No key on the keymap plays it yet.' : `Keys that play it: ${where}.`
   }
 
   const starter = keyboard.behaviors.find((behavior) => behavior.displayName === 'Key Press') ?? keyboard.behaviors[0]
@@ -420,7 +428,7 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                 hint={
                   list.macros.length >= settings.maxEntries
                     ? `Renaming needs one free macro, and all ${settings.maxEntries} are in use. Delete one first.`
-                    : 'Stored for good as soon as it is written. Discard does not undo it. Renaming makes it a new macro: choose it again on the keys, combos and gestures that run it.'
+                    : 'Stored for good as soon as it is written. Discard does not undo it. Renaming makes it a new macro: the keys that play it follow, but choose it again on the combos, gestures and encoder turns that run it.'
                 }
                 check={(typed) =>
                   typed.trim() === ''
@@ -429,7 +437,16 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                       ? TAKEN
                       : tooLongFor(nameBytes)(typed)
                 }
-                onCommit={(typed) => void storeAtOnce((macros) => macros.renameMacro(macro.summary.name, typed.trim()))}
+                onCommit={(typed) => {
+                  // The keys point at the macro's number, and the renamed macro has a new one. Left alone
+                  // they would play nothing, then whichever macro is next given the old number.
+                  const keys = keysPlaying(macro.slot)
+                  void storeAtOnce(async (macros) => {
+                    const renamed = await macros.renameMacro(macro.summary.name, typed.trim())
+                    for (const key of keys) void store.setKeyBinding(key.layerId, key.keyPosition, { ...key.binding, [key.param]: renamed })
+                    return renamed
+                  })
+                }}
               />
             </div>
 
@@ -496,7 +513,7 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                 key={macro.slot}
                 label="Delete"
                 confirmLabel="Delete for good"
-                disabled={busy}
+                disabled={busy || places(macro.slot) !== ''}
                 onConfirm={() =>
                   void storeAtOnce((macros) => macros.deleteMacro(macro.summary.name).then(() => null)).then(
                     (deleted) =>
@@ -507,7 +524,12 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
                   )
                 }
               />
-              <span className="help">Stored for good as soon as it is written. Discard does not undo it.</span>
+              <span className="help">
+                {places(macro.slot) === ''
+                  ? 'Stored for good as soon as it is written. Discard does not undo it.'
+                  : // A deleted macro's number goes to the next macro made, and the keys would play that one.
+                    `Keys still play it (${places(macro.slot)}). Give them something else first.`}
+              </span>
             </div>
           </main>
 
