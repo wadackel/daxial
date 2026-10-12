@@ -6,6 +6,7 @@ import type { BindingValue } from '../keymap/params'
 import type { Transport } from '../rpc/transport'
 import type { RsrBindingTarget } from '../subsystems/rsr'
 import { RUNTIME_MACRO_IDENTIFIER, RuntimeMacroApi } from '../subsystems/runtime-macro'
+import { FEATURE_CHANGES } from './features'
 
 export interface ConnectedKeyboard extends KeyboardModel {
   /** Identifiers of the custom subsystems this firmware carries; a feature screen exists per identifier. */
@@ -28,17 +29,16 @@ const loadMacroNames = async (session: DeviceSession): Promise<MacroName[]> => {
   return macros.map(({ slot, name }) => ({ slot, name }))
 }
 
-/** How a feature screen's RAM-only edits join the shared Save and Discard. */
-export interface PendingChanges {
-  save(session: DeviceSession): Promise<void>
-  discard(session: DeviceSession): Promise<void>
-}
-
 export interface StoreState {
   phase: 'disconnected' | 'connecting' | 'connected'
   keyboard: ConnectedKeyboard | null
   /** A feature screen holds RAM-only edits; counts as unsaved alongside `keyboard.unsaved`. */
   pendingFeatures: boolean
+  /**
+   * A save or discard went through since connecting. Until then nothing says the keyboard holds no
+   * unsaved edits: it may have been left with some, and reports them only for the keymap.
+   */
+  settled: boolean
   /** Bumped after a save or discard, so feature screens know to read their data again. */
   revision: number
   /** A request to the keyboard is in flight. */
@@ -50,6 +50,7 @@ const DISCONNECTED: StoreState = {
   phase: 'disconnected',
   keyboard: null,
   pendingFeatures: false,
+  settled: false,
   revision: 0,
   busy: false,
   error: null,
@@ -66,7 +67,6 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
  */
 export class KeyboardStore {
   private state: StoreState = { ...DISCONNECTED }
-  private readonly pending = new Map<string, PendingChanges>()
   private readonly pendingParts = new Map<string, Set<string>>()
   private session: DeviceSession | null = null
   /** Bumped by every connect and disconnect, so a connect that was overtaken can tell and back out. */
@@ -179,8 +179,7 @@ export class KeyboardStore {
    * Call after a RAM-only write to a subsystem; cleared by the next save or discard. `part` names
    * what was edited when a subsystem can have one piece stored while another still waits.
    */
-  markPending(key: string, changes: PendingChanges, part = ''): void {
-    this.pending.set(key, changes)
+  markPending(key: string, part = ''): void {
     this.pendingParts.set(key, (this.pendingParts.get(key) ?? new Set()).add(part))
     this.update({ pendingFeatures: true })
   }
@@ -196,9 +195,8 @@ export class KeyboardStore {
       parts.delete(part)
       if (parts.size > 0) return
     }
-    this.pending.delete(key)
     this.pendingParts.delete(key)
-    this.update({ pendingFeatures: this.pending.size > 0 })
+    this.update({ pendingFeatures: this.pendingParts.size > 0 })
   }
 
   /** Tells the screens the keyboard was settled by something other than Save or Discard, such as a reset. */
@@ -211,7 +209,7 @@ export class KeyboardStore {
       await session.studio.saveChanges()
       this.savedLayerNames = namesOf(keyboard.keymap)
       await this.patchKeymap(session, keyboard.keymap)
-      await this.settlePending((changes) => changes.save(session))
+      await this.settleFeatures(keyboard, (changes) => changes.save(session))
     })
   }
 
@@ -226,7 +224,7 @@ export class KeyboardStore {
         else await session.studio.setLayerName(layer.id, saved, keyboard.keymap.maxLayerNameLength)
       }
       await this.patchKeymap(session, await session.studio.getKeymap())
-      await this.settlePending((changes) => changes.discard(session))
+      await this.settleFeatures(keyboard, (changes) => changes.discard(session))
       if (stuck.length > 0) {
         throw new Error(
           `The firmware cannot clear a layer name once set, so ${stuck.join(', ')} stays until you save it or restart the keyboard.`,
@@ -276,17 +274,17 @@ export class KeyboardStore {
     return next
   }
 
-  private async settlePending(settle: (changes: PendingChanges) => Promise<void>): Promise<void> {
-    for (const [key, changes] of [...this.pending]) {
+  private async settleFeatures(keyboard: ConnectedKeyboard, settle: (changes: (typeof FEATURE_CHANGES)[string]) => Promise<unknown>): Promise<void> {
+    for (const identifier of keyboard.subsystems) {
+      const changes = FEATURE_CHANGES[identifier]
+      if (!changes) continue
       await settle(changes)
-      this.pending.delete(key)
-      this.pendingParts.delete(key)
+      this.pendingParts.delete(identifier)
     }
-    this.update({ pendingFeatures: this.pending.size > 0, revision: this.state.revision + 1 })
+    this.update({ pendingFeatures: this.pendingParts.size > 0, settled: true, revision: this.state.revision + 1 })
   }
 
   private reset(error: string | null): void {
-    this.pending.clear()
     this.pendingParts.clear()
     this.update({ ...DISCONNECTED, error })
   }

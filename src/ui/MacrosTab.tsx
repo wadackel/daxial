@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { macroApi as api } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { bindingPhrase, type DescribeContext, isMacroSlot } from '../keymap/describe'
@@ -26,12 +27,6 @@ interface Props {
   store: KeyboardStore
   busy: boolean
   revision: number
-}
-
-const api = (session: DeviceSession) => {
-  const channel = session.subsystem(RUNTIME_MACRO_IDENTIFIER)
-  if (!channel) throw new Error('This keyboard has no runtime macros.')
-  return new RuntimeMacroApi(channel)
 }
 
 async function loadMacros(session: DeviceSession) {
@@ -263,14 +258,7 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
       try {
         const value = await change(api(session))
         if (pending) {
-          store.markPending(
-            RUNTIME_MACRO_IDENTIFIER,
-            {
-              save: (current) => api(current).save(),
-              discard: (current) => api(current).discard(),
-            },
-            pending,
-          )
+          store.markPending(RUNTIME_MACRO_IDENTIFIER, pending)
         }
         return value
       } finally {

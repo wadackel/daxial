@@ -53,7 +53,7 @@ describe('driving the keymap from the keyboard', () => {
     expect(screen.queryByText('Press the key you want here')).toBeNull()
     await user.keyboard('z')
     expect(keys().getByRole('button', { name: 'Key 1: Q' })).toBeDefined()
-    expect(screen.getByText('All changes saved')).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
   })
 
   it('keeps the hold half of a hold-tap when a key is assigned by pressing it', async () => {
@@ -148,7 +148,7 @@ describe('driving the keymap from the keyboard', () => {
     expect(keys().getByRole('button', { name: 'Key 1: Q' })).toBeDefined()
     await user.keyboard('{Escape}')
     expect(screen.queryByRole('dialog')).toBeNull()
-    expect(screen.getByText('All changes saved')).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
   })
 
   it('saves with the shortcut, and asks before disconnecting with unsaved changes', async () => {

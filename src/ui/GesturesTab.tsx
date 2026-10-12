@@ -1,9 +1,9 @@
 import { useEffect, useEffectEvent, useState, useRef } from 'react'
+import { gestureApi as connect } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { bindingPhrase } from '../keymap/describe'
 import type { BindingValue } from '../keymap/params'
-import { CUSTOM_SETTINGS_IDENTIFIER, CustomSettingsApi } from '../subsystems/custom-settings'
 import {
   DAX_GESTURE_IDENTIFIER,
   DaxGestureApi,
@@ -28,14 +28,6 @@ interface Props {
   store: KeyboardStore
   busy: boolean
   revision: number
-}
-
-const connect = (session: DeviceSession) => {
-  const settings = session.subsystem(CUSTOM_SETTINGS_IDENTIFIER)
-  const gestures = session.subsystem(DAX_GESTURE_IDENTIFIER)
-  const owner = session.subsystemIndex(DAX_GESTURE_IDENTIFIER)
-  if (!settings || !gestures || owner === null) throw new Error('This keyboard has no runtime gesture settings.')
-  return new DaxGestureApi(new CustomSettingsApi(settings), owner, gestures)
 }
 
 const loadGestures = (session: DeviceSession) => connect(session).load()
@@ -68,10 +60,7 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
       const api = connect(session)
       try {
         await operation(api)
-        store.markPending(DAX_GESTURE_IDENTIFIER, {
-          save: (current) => connect(current).save(),
-          discard: (current) => connect(current).discard(),
-        })
+        store.markPending(DAX_GESTURE_IDENTIFIER)
       } finally {
         await refresh(session)
       }

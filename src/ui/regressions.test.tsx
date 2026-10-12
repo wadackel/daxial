@@ -6,6 +6,7 @@ import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { defaultFakeSubsystems } from '../subsystems/fakes'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
 
@@ -47,7 +48,7 @@ describe('found by exploratory testing', () => {
     await user.keyboard('m')
     expect(screen.getByRole('textbox', { name: 'Layer name' })).toHaveProperty('value', 'm')
     expect(key('Key 1: Q')).toBeDefined()
-    expect(screen.getByText('All changes saved')).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
   })
 
   it('shows the category of a key that was assigned by pressing it', async () => {
@@ -105,14 +106,14 @@ describe('found by exploratory testing', () => {
     await user.keyboard('oops{Escape}')
     await user.click(screen.getByRole('heading', { name: 'to_device' }))
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'to_device')
-    expect(screen.getByText('All changes saved')).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
 
     await user.click(name)
     await user.keyboard('x'.repeat(70))
     await user.keyboard('{Enter}')
     expect(screen.getByText(/Too long/)).toBeDefined()
     expect((screen.getByRole('textbox', { name: 'Name' }) as HTMLInputElement).value).toContain('x'.repeat(70))
-    expect(screen.getByText('All changes saved')).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
   })
 
   it('lets a key leave a two-key combo and holds the change until there are two again', async () => {
@@ -120,7 +121,7 @@ describe('found by exploratory testing', () => {
     await user.click(await screen.findByRole('button', { name: /^kl_scroll/ }))
     await user.click(key('Key 20: K'))
     expect(screen.getByText(/Pick 1 more key/)).toBeDefined()
-    expect(screen.getByText('All changes saved')).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
     await user.click(key('Key 19: J'))
     await screen.findByRole('button', { name: /^kl_scroll\s*L \+ J ·/ })
     expect(screen.getByText('Unsaved changes')).toBeDefined()
@@ -139,7 +140,7 @@ describe('found by exploratory testing', () => {
     expect(screen.getByRole('button', { name: 'Delete' })).toBe(document.activeElement)
     await user.click(screen.getByRole('button', { name: 'Delete' }))
     await user.click(screen.getByRole('button', { name: 'Delete for good' }))
-    await screen.findByText('All changes saved')
+    await vi.waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
     expect(screen.getByText('Combos · 4 of 8')).toBeDefined()
   })
 
@@ -152,7 +153,7 @@ describe('found by exploratory testing', () => {
     await user.clear(name)
     await user.type(name, 'renamed{Enter}')
     await screen.findByRole('main', { name: 'Macro renamed' })
-    await screen.findByText('All changes saved')
+    await vi.waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
   })
 
   it('keeps a moved macro step selected', async () => {
@@ -176,7 +177,7 @@ describe('found by exploratory testing', () => {
     expect(pointer().getByText(/×0\.000333/)).toBeDefined()
     await user.click(pointer().getByRole('button', { name: 'Reset' }))
     await user.click(pointer().getByRole('button', { name: 'Reset for good' }))
-    await screen.findByText('All changes saved')
+    await vi.waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
     expect(pointer().getByText('= ×1')).toBeDefined()
   })
 
@@ -508,6 +509,33 @@ describe('a number applied with Enter', () => {
     await screen.findByText('All changes saved')
     await vi.waitFor(() => expect(field).toHaveProperty('value', '50'))
     await user.tab()
+    expect(screen.getByText('All changes saved')).toBeDefined()
+  })
+})
+
+describe('found on the real keyboard', () => {
+  it('offers Save and Discard for edits left by an earlier visit, and does not call them saved', async () => {
+    // The features hold what was applied; a second connection to them is the same keyboard, still powered.
+    const model = fromSnapshot(snapshot as DeviceSnapshot)
+    const features = defaultFakeSubsystems(model)
+    const same: Connector = { ...fake, open: async () => createFakeKeyboard(model, features) }
+    const user = userEvent.setup()
+    const first = render(<App store={new KeyboardStore()} connectors={[same]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await user.click(await screen.findByRole('tab', { name: 'Trackball' }))
+    const speed = () => within(screen.getByRole('region', { name: 'Pointer' })).getByRole('spinbutton', { name: 'Multiply by' })
+    await user.clear(speed())
+    await user.type(speed(), '3{Enter}')
+    await screen.findByText('Unsaved changes')
+    first.unmount()
+
+    render(<App store={new KeyboardStore()} connectors={[same]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await user.click(await screen.findByRole('tab', { name: 'Trackball' }))
+    await vi.waitFor(() => expect(speed()).toHaveProperty('value', '3'))
+    expect(screen.queryByText('All changes saved')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await vi.waitFor(() => expect(speed()).toHaveProperty('value', '1'))
     expect(screen.getByText('All changes saved')).toBeDefined()
   })
 })

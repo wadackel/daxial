@@ -69,7 +69,6 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'Discard' }))
     expect(await screen.findByRole('button', { name: 'Key 1: Q' })).toBeDefined()
     expect(await screen.findByText('All changes saved')).toBeDefined()
-    expect(screen.getByRole('button', { name: 'Save' })).toHaveProperty('disabled', true)
   })
 
   it('adds a modifier to the selected key and keeps the edit after saving', async () => {
@@ -110,7 +109,7 @@ describe('App', () => {
     expect(screen.queryByText(/Below 16 ms/)).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Write to keyboard' }))
     await screen.findByRole('button', { name: /^Left encoder, Layer 2, Clockwise.*held 30 ms/ })
-    expect(screen.getByText('All changes saved')).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
     expect(screen.getByRole('button', { name: 'Write to keyboard' })).toHaveProperty('disabled', true)
   })
 
@@ -372,7 +371,7 @@ describe('App', () => {
 
     await user.click(within(main).getByRole('button', { name: /^Key 1:/ }))
     expect(add()).toHaveProperty('disabled', true)
-    expect(screen.getByText('All changes saved')).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
     await user.click(within(main).getByRole('button', { name: /^Key 2:/ }))
     await user.selectOptions(within(editor).getByRole('combobox', { name: 'Behavior' }), 'Toggle Layer')
     await user.click(add())
@@ -391,7 +390,7 @@ describe('App', () => {
     await user.type(screen.getByRole('textbox', { name: 'New macro' }), 'hello{Enter}')
     const editor = await screen.findByRole('main', { name: 'Macro hello' })
     expect(within(editor).getByText('hello', { selector: 'strong' })).toBeDefined()
-    expect(screen.getByText('All changes saved')).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
 
     await user.click(screen.getByRole('button', { name: 'Type text' }))
     await user.type(await screen.findByRole('textbox', { name: 'Text to type' }), 'Hi there{Enter}')

@@ -1,6 +1,6 @@
+import { sensorSettings as connect } from '../app/features'
 import type { KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
-import { CUSTOM_SETTINGS_IDENTIFIER, CustomSettingsApi } from '../subsystems/custom-settings'
 import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER } from '../subsystems/dax-trackball'
 import { NumberField, ResetButton } from './kit'
 import { useDeviceData } from './use-device-data'
@@ -9,13 +9,6 @@ interface Props {
   store: KeyboardStore
   busy: boolean
   revision: number
-}
-
-const connect = (session: DeviceSession) => {
-  const channel = session.subsystem(CUSTOM_SETTINGS_IDENTIFIER)
-  const owner = session.subsystemIndex(DAX_TRACKBALL_IDENTIFIER)
-  if (!channel || owner === null) throw new Error('This keyboard has no runtime sensor settings.')
-  return { api: new CustomSettingsApi(channel), owner }
 }
 
 const loadCpi = (session: DeviceSession) => {
@@ -33,10 +26,7 @@ export function SensorSettings({ store, busy, revision }: Props) {
       const { api, owner } = connect(session)
       try {
         await api.writeNumber(owner, DAX_TRACKBALL_CPI_KEY, value)
-        store.markPending(DAX_TRACKBALL_IDENTIFIER, {
-          save: (current) => connect(current).api.save(owner),
-          discard: (current) => connect(current).api.discard(owner),
-        })
+        store.markPending(DAX_TRACKBALL_IDENTIFIER)
       } finally {
         await refresh(session)
       }

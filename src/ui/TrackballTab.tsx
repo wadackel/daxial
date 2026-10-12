@@ -1,7 +1,8 @@
+import { trackballApi as api } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { hasSensorSettings } from '../subsystems/dax-trackball'
-import { type Processor, type ProcessorSetting, type ProcessorSettings, RIP_IDENTIFIER, RipApi } from '../subsystems/rip'
+import { type Processor, type ProcessorSetting, type ProcessorSettings, RIP_IDENTIFIER } from '../subsystems/rip'
 import { layerLabels } from './context'
 import { LayerPicker, NumberField, ResetButton, ScreenHead, Section, SelectField, Switch } from './kit'
 import { SensorSettings } from './SensorSettings'
@@ -12,12 +13,6 @@ interface Props {
   store: KeyboardStore
   busy: boolean
   revision: number
-}
-
-const api = (session: DeviceSession) => {
-  const channel = session.subsystem(RIP_IDENTIFIER)
-  if (!channel) throw new Error('This keyboard has no runtime trackball settings.')
-  return new RipApi(channel)
 }
 
 const loadProcessors = (session: DeviceSession) => api(session).listProcessors()
@@ -56,14 +51,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
     store.use(async (session) => {
       try {
         await api(session).set(id, setting, value)
-        store.markPending(
-          RIP_IDENTIFIER,
-          {
-            save: (current) => api(current).saveAll(),
-            discard: (current) => api(current).discardAll(),
-          },
-          String(id),
-        )
+        store.markPending(RIP_IDENTIFIER, String(id))
       } finally {
         await refresh(session)
       }

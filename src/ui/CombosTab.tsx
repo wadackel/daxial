@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { comboApi as api } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { bindingPhrase, describeBinding } from '../keymap/describe'
@@ -25,12 +26,6 @@ interface Props {
   store: KeyboardStore
   busy: boolean
   revision: number
-}
-
-const api = (session: DeviceSession) => {
-  const channel = session.subsystem(RUNTIME_COMBO_IDENTIFIER)
-  if (!channel) throw new Error('This keyboard has no runtime combos.')
-  return new RuntimeComboApi(channel)
 }
 
 const loadSlots = (session: DeviceSession) => api(session).listSlots()
@@ -149,10 +144,7 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
           setLoose(null)
           return store.clearPending(RUNTIME_COMBO_IDENTIFIER)
         }
-        store.markPending(RUNTIME_COMBO_IDENTIFIER, {
-          save: (current) => api(current).save(),
-          discard: (current) => api(current).discard(),
-        })
+        store.markPending(RUNTIME_COMBO_IDENTIFIER)
       } finally {
         await refresh(session)
       }
