@@ -48,4 +48,34 @@ describe('keycodes', () => {
     expect(category('C_BRI_UP')).toBe('Media')
     expect(category('LANG1')).toBe('Language')
   })
+
+  it('names a look-alike by what it sends, not by a number after its name', () => {
+    const shown = (name: string) => {
+      const keycode = findKeycode(value(name))
+      return [keycode?.label, keycode?.family]
+    }
+    expect(shown('K_STOP')).toEqual(['Stop', undefined])
+    expect(shown('C_STOP')).toEqual(['Stop', 'media'])
+    expect(shown('C_AC_STOP')).toEqual(['Stop', 'in app'])
+    expect(shown('K_STOP2')).toEqual(['Stop', 'media, non-standard keyboard code'])
+    expect(shown('K_STOP3')).toEqual(['Stop', 'in app, non-standard keyboard code'])
+    expect(shown('K_MUTE')).toEqual(['Mute', 'keyboard'])
+    expect(shown('K_MUTE2')).toEqual(['Mute', 'non-standard keyboard code'])
+    expect(shown('K_VOLUME_UP')).toEqual(['Volume up', 'keyboard'])
+    expect(shown('K_VOLUME_UP2')).toEqual(['Volume up', 'non-standard keyboard code'])
+    expect(shown('K_VOLUME_DOWN2')).toEqual(['Volume down', 'non-standard keyboard code'])
+    expect(shown('C_AC_FIND')).toEqual(['Find', 'in app'])
+    expect(shown('K_FIND2')).toEqual(['Find', 'in app, non-standard keyboard code'])
+    expect(shown('CLEAR')).toEqual(['Clear', undefined])
+    expect(shown('CLEAR2')).toEqual(['⇧Num Lock', undefined])
+  })
+
+  it('never shows two keys of one category the same way', () => {
+    const seen = new Map<string, string[]>()
+    for (const { category, label, family, names } of KEYCODES) {
+      const shown = `${category}: ${label} ${family ?? ''}`
+      seen.set(shown, [...(seen.get(shown) ?? []), names[0]])
+    }
+    expect([...seen].filter(([, names]) => names.length > 1)).toEqual([])
+  })
 })

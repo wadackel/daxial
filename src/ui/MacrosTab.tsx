@@ -6,6 +6,7 @@ import { bindingPhrase, type DescribeContext, isMacroSlot } from '../keymap/desc
 import { type BindingValue, normalizeBinding, paramEditors } from '../keymap/params'
 import { HID_PAGE_KEYBOARD, keycodeLabel } from '../keys/keycodes'
 import {
+  isMacroOutOfRoom,
   MACRO_LIMITS,
   type MacroDetail,
   type MacroStep,
@@ -253,6 +254,8 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
     setTiming(false)
   }
 
+  // The keyboard gives one answer for three limits, so the sentence names all three.
+  const outOfRoom = `That would make the macro too long. A macro runs at most ${MACRO_LIMITS.actions} actions, counting every key of a text step, and takes at most ${list.maxMacroBytes} bytes; all macros together take at most ${settings.poolBytesTotal} bytes. Shorten this macro, split it into two, or delete another one.`
   const run = <T,>(change: (macros: RuntimeMacroApi) => Promise<T>, pending: 'steps' | 'tap time' | null) =>
     store.use(async (session) => {
       try {
@@ -261,6 +264,8 @@ export function MacrosTab({ keyboard, store, busy, revision }: Props) {
           store.markPending(RUNTIME_MACRO_IDENTIFIER, pending)
         }
         return value
+      } catch (error) {
+        throw isMacroOutOfRoom(error) ? new Error(outOfRoom) : error
       } finally {
         await refresh(session)
       }

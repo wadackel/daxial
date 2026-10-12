@@ -32,27 +32,56 @@ export function placeBlock(keys: KeyPhysicalAttrs[], block: number[], anchor: nu
   return placed
 }
 
+/**
+ * The keys of the row `from` is in, by position. Geometry alone cannot say which row a key half a key
+ * off two rows belongs to, but the order can: a layout lists its keys row by row, left to right, so a
+ * row runs on for as long as each key is to the right of the one before and within half a key of its height.
+ */
+function rowOf(keys: KeyPhysicalAttrs[], from: number): number[] {
+  const continues = (previous: number, next: number) => {
+    const before = center(keys[previous])
+    const after = center(keys[next])
+    return after.x > before.x && Math.abs(after.y - before.y) <= keys[previous].height / 2
+  }
+  let first = from
+  while (first > 0 && continues(first - 1, first)) first--
+  let last = from
+  while (last < keys.length - 1 && continues(last, last + 1)) last++
+  return Array.from({ length: last - first + 1 }, (_, offset) => first + offset)
+}
+
 /** The key next to `from` in a direction, by the keys' centers; `from` itself at an edge. */
 export function neighborKey(keys: KeyPhysicalAttrs[], from: number, direction: 'left' | 'right' | 'up' | 'down'): number {
   const origin = keys[from]
   if (!origin) return from
   const here = center(origin)
-  const horizontal = direction === 'left' || direction === 'right'
   const sign = direction === 'left' || direction === 'up' ? -1 : 1
   let best = from
   let bestCost = Infinity
+
+  // Sideways there is nothing but the row: the arrows stop at its end.
+  if (direction === 'left' || direction === 'right') {
+    for (const position of rowOf(keys, from)) {
+      const along = (center(keys[position]).x - here.x) * sign
+      if (along > 0 && along < bestCost) {
+        bestCost = along
+        best = position
+      }
+    }
+    return best
+  }
+
   let bestInLine = false
   keys.forEach((key, position) => {
     if (position === from) return
     const there = center(key)
-    const along = (horizontal ? there.x - here.x : there.y - here.y) * sign
-    const across = Math.abs(horizontal ? there.y - here.y : there.x - here.x)
-    if (along < origin.width / 2) return
-    // A key up to half a key off the line is in the same row or column, and any such key beats one
-    // that is not: the arrows walk along a row rather than drift into the next one.
-    const inLine = across <= (horizontal ? origin.height : origin.width) / 2
-    // Sideways there is nothing but the row. Up and down may step to a key that is offset, as thumb keys are.
-    if (!inLine && (horizontal || bestInLine)) return
+    const along = (there.y - here.y) * sign
+    const across = Math.abs(there.x - here.x)
+    if (along < origin.height / 2) return
+    // A key up to half a key off the line is in the same column, and any such key beats one that is
+    // not. Failing that, up and down may step to a key that is offset, as thumb keys are.
+    const inLine = across <= origin.width / 2
+    if (!inLine && bestInLine) return
     const cost = along + across * 2.5
     if (cost < bestCost || (inLine && !bestInLine)) {
       bestCost = cost
