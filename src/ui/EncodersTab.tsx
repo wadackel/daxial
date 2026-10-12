@@ -8,16 +8,25 @@ import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
 import { Inspector, NumberField, ScreenHead } from './kit'
 
-interface Props {
-  keyboard: ConnectedKeyboard
-  store: KeyboardStore
-  busy: boolean
-}
-
 interface Selection {
   sensorIndex: number
   layer: number
   direction: RotationDirection
+}
+
+/** The turn being edited and what it would be written as. */
+export interface EncoderEdit {
+  selection: Selection
+  draft: RsrBinding
+}
+
+interface Props {
+  keyboard: ConnectedKeyboard
+  store: KeyboardStore
+  busy: boolean
+  /** Held by the workspace, so an edit not written yet is still there after a visit to another screen. */
+  edit: EncoderEdit | null
+  onEdit(edit: EncoderEdit): void
 }
 
 /** ZMK's pointer behaviors emit on a 16 ms tick, so a shorter tap produces no movement at all. */
@@ -45,10 +54,14 @@ const humanize = (name: string) => {
 
 const phrase = phraseOf
 
-export function EncodersTab({ keyboard, store, busy }: Props) {
-  const [selection, setSelection] = useState<Selection | null>(null)
-  const [draft, setDraft] = useState<RsrBinding | null>(null)
+export function EncodersTab({ keyboard, store, busy, edit, onEdit }: Props) {
+  const selection = edit?.selection ?? null
+  const draft = edit?.draft ?? null
+  const setDraft = (next: RsrBinding) => selection && onEdit({ selection, draft: next })
   const table = useRef<HTMLDivElement>(null)
+  const write = useRef<HTMLButtonElement>(null)
+  // Another turn was asked for while this one waits to be written.
+  const [held, setHeld] = useState(false)
 
   if (!keyboard.encoders) {
     return (
@@ -70,13 +83,21 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
       ?.layers.find((layer) => layer.layer === target.layer)
     return toDraft(target.direction === 'cw' ? entry?.cwBinding : entry?.ccwBinding)
   }
+  const current = selection ? stored(selection) : null
+  const unwritten = !!draft && !!current && !same(draft, current)
   const select = (target: Selection) => {
     // Choosing the turn already being edited must not throw the edit away.
     if (selection && target.sensorIndex === selection.sensorIndex && target.layer === selection.layer && target.direction === selection.direction) return
-    setSelection(target)
-    setDraft(stored(target))
+    // A write goes to flash at once, so one turn at a time is open: moving on would drop this edit
+    // without a word, or leave several waiting with nothing to say which were written.
+    if (unwritten) {
+      setHeld(true)
+      write.current?.focus()
+      return
+    }
+    setHeld(false)
+    onEdit({ selection: target, draft: stored(target) })
   }
-  const current = selection ? stored(selection) : null
   const behavior = draft ? context.behaviors.get(draft.behaviorId) : undefined
   const tapTooShort = !!draft && !!behavior && isTwoAxisBehavior(behavior.displayName) && draft.tapMs < POINTER_MIN_TAP_MS
   const sensorName = (index: number) => keyboard.encoders?.find((encoder) => encoder.sensor.index === index)?.sensor.name ?? ''
@@ -101,7 +122,8 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
             // At the last row there is nowhere to go, and the panel must not scroll instead.
             event.preventDefault()
             if (!next) return
-            next.focus()
+            // A turn that cannot be chosen yet does not take the focus either.
+            if (!unwritten) next.focus()
             next.click()
           }}
         >
@@ -170,6 +192,7 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
             <>
               <div className="hstack">
                 <button
+                  ref={write}
                   type="button"
                   disabled={busy || same(draft, current)}
                   onClick={() => {
@@ -185,6 +208,11 @@ export function EncodersTab({ keyboard, store, busy }: Props) {
                   Revert
                 </button>
               </div>
+              {held && unwritten && (
+                <span role="status" className="err">
+                  Write or revert this turn first.
+                </span>
+              )}
               <span>Stored for good as soon as it is written. Discard does not undo it.</span>
             </>
           }

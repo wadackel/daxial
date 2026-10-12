@@ -8,7 +8,7 @@ import { RUNTIME_MACRO_IDENTIFIER } from '../subsystems/runtime-macro'
 import { CombosTab } from './CombosTab'
 import { type Command, CommandPalette } from './CommandPalette'
 import { layerLabels } from './context'
-import { EncodersTab } from './EncodersTab'
+import { type EncoderEdit, EncodersTab } from './EncodersTab'
 import { FieldEpoch } from './field-epoch'
 import { GesturesTab } from './GesturesTab'
 import { KeymapTab } from './KeymapTab'
@@ -50,6 +50,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   const layers = layerLabels(keyboard)
   const [keymapLayer, setKeymapLayer] = useState(layers[0]?.id ?? 0)
   const [keyClipboard, setKeyClipboard] = useState<Map<number, BindingValue> | null>(null)
+  const [encoderEdit, setEncoderEdit] = useState<EncoderEdit | null>(null)
   const tabs = SCREENS.filter((screen) => screen.subsystem === null || keyboard.subsystems.includes(screen.subsystem)).map(
     (screen) => screen.name,
   )
@@ -251,7 +252,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       {tab === 'Keymap' && (
         <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} clipboard={keyClipboard} onCopy={setKeyClipboard} />
       )}
-      {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} />}
+      {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} edit={encoderEdit} onEdit={setEncoderEdit} />}
       {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
       {tab === 'Gestures' && <GesturesTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
       {tab === 'Combos' && <CombosTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}

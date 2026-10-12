@@ -539,3 +539,31 @@ describe('found on the real keyboard', () => {
     expect(screen.getByText('All changes saved')).toBeDefined()
   })
 })
+
+describe('an encoder turn edited but not written', () => {
+  it('holds the selection until it is written or reverted, and is still there after another screen', async () => {
+    const user = await connect('Encoders')
+    const first = () => screen.getByRole('button', { name: /^Left encoder, Layer 2, Clockwise/ })
+    const other = () => screen.getByRole('button', { name: /^Left encoder, Layer 3, Clockwise/ })
+    await user.click(first())
+    const tap = () => screen.getByRole('spinbutton', { name: 'Hold time' })
+    await user.clear(tap())
+    await user.type(tap(), '40')
+
+    await user.click(other())
+    expect(first().getAttribute('aria-pressed')).toBe('true')
+    expect(other().getAttribute('aria-pressed')).toBe('false')
+    expect(screen.getByText('Write or revert this turn first.')).toBeDefined()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Write to keyboard' }))
+
+    await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+    await user.click(screen.getByRole('tab', { name: 'Encoders' }))
+    expect(tap()).toHaveProperty('value', '40')
+    expect(screen.getByText(/not written yet/)).toBeDefined()
+
+    await user.click(screen.getByRole('button', { name: 'Revert' }))
+    await user.click(other())
+    expect(other().getAttribute('aria-pressed')).toBe('true')
+    expect(screen.queryByText('Write or revert this turn first.')).toBeNull()
+  })
+})
