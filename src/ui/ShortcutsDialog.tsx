@@ -18,7 +18,8 @@ const GROUPS: { title: string; lines: [string, string[]][] }[] = [
     lines: [
       ['Move across keys', ['←', '↑', '↓', '→']],
       ['Add the next key to the selection', ['⇧←', '⇧↑', '⇧↓', '⇧→']],
-      ['Assign by pressing the key', ['Enter']],
+      ['Stop waiting for a key after a click, so the shortcuts below work', ['Esc']],
+      ['Wait for a key again', ['Enter']],
       ['Search for a key by name', ['/']],
       ['Make the keys fall through', ['⌫']],
       ['Make the keys do nothing', ['X']],

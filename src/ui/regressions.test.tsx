@@ -51,7 +51,6 @@ describe('found by exploratory testing', () => {
   it('stops waiting for a key when the layer is being renamed, so typing goes to the name', async () => {
     const user = await connect()
     await user.click(key('Key 1: Q'))
-    await user.keyboard('{Enter}')
     await user.click(screen.getByRole('button', { name: 'Rename this layer' }))
     await user.keyboard('m')
     expect(screen.getByRole('textbox', { name: 'Layer name' })).toHaveProperty('value', 'm')
@@ -62,7 +61,7 @@ describe('found by exploratory testing', () => {
   it('shows the category of a key that was assigned by pressing it', async () => {
     const user = await connect()
     await user.click(key('Key 1: Q'))
-    await user.keyboard('{Enter}1')
+    await user.keyboard('1')
     await keys().findByRole('button', { name: 'Key 1: 1' })
     expect(screen.getByRole('tab', { name: 'Numbers' }).getAttribute('aria-selected')).toBe('true')
     expect(within(screen.getByRole('group', { name: 'Key choices' })).getByRole('button', { name: '1' }).getAttribute('aria-pressed')).toBe('true')
@@ -94,7 +93,7 @@ describe('found by exploratory testing', () => {
   it('takes the first search result on Enter and leaves the search on Escape', async () => {
     const user = await connect()
     await user.click(key('Key 1: Q'))
-    await user.keyboard('/')
+    await user.keyboard('{Escape}/')
     const search = screen.getByRole('searchbox', { name: 'Search keys' })
     expect(document.activeElement).toBe(search)
     await user.keyboard('f12{Enter}')
@@ -220,6 +219,7 @@ describe('arrow keys outside the keymap', () => {
   it('walks the layers without moving across the keys', async () => {
     const user = await connect()
     await user.click(key('Key 1: Q'))
+    await user.keyboard('{Escape}')
     screen.getByRole('button', { name: 'Layer 0' }).focus()
     await user.keyboard('{ArrowDown}')
     expect(screen.getByRole('button', { name: 'Layer 1' }).getAttribute('aria-current')).toBe('true')
@@ -237,7 +237,7 @@ describe('arrow keys outside the keymap', () => {
   it('walks along a row of keys before leaving it', async () => {
     const user = await connect()
     await user.click(key('Key 5: T'))
-    await user.keyboard('{ArrowRight}')
+    await user.keyboard('{Escape}{ArrowRight}')
     expect(key('Key 6: Y').getAttribute('aria-pressed')).toBe('true')
   })
 })
@@ -323,9 +323,9 @@ describe('found by the second exploratory pass', () => {
   it('pastes a copied block onto as many other keys', async () => {
     const user = await connect()
     await user.click(key('Key 1: Q'))
-    await user.keyboard('{Shift>}{ArrowRight}{/Shift}{Meta>}c{/Meta}')
+    await user.keyboard('{Escape}{Shift>}{ArrowRight}{/Shift}{Meta>}c{/Meta}')
     await user.click(key('Key 7: U'))
-    await user.keyboard('{Shift>}{ArrowRight}{/Shift}{Meta>}v{/Meta}')
+    await user.keyboard('{Escape}{Shift>}{ArrowRight}{/Shift}{Meta>}v{/Meta}')
     await keys().findByRole('button', { name: 'Key 7: Q' })
     await keys().findByRole('button', { name: 'Key 8: W' })
   })
@@ -333,7 +333,7 @@ describe('found by the second exploratory pass', () => {
   it('moves the focus with the arrows, and leaves the arrows to a row of tabs', async () => {
     const user = await connect()
     await user.click(key('Key 1: Q'))
-    await user.keyboard('{ArrowRight}')
+    await user.keyboard('{Escape}{ArrowRight}')
     expect(document.activeElement).toBe(key('Key 2: W'))
     screen.getByRole('tab', { name: 'Letters' }).focus()
     await user.keyboard('{ArrowRight}')
@@ -344,14 +344,13 @@ describe('found by the second exploratory pass', () => {
   it('stops at the end of the thumb row', async () => {
     const user = await connect()
     await user.click(key('Key 43: Lang1, Layer 2'))
-    await user.keyboard('{ArrowRight}')
+    await user.keyboard('{Escape}{ArrowRight}')
     expect(key('Key 43: Lang1, Layer 2').getAttribute('aria-pressed')).toBe('true')
   })
 
   it('ends the wait for a key when the commands open', async () => {
     const user = await connect()
     await user.click(key('Key 1: Q'))
-    await user.keyboard('{Enter}')
     await user.click(screen.getByRole('button', { name: 'Commands' }))
     await user.keyboard('{Escape}')
     await user.keyboard('z')
@@ -475,7 +474,7 @@ describe('found by the third exploratory pass', () => {
   it('pastes a copied block starting at the one selected key', async () => {
     const user = await connect()
     await user.click(key('Key 1: Q'))
-    await user.keyboard('{Shift>}{ArrowRight}{ArrowRight}{/Shift}{Meta>}c{/Meta}')
+    await user.keyboard('{Escape}{Shift>}{ArrowRight}{ArrowRight}{/Shift}{Meta>}c{/Meta}')
     await user.click(key('Key 7: U'))
     await user.keyboard('{Meta>}v{/Meta}')
     await keys().findByRole('button', { name: 'Key 9: E' })
@@ -612,7 +611,7 @@ describe('a copied block pasted at one key', () => {
     const user = await connect()
     // Tab, Q over Ctrl, A: two keys on each of two rows.
     await user.click(key('Key 0: Tab'))
-    await user.keyboard('{Shift>}{ArrowRight}{ArrowDown}{ArrowLeft}{/Shift}{Meta>}c{/Meta}')
+    await user.keyboard('{Escape}{Shift>}{ArrowRight}{ArrowDown}{ArrowLeft}{/Shift}{Meta>}c{/Meta}')
     await user.click(key('Key 14: S'))
     await user.keyboard('{Meta>}v{/Meta}')
     await keys().findByRole('button', { name: 'Key 14: Tab' })
@@ -643,14 +642,18 @@ describe('left open after the exploratory rounds', () => {
   it('keeps Left and Right in the row at the two inner keys, and stops at the row end', async () => {
     const user = await connect()
     await user.click(document.querySelector<HTMLElement>('[data-key="29"]')!)
+    await user.keyboard('{Escape}')
     expect(await walk(user, '{ArrowRight}', 3)).toEqual(['30', '31', '32'])
     expect(await walk(user, '{ArrowLeft}', 3)).toEqual(['31', '30', '29'])
     // The row above passes the inner keys by: they are half a key lower and belong to the row below.
     await user.click(document.querySelector<HTMLElement>('[data-key="17"]')!)
+    await user.keyboard('{Escape}')
     expect(await walk(user, '{ArrowRight}', 1)).toEqual(['18'])
     await user.click(document.querySelector<HTMLElement>('[data-key="37"]')!)
+    await user.keyboard('{Escape}')
     expect(await walk(user, '{ArrowRight}', 1)).toEqual(['37'])
     await user.click(document.querySelector<HTMLElement>('[data-key="24"]')!)
+    await user.keyboard('{Escape}')
     expect(await walk(user, '{ArrowLeft}', 1)).toEqual(['24'])
   })
 

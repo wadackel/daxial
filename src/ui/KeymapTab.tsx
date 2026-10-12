@@ -42,7 +42,8 @@ export function KeymapTab(props: Props) {
 function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, clipboard, onCopy }: Props & { layer: Layer }) {
   const layers = layerLabels(keyboard)
   const [selected, setSelected] = useState<number[]>([])
-  const [listening, setListening] = useState(false)
+  /** Waiting for the key to assign: since a click on a key, or since Enter. */
+  const [listening, setListening] = useState<false | 'click' | 'enter'>(false)
   const [renaming, setRenaming] = useState(false)
   /** The last key pressed while waiting had no code the app can assign. */
   const [unknownKey, setUnknownKey] = useState(false)
@@ -51,6 +52,8 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   const screen = useRef<HTMLDivElement>(null)
   // A modifier is assigned only if it was pressed and released with nothing in between.
   const loneModifier = useRef<string | null>(null)
+  // The key that was just assigned is still down; its release must not act on the control that has focus.
+  const assigned = useRef<string | null>(null)
 
   const keys = keyboard.layouts.layouts[keyboard.layouts.activeLayoutIndex]?.keys ?? []
 
@@ -74,7 +77,11 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   const select = (positions: number[]) => {
     setSelected(positions)
     setLeftOut(0)
-    setListening(false)
+    // One key picked by hand waits for its new key at once. Several are more often copied or moved.
+    setUnknownKey(false)
+    setListening(positions.length === 1 ? 'click' : false)
+    // The Shift that added a key to the selection is not a key to assign.
+    loneModifier.current = null
   }
   const write = (changes: [number, BindingValue][]) =>
     store.setKeyBindings(changes.map(([keyPosition, binding]) => ({ layerId: layer.id, keyPosition, binding })))
@@ -135,7 +142,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   }
   const startListening = () => {
     setUnknownKey(false)
-    setListening(true)
+    setListening('enter')
   }
   // The field goes away; the focus goes to the layer it named rather than nowhere.
   const endRenaming = () => {
@@ -164,7 +171,13 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   // space nothing has focus, and the arrows must still move across the keys.
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (suspended) return
-    if (listening) {
+    // A wait that a click started gives way to typing in a field and to the app's and the browser's own
+    // shortcuts: nobody asked for it. To assign such a combination, start the wait with Enter.
+    const yields = listening === 'click' && ((event.target !== null && isTyping(event.target)) || ((event.metaKey || event.ctrlKey) && !isModifierCode(event.code)))
+    if (yields) {
+      loneModifier.current = null
+      setListening(false)
+    } else if (listening) {
       event.preventDefault()
       event.stopPropagation()
       // The Enter that started the wait repeats while it is held.
@@ -173,6 +186,8 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
         loneModifier.current = null
         return setListening(false)
       }
+      // A write is still on its way: the key is dropped rather than left to act as a shortcut.
+      if (busy) return
       if (isModifierCode(event.code)) {
         loneModifier.current = event.code
         return
@@ -181,6 +196,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
       const value = keyParameterFromEvent(event)
       if (value === null) return setUnknownKey(true)
       assignKey(value)
+      assigned.current = event.code
       setListening(false)
       return
     }
@@ -235,20 +251,40 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     }
   })
   const onKeyUp = useEffectEvent((event: KeyboardEvent) => {
-    if (suspended || !listening || loneModifier.current !== event.code) return
+    if (assigned.current === event.code) {
+      assigned.current = null
+      // Firefox clicks a focused button when Space is released, even after its press was taken.
+      event.preventDefault()
+    }
+    if (suspended || !listening || busy || loneModifier.current !== event.code) return
     loneModifier.current = null
     const value = keyParameterFromEvent(event)
     if (value === null) return
     assignKey(value)
     setListening(false)
   })
+  // The release of a modifier held while leaving for another window never arrives.
+  const onBlur = useEffectEvent(() => {
+    loneModifier.current = null
+    setListening(false)
+  })
+  // Reaching for anything else ends the wait. A click on a key starts it again.
+  const onPointerDown = useEffectEvent(() => {
+    if (listening) setListening(false)
+  })
   useEffect(() => {
     const down = (event: KeyboardEvent) => onKeyDown(event)
     const up = (event: KeyboardEvent) => onKeyUp(event)
+    const leave = () => onPointerDown()
+    const away = () => onBlur()
     // Capture, so a key being assigned never reaches the control that has focus.
     window.addEventListener('keydown', down, true)
     window.addEventListener('keyup', up, true)
+    window.addEventListener('pointerdown', leave, true)
+    window.addEventListener('blur', away)
     return () => {
+      window.removeEventListener('pointerdown', leave, true)
+      window.removeEventListener('blur', away)
       window.removeEventListener('keydown', down, true)
       window.removeEventListener('keyup', up, true)
     }
@@ -284,8 +320,10 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
         {unknownKey && <p className="note">That key has no code the app can assign. Press another, or cancel and search for it.</p>}
       </div>
       <p className="help">
-        The next key you press is assigned. Hold modifiers with it for a combination. <Kbd spoken="Escape">Esc</Kbd> cancels. A key the browser or the
-        keyboard keeps for itself never arrives; search for it instead.
+        The next key you press is assigned. Hold modifiers with it for a combination. <Kbd spoken="Escape">Esc</Kbd> cancels.{' '}
+        {listening === 'click'
+          ? 'Shortcuts with ⌘ or Ctrl still work as shortcuts: to assign one, press Esc, then Enter.'
+          : 'A key the browser or the keyboard keeps for itself never arrives; search for it instead.'}
       </p>
     </div>
   )
@@ -338,7 +376,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                 </button>
               }
             >
-              Click a key to change it, or drag across several to change them together.
+              Click a key and press the one you want, or drag across several to change them together.
             </ScreenHead>
           )}
         </div>
@@ -376,7 +414,10 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
               <Kbd>→</Kbd>Move
             </span>
             <span>
-              <Kbd>Enter</Kbd>Assign by pressing a key
+              <Kbd spoken="Escape">Esc</Kbd>Stop waiting for a key
+            </span>
+            <span>
+              <Kbd>Enter</Kbd>Wait for a key again
             </span>
             <span>
               <Kbd>/</Kbd>Search keys
@@ -395,7 +436,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
           empty={
             <div className="stack items-center">
               <strong className="text-fg">Select a key</strong>
-              <span>Click one, or drag across several to change them together.</span>
+              <span>Click one and press the key you want, or drag across several to change them together.</span>
               <span>Applies at once. Save keeps it after a restart.</span>
             </div>
           }
@@ -409,12 +450,11 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
           subtitle={`${layerLabel} · Key ${single}`}
           footer="Applies at once. Save keeps it after a restart."
         >
-          {listening ? (
-            listenBanner
-          ) : (
+          {listening && listenBanner}
+          {
             <>
               <Section title="Quick">
-                {quickButton('Press a key', 'Takes the next key you press', 'A', 'Enter', startListening)}
+                {!listening && quickButton('Press a key', 'Takes the next key you press', 'A', 'Enter', startListening)}
                 {transparent &&
                   quickButton('Fall through', 'Whatever the layer below has', '▽', '⌫', () =>
                     setAll({ behaviorId: transparent.id, param1: 0, param2: 0 }),
@@ -433,7 +473,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
               />
               </Section>
             </>
-          )}
+          }
         </Inspector>
       )}
 

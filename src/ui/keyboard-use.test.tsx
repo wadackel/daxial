@@ -33,10 +33,43 @@ const pressed = () =>
 afterEach(cleanup)
 
 describe('driving the keymap from the keyboard', () => {
+  it('assigns the next key pressed after a click on a key', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    expect(screen.getByText('Press the key you want here')).toBeDefined()
+    // The picker stays within reach while the app waits.
+    expect(screen.getByRole('searchbox', { name: 'Search keys' })).toBeDefined()
+    await user.keyboard('z')
+    expect(await keys().findByRole('button', { name: 'Key 1: Z' })).toBeDefined()
+    expect(screen.queryByText('Press the key you want here')).toBeNull()
+    // The wait is over: the next key is a shortcut again.
+    await user.keyboard('{ArrowRight}')
+    expect(pressed()).toEqual(['Key 2: W'])
+  })
+
+  it('leaves the app\'s own shortcuts alone while it waits after a click', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('{Meta>}c{/Meta}')
+    expect(screen.queryByText('Press the key you want here')).toBeNull()
+    await user.click(keys().getByRole('button', { name: 'Key 2: W' }))
+    await user.keyboard('{Meta>}v{/Meta}')
+    expect(await keys().findByRole('button', { name: 'Key 2: Q' })).toBeDefined()
+    expect(keys().getByRole('button', { name: 'Key 1: Q' })).toBeDefined()
+  })
+
+  it('assigns a combination with ⌘ once the wait was asked for with Enter', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('{Escape}{Enter}{Meta>}c{/Meta}')
+    expect(await keys().findByRole('button', { name: /^Key 1: .*C/ })).toBeDefined()
+    expect(await screen.findByText('Unsaved changes')).toBeDefined()
+  })
+
   it('moves across keys with the arrows and assigns the key that is pressed next', async () => {
     const user = await connect()
     await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
-    await user.keyboard('{ArrowRight}')
+    await user.keyboard('{Escape}{ArrowRight}')
     expect(pressed()).toEqual(['Key 2: W'])
 
     await user.keyboard('{Enter}')
@@ -49,7 +82,7 @@ describe('driving the keymap from the keyboard', () => {
   it('leaves the key alone when the wait for a key is cancelled', async () => {
     const user = await connect()
     await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
-    await user.keyboard('{Enter}{Escape}')
+    await user.keyboard('{Escape}')
     expect(screen.queryByText('Press the key you want here')).toBeNull()
     await user.keyboard('z')
     expect(keys().getByRole('button', { name: 'Key 1: Q' })).toBeDefined()
@@ -59,7 +92,7 @@ describe('driving the keymap from the keyboard', () => {
   it('keeps the hold half of a hold-tap when a key is assigned by pressing it', async () => {
     const user = await connect()
     await user.click(keys().getByRole('button', { name: 'Key 40: Space, Shift' }))
-    await user.keyboard('{Enter}b')
+    await user.keyboard('b')
     expect(await keys().findByRole('button', { name: 'Key 40: B, Shift' })).toBeDefined()
   })
 
@@ -84,7 +117,7 @@ describe('driving the keymap from the keyboard', () => {
   it('copies a block of keys to another layer', async () => {
     const user = await connect()
     await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
-    await user.keyboard('{Shift>}{ArrowRight}{/Shift}')
+    await user.keyboard('{Escape}{Shift>}{ArrowRight}{/Shift}')
     expect(pressed()).toEqual(['Key 1: Q', 'Key 2: W'])
     await user.keyboard('{Meta>}c{/Meta}3{Meta>}v{/Meta}')
     expect(await keys().findByRole('button', { name: 'Key 2: W' })).toBeDefined()
@@ -95,7 +128,7 @@ describe('driving the keymap from the keyboard', () => {
     const user = await connect()
     const q = keys().getByRole('button', { name: 'Key 1: Q' })
     await user.click(q)
-    await user.keyboard('{Escape}')
+    await user.keyboard('{Escape}{Escape}')
     expect(keys().queryAllByRole('button', { pressed: true })).toHaveLength(0)
     await user.click(q)
     await user.click(q)
@@ -105,7 +138,7 @@ describe('driving the keymap from the keyboard', () => {
   it('jumps to a layer by its number, and by name through the commands', async () => {
     const user = await connect()
     await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
-    await user.keyboard('3')
+    await user.keyboard('{Escape}3')
     expect(screen.getByRole('button', { name: 'Layer 3' }).getAttribute('aria-current')).toBe('true')
 
     await user.keyboard('{Meta>}k{/Meta}')
@@ -129,7 +162,7 @@ describe('driving the keymap from the keyboard', () => {
   it('lets Enter press a focused button elsewhere while a key is selected', async () => {
     const user = await connect()
     await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
-    await user.keyboard('{Enter}z')
+    await user.keyboard('z')
     expect(await screen.findByText('Unsaved changes')).toBeDefined()
 
     screen.getByRole('button', { name: 'Save' }).focus()
@@ -141,7 +174,7 @@ describe('driving the keymap from the keyboard', () => {
   it('keeps the screen shortcuts off while a dialog is open, wherever the focus is', async () => {
     const user = await connect()
     await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
-    await user.keyboard('?')
+    await user.keyboard('{Escape}?')
     const dialog = screen.getByRole('dialog', { name: 'Keyboard shortcuts' })
     await user.click(within(dialog).getByText('Everywhere'))
     await user.keyboard('x')
@@ -154,7 +187,7 @@ describe('driving the keymap from the keyboard', () => {
   it('saves with the shortcut, and asks before disconnecting with unsaved changes', async () => {
     const user = await connect()
     await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
-    await user.keyboard('{Enter}z')
+    await user.keyboard('z')
     expect(await screen.findByText('Unsaved changes')).toBeDefined()
 
     await user.click(screen.getByRole('button', { name: 'Disconnect' }))
