@@ -109,7 +109,7 @@ export function EncodersTab({ keyboard, store, busy, edit, onEdit }: Props) {
   return (
     <div className="body">
       <main className="panel main">
-        <ScreenHead title="Encoders">What each turn does, layer by layer. Select a turn to change it.</ScreenHead>
+        <ScreenHead title="Encoders">What each turn does, layer by layer. Turns that match {layers[0].label} are greyed. Select a turn to change it.</ScreenHead>
         <div
           ref={table}
           className="grid grid-cols-[repeat(auto-fit,minmax(360px,1fr))] gap-[14px]"
@@ -159,6 +159,7 @@ export function EncodersTab({ keyboard, store, busy, edit, onEdit }: Props) {
                       const binding = stored(target)
                       const description = describeBinding(binding, context)
                       const dead = isTwoAxisBehavior(context.behaviors.get(binding.behaviorId)?.displayName ?? '') && binding.tapMs < POINTER_MIN_TAP_MS
+                      const quiet = position > 0 && same(binding, stored({ ...target, layer: layers[0].id }))
                       const isSelected =
                         selection?.sensorIndex === target.sensorIndex &&
                         selection.layer === target.layer &&
@@ -168,9 +169,9 @@ export function EncodersTab({ keyboard, store, busy, edit, onEdit }: Props) {
                           <button
                             type="button"
                             aria-pressed={isSelected}
-                            aria-label={`${humanize(encoder.sensor.name)}, ${layer.label}, ${directionLabel[direction]}: ${phrase(description)}, held ${binding.tapMs} ms${dead ? ', too short to do anything' : ''}`}
+                            aria-label={`${humanize(encoder.sensor.name)}, ${layer.label}, ${directionLabel[direction]}: ${phrase(description)}, held ${binding.tapMs} ms${dead ? ', too short to do anything' : ''}${quiet ? `, same as ${layers[0].label}` : ''}`}
                             onClick={() => select(target)}
-                            className={`cell block truncate ${isSelected ? 'on' : ''}`}
+                            className={`cell block truncate ${isSelected ? 'on' : quiet ? 'quiet' : ''}`}
                           >
                             {phrase(description)}
                             {dead && <span className="warn"> · does nothing</span>}

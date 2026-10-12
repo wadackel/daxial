@@ -192,6 +192,7 @@
   .lname{font-weight:600;color:#3d4150}
   .lname .n{display:inline-block;width:18px;font-size:11px;font-weight:500;color:#646a7a}
   .cell{height:36px;width:100%;box-sizing:border-box;border-radius:5px;border:0;background:#fff;padding:0 12px;text-align:left;font-weight:600}
+  .cell.quiet{background:none;color:#646a7a;font-weight:500;box-shadow:inset 0 0 0 1px #e3e5ee}
   .cell .warn{color:#b3261e;font-weight:600}
   .cell.on .warn{color:#fff}
   .cell.on{background:#5b5bd6;color:#fff;box-shadow:0 6px 16px rgba(91,91,214,.3)}

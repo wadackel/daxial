@@ -72,10 +72,9 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
     <div className="body">
       <main className="panel main">
         <ScreenHead title="Trackball">Roll the ball while you change a value. Applies at once. Save keeps it after a restart.</ScreenHead>
-        <div className="flex flex-wrap items-start gap-[14px]">
-          {hasSensorSettings(keyboard.subsystems) && <SensorSettings store={store} busy={busy} revision={revision} />}
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-x-[14px] gap-y-0">
           {processors.map((processor) => (
-            <section key={processor.id} aria-label={humanize(processor.name)} className="card max-w-[520px] min-w-0 flex-[1_1_320px]">
+            <section key={processor.id} aria-label={humanize(processor.name)} className="card !grid row-span-6 min-w-0 grid-rows-subgrid">
               <div className="hstack">
                 <h2>{humanize(processor.name)}</h2>
                 <span className="ml-auto">
@@ -137,6 +136,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
           ))}
         </div>
       </main>
+      {hasSensorSettings(keyboard.subsystems) && <SensorSettings store={store} busy={busy} revision={revision} />}
     </div>
   )
 }

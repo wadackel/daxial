@@ -2,7 +2,7 @@ import { sensorSettings as connect } from '../app/features'
 import type { KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER } from '../subsystems/dax-trackball'
-import { NumberField, ResetButton } from './kit'
+import { Inspector, NumberField, ResetButton } from './kit'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -45,13 +45,18 @@ export function SensorSettings({ store, busy, revision }: Props) {
 
   const range = cpi.min !== null && cpi.max !== null ? `Between ${cpi.min} and ${cpi.max}` : undefined
   return (
-    <section aria-label="Sensor" className="card max-w-[520px] min-w-0 flex-[0.8_1_260px]">
-      <div className="hstack">
-        <h2>Sensor</h2>
-        <span className="ml-auto">
-          <ResetButton disabled={busy} onConfirm={() => void reset()} />
-        </span>
-      </div>
+    <Inspector
+      label="Sensor"
+      title="Sensor"
+      subtitle="The trackball sensor itself, before pointer or scroll speed is applied"
+      footer={
+        <div className="hstack">
+          <span className="ml-auto">
+            <ResetButton disabled={busy} onConfirm={() => void reset()} />
+          </span>
+        </div>
+      }
+    >
       <NumberField
         label="Resolution"
         unit="CPI"
@@ -63,9 +68,7 @@ export function SensorSettings({ store, busy, revision }: Props) {
         disabled={busy}
         onCommit={(value) => void change(value)}
       />
-      <p className="help">
-        How finely the sensor reports movement. A higher value moves the pointer further for the same roll, before any speed is applied.
-      </p>
-    </section>
+      <p className="help">How finely the sensor reports movement. A higher value moves the pointer further for the same roll.</p>
+    </Inspector>
   )
 }

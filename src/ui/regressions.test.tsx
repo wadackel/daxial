@@ -685,3 +685,27 @@ describe('the key picture of a combo', () => {
     expect(screen.queryByText('Unsaved changes')).toBeNull()
   })
 })
+
+describe('what each screen puts where', () => {
+  it('marks the turns that match the first layer, and stops once one is changed', async () => {
+    const user = await connect('Encoders')
+    const cell = (layer: number) => screen.getByRole('button', { name: new RegExp(`^Left encoder, Layer ${layer}, Clockwise`) })
+    await screen.findByRole('button', { name: /^Left encoder, Layer 0, Clockwise/ })
+    expect(cell(0).getAttribute('aria-label')).not.toContain('same as')
+    expect(cell(1).getAttribute('aria-label')).toContain('same as Layer 0')
+    expect(cell(3).getAttribute('aria-label')).not.toContain('same as')
+
+    await user.click(cell(1))
+    const tap = screen.getByRole('spinbutton', { name: 'Hold time' })
+    await user.clear(tap)
+    await user.type(tap, '30')
+    await user.click(screen.getByRole('button', { name: 'Write to keyboard' }))
+    await screen.findByRole('button', { name: /^Left encoder, Layer 1, Clockwise.*held 30 ms$/ })
+  })
+
+  it('keeps the sensor beside the pointer and scroll settings, not among them', async () => {
+    await connect('Trackball')
+    const sensor = await screen.findByRole('region', { name: 'Sensor' })
+    expect(screen.getByRole('main').contains(sensor)).toBe(false)
+  })
+})
