@@ -375,7 +375,7 @@ export function GesturesTab({ keyboard, store, busy, revision }: Props) {
             }
           >
             <Section title="Shape">
-              <div className="hstack flex-wrap rounded-[10px] bg-[#f7f8fa] p-4">
+              <div className="hstack flex-wrap rounded-[6px] bg-[#f7f8fa] p-4">
                 <Strokes pattern={selected.gesture.pattern} large />
                 <span className="help ml-2">
                   {selected.gesture.pattern.length} of {MAX_STROKES} strokes
