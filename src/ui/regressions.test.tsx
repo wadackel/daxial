@@ -539,3 +539,29 @@ describe('found on the real keyboard', () => {
     expect(screen.getByText('All changes saved')).toBeDefined()
   })
 })
+
+describe('left open after the exploratory rounds', () => {
+  const pressedKey = () => keys().getByRole('button', { pressed: true }).getAttribute('data-key')
+  const walk = async (user: Awaited<ReturnType<typeof connect>>, arrow: string, steps: number) => {
+    const visited: (string | null)[] = []
+    for (let step = 0; step < steps; step++) {
+      await user.keyboard(arrow)
+      visited.push(pressedKey())
+    }
+    return visited
+  }
+
+  it('keeps Left and Right in the row at the two inner keys, and stops at the row end', async () => {
+    const user = await connect()
+    await user.click(document.querySelector<HTMLElement>('[data-key="29"]')!)
+    expect(await walk(user, '{ArrowRight}', 3)).toEqual(['30', '31', '32'])
+    expect(await walk(user, '{ArrowLeft}', 3)).toEqual(['31', '30', '29'])
+    // The row above passes the inner keys by: they are half a key lower and belong to the row below.
+    await user.click(document.querySelector<HTMLElement>('[data-key="17"]')!)
+    expect(await walk(user, '{ArrowRight}', 1)).toEqual(['18'])
+    await user.click(document.querySelector<HTMLElement>('[data-key="37"]')!)
+    expect(await walk(user, '{ArrowRight}', 1)).toEqual(['37'])
+    await user.click(document.querySelector<HTMLElement>('[data-key="24"]')!)
+    expect(await walk(user, '{ArrowLeft}', 1)).toEqual(['24'])
+  })
+})
