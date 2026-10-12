@@ -23,6 +23,7 @@ interface Props {
   /** Copied bindings by key position. Kept above the screen so they outlive a visit to another one. */
   clipboard: Map<number, BindingValue> | null
   onCopy(bindings: Map<number, BindingValue>): void
+  onExport(): void
 }
 
 const ARROWS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const
@@ -39,7 +40,7 @@ export function KeymapTab(props: Props) {
   return <KeymapScreen {...props} layer={layer} />
 }
 
-function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, clipboard, onCopy }: Props & { layer: Layer }) {
+function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, clipboard, onCopy, onExport }: Props & { layer: Layer }) {
   const layers = layerLabels(keyboard)
   const [selected, setSelected] = useState<number[]>([])
   /** Waiting for the key to assign: since a click on a key, or since Enter. */
@@ -371,9 +372,14 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
             <ScreenHead
               title={layerLabel}
               action={
-                <button type="button" className="btn sm ghost" onClick={startRenaming}>
-                  Rename this layer <Kbd>F2</Kbd>
-                </button>
+                <span className="hstack">
+                  <button type="button" className="btn sm ghost" onClick={onExport}>
+                    Export image
+                  </button>
+                  <button type="button" className="btn sm ghost" onClick={startRenaming}>
+                    Rename this layer <Kbd>F2</Kbd>
+                  </button>
+                </span>
               }
             >
               Click a key and press the one you want, or drag across several to change them together.

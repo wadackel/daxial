@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
@@ -145,6 +145,22 @@ describe('driving the keymap from the keyboard', () => {
     await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'layer 5{Enter}')
     expect(screen.queryByRole('dialog', { name: 'Commands' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Layer 5' }).getAttribute('aria-current')).toBe('true')
+  })
+
+  it('opens the keymap image from the commands and from the keymap, and closes it on Escape', async () => {
+    // jsdom has no canvas to draw on; the picture itself is checked where it is laid out.
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+    const user = await connect()
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'export{Enter}')
+    const dialog = screen.getByRole('dialog', { name: 'Keymap image' })
+    expect(within(dialog).getByRole('img', { name: 'All layers of dax6' })).toBeDefined()
+    expect(within(dialog).getByRole('button', { name: 'Download PNG' })).toBeDefined()
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+
+    await user.click(screen.getByRole('button', { name: 'Export image' }))
+    expect(screen.getByRole('dialog', { name: 'Keymap image' })).toBeDefined()
   })
 
   it('opens another screen from the commands and lists the shortcuts on ?', async () => {

@@ -1,0 +1,65 @@
+import { describe, expect, it } from 'vitest'
+import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
+import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import type { KeyPhysicalAttrs } from '../gen/keymap_pb.js'
+import { layoutSheet, type SheetKey, type SheetLabel } from './sheet'
+
+const model = fromSnapshot(snapshot as DeviceSnapshot)
+const keys = model.layouts.layouts[model.layouts.activeLayoutIndex]!.keys
+const context = {
+  behaviors: new Map(model.behaviors.map((behavior) => [behavior.id, behavior])),
+  layers: model.keymap.layers.map((layer, index) => ({ id: layer.id, label: layer.name || `Layer ${index}` })),
+}
+const input = { title: 'dax6', keys, layers: model.keymap.layers, encoders: model.encoders, context }
+
+const labels = (sheet: ReturnType<typeof layoutSheet>, kind: SheetLabel['kind']) =>
+  sheet.items.filter((item): item is SheetLabel => item.kind === kind).map((item) => item.text)
+const keysOf = (sheet: ReturnType<typeof layoutSheet>) => sheet.items.filter((item): item is SheetKey => item.kind === 'key')
+
+describe('the keymap as one sheet', () => {
+  it('shows every layer that changes something, under its own name, and leaves the marker layers out', () => {
+    const sheet = layoutSheet(input)
+    expect(labels(sheet, 'title')).toEqual(['dax6'])
+    expect(labels(sheet, 'layer')).toEqual(['Layer 0', 'Layer 1', 'Layer 2', 'Layer 3', 'Layer 4', 'Layer 5', 'Layer 6', 'Layer 7'])
+    expect(keysOf(sheet)).toHaveLength(8 * keys.length)
+  })
+
+  it('keeps a layer that changes only an encoder turn', () => {
+    const encoders = model.encoders!.map((encoder) => ({
+      ...encoder,
+      layers: encoder.layers.map((each) => (each.layer === model.keymap.layers[9]!.id ? { ...each, cwBinding: { ...each.cwBinding!, tapMs: 99 } } : each)),
+    }))
+    expect(labels(layoutSheet({ ...input, encoders }), 'layer')).toContain('Layer 9')
+  })
+
+  it('writes the legends the screen shows, with the hold half on a second line', () => {
+    const [tab, q] = keysOf(layoutSheet(input))
+    expect(tab).toMatchObject({ primary: 'Tab', tone: 'key', size: 13 })
+    expect(q).toMatchObject({ primary: 'Q', size: 15 })
+    expect(keysOf(layoutSheet(input))[40]).toMatchObject({ primary: 'Space', secondary: 'Shift' })
+  })
+
+  it('adds what each encoder turn does on the layer', () => {
+    const [first, , third] = labels(layoutSheet(input), 'encoders')
+    expect(first).toBe('Left encoder: cw Scroll ↑120, ccw Scroll ↓120  ·  Right encoder: cw Scroll ↓120, ccw Scroll ↑120')
+    expect(third).toContain('Left encoder: cw Scroll →120')
+  })
+
+  it('has no encoder lines for a keyboard without runtime encoder bindings', () => {
+    expect(labels(layoutSheet({ ...input, encoders: null }), 'encoders')).toEqual([])
+  })
+
+  it('keeps every key inside the sheet, also one that is turned', () => {
+    const turned = { ...keys[0]!, x: 0, y: 0, r: 4500, rx: 0, ry: 0 } as KeyPhysicalAttrs
+    const sheet = layoutSheet({ ...input, keys: [turned, ...keys.slice(1)] })
+    const [key] = keysOf(sheet)
+    expect(key!.rotation).toMatchObject({ deg: 45 })
+    // A key turned 45° about its own corner reaches left of where it started.
+    expect(key!.x).toBeGreaterThan(32)
+    for (const each of keysOf(sheet)) {
+      expect(each.x).toBeGreaterThanOrEqual(32)
+      expect(each.x + each.w).toBeLessThanOrEqual(sheet.width - 32 + 0.001)
+      expect(each.y + each.h).toBeLessThanOrEqual(sheet.height)
+    }
+  })
+})

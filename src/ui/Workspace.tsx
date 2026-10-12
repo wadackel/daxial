@@ -14,6 +14,7 @@ import { GesturesTab } from './GesturesTab'
 import { KeymapTab } from './KeymapTab'
 import { Kbd } from './kit'
 import { MacrosTab } from './MacrosTab'
+import { ExportDialog } from './ExportDialog'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { TrackballTab } from './TrackballTab'
 
@@ -37,7 +38,7 @@ const SCREENS = [
   { name: 'Macros', subsystem: RUNTIME_MACRO_IDENTIFIER },
 ] as const
 type Tab = (typeof SCREENS)[number]['name']
-type Overlay = 'commands' | 'shortcuts' | 'leaving' | null
+type Overlay = 'commands' | 'shortcuts' | 'export' | 'leaving' | null
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
@@ -179,6 +180,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
           { id: 'discard', group: 'Do', label: 'Discard changes', detail: 'Back to what was last saved', shortcut: '⌘⇧Z', run: () => void store.discardChanges() },
         ]
       : []),
+    { id: 'export', group: 'Do', label: 'Export keymap image', detail: 'Every layer as one PNG', run: () => openOverlay('export') },
     { id: 'shortcuts', group: 'Do', label: 'Keyboard shortcuts', shortcut: '?', run: () => openOverlay('shortcuts') },
     { id: 'disconnect', group: 'Do', label: 'Disconnect', run: disconnect },
   ]
@@ -250,7 +252,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       )}
 
       {tab === 'Keymap' && (
-        <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} clipboard={keyClipboard} onCopy={setKeyClipboard} />
+        <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} clipboard={keyClipboard} onCopy={setKeyClipboard} onExport={() => openOverlay('export')} />
       )}
       {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} edit={encoderEdit} onEdit={setEncoderEdit} />}
       {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
@@ -263,6 +265,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
 
       {overlay === 'commands' && <CommandPalette commands={commands} onClose={() => setOverlay(null)} />}
       {overlay === 'shortcuts' && <ShortcutsDialog onClose={() => setOverlay(null)} />}
+      {overlay === 'export' && <ExportDialog keyboard={keyboard} onClose={() => setOverlay(null)} />}
       {overlay === 'leaving' && (
         <div className="scrim !fixed z-50" onMouseDown={(event) => event.target === event.currentTarget && setOverlay(null)}>
           <div className="dialog !w-[520px]" role="alertdialog" aria-modal="true" aria-label="Unsaved changes">

@@ -7,3 +7,11 @@ export const humanize = (name: string) => {
   const words = name.replaceAll('_', ' ')
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
+
+const SENSOR_NAMES: Record<string, string> = { encoder_left: 'Left encoder', encoder_right: 'Right encoder' }
+
+/** The firmware reports a sensor by its devicetree node name; the screen shows it as words. */
+export const sensorLabel = (name: string) => {
+  const words = name.replace(/[_-]+/g, ' ').trim().toLowerCase()
+  return SENSOR_NAMES[name] ?? words.charAt(0).toUpperCase() + words.slice(1)
+}

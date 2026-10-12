@@ -2,6 +2,7 @@ import { useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { Binding as RsrBindingMessage } from '../gen/cormoran/rsr/custom_pb.js'
 import { describeBinding, phraseOf } from '../keymap/describe'
+import { sensorLabel } from '../keymap/names'
 import { isTwoAxisBehavior } from '../keymap/two-axis'
 import type { RotationDirection, RsrBinding } from '../subsystems/rsr'
 import { BindingEditor } from './BindingEditor'
@@ -43,14 +44,6 @@ const same = (a: RsrBinding, b: RsrBinding) =>
   a.behaviorId === b.behaviorId && a.param1 === b.param1 && a.param2 === b.param2 && a.tapMs === b.tapMs
 
 const directionLabel = { cw: 'Clockwise', ccw: 'Counterclockwise' } as const
-
-const SENSOR_NAMES: Record<string, string> = { encoder_left: 'Left encoder', encoder_right: 'Right encoder' }
-
-/** The firmware reports devicetree node names; the screen shows them as words. */
-const humanize = (name: string) => {
-  const words = name.replace(/[_-]+/g, ' ').trim().toLowerCase()
-  return SENSOR_NAMES[name] ?? words.charAt(0).toUpperCase() + words.slice(1)
-}
 
 const phrase = phraseOf
 
@@ -131,10 +124,10 @@ export function EncodersTab({ keyboard, store, busy, edit, onEdit }: Props) {
           }}
         >
           {keyboard.encoders.map((encoder) => (
-            <section key={encoder.sensor.index} aria-label={humanize(encoder.sensor.name)} className="card">
-              <h2>{humanize(encoder.sensor.name)}</h2>
+            <section key={encoder.sensor.index} aria-label={sensorLabel(encoder.sensor.name)} className="card">
+              <h2>{sensorLabel(encoder.sensor.name)}</h2>
               {/* A real table cannot take the grid: giving its rows another display drops their table semantics in some browsers. */}
-              <div role="table" aria-label={humanize(encoder.sensor.name)} className="tbl">
+              <div role="table" aria-label={sensorLabel(encoder.sensor.name)} className="tbl">
                 <div role="row" className="contents">
                   <span role="columnheader" className="caps">
                     Layer
@@ -169,7 +162,7 @@ export function EncodersTab({ keyboard, store, busy, edit, onEdit }: Props) {
                           <button
                             type="button"
                             aria-pressed={isSelected}
-                            aria-label={`${humanize(encoder.sensor.name)}, ${layer.label}, ${directionLabel[direction]}: ${phrase(description)}, held ${binding.tapMs} ms${dead ? ', too short to do anything' : ''}${quiet ? `, same as ${layers[0].label}` : ''}`}
+                            aria-label={`${sensorLabel(encoder.sensor.name)}, ${layer.label}, ${directionLabel[direction]}: ${phrase(description)}, held ${binding.tapMs} ms${dead ? ', too short to do anything' : ''}${quiet ? `, same as ${layers[0].label}` : ''}`}
                             onClick={() => select(target)}
                             className={`cell block truncate ${isSelected ? 'on' : quiet ? 'quiet' : ''}`}
                           >
@@ -191,7 +184,7 @@ export function EncodersTab({ keyboard, store, busy, edit, onEdit }: Props) {
         <Inspector
           label="Encoder binding"
           title={phrase(describeBinding(current, context))}
-          subtitle={`${humanize(sensorName(selection.sensorIndex))} · ${layers.find((layer) => layer.id === selection.layer)?.label ?? ''} · ${directionLabel[selection.direction]}${same(draft, current) ? '' : ' · not written yet'}`}
+          subtitle={`${sensorLabel(sensorName(selection.sensorIndex))} · ${layers.find((layer) => layer.id === selection.layer)?.label ?? ''} · ${directionLabel[selection.direction]}${same(draft, current) ? '' : ' · not written yet'}`}
           footer={
             <>
               <div className="hstack">
