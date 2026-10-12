@@ -172,12 +172,16 @@
   /* Too small to read on a narrow keyboard; the key's name and the inspector still carry it. */
   @container (max-width:600px){.key .sub{display:none}}
   .key.hold{background:#e3e5ee}
+  .key{position:relative}
   .key.sel{background:#5b5bd6;color:#fff;box-shadow:0 6px 16px rgba(91,91,214,.3)}
   .key.sel .sub{color:#fff}
   .key.member{background:#1b1d27;color:#fff}
   .key.member .sub{color:#c9cdd8}
   .key.ghost{visibility:hidden}
   .dot{position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:#5b5bd6;box-shadow:0 0 0 2px #fff}
+  .key .dot{top:3px;right:3px;width:5px;height:5px;box-shadow:0 0 0 1.5px #fff}
+  .row .dot{position:static;flex:none;margin-left:auto;box-shadow:none}
+  .row .dot + .kbd{margin-left:0}
   .legend{display:flex;gap:20px;font-size:12px;color:#646a7a;flex-wrap:wrap;justify-content:center}
   .legend span{display:flex;align-items:center;gap:6px}
   .legend i{width:12px;height:12px;border-radius:4px;background:#e3e5ee}
@@ -269,7 +273,7 @@
   @media (max-width:1320px){.rail{width:200px}.rail.wide{width:224px}.insp{width:340px}.main{padding:22px 20px}.top{gap:12px}.tab{padding:0 10px}.top .btn{padding:0 10px}.top .roomy-only{display:none}}
   /* A narrow window gives the middle what it can: the keys are the first thing to become unreadable. */
   @media (max-width:1100px){.rail{width:164px}.rail.wide{width:196px}.insp{width:304px}.main{padding:18px 16px}.top{gap:8px;padding:0 8px 0 14px}.tab{padding:0 8px}.top .wide-only{display:none}}
-  @media (max-width:1100px){.rail.slim{width:56px;padding:18px 8px}.rail.slim .caps,.rail.slim .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rail.slim .row{justify-content:center;padding:4px 0;gap:0}.rail.slim .row .kbd{margin:0}}
+  @media (max-width:1100px){.rail.slim{width:56px;padding:18px 8px}.rail.slim .caps,.rail.slim .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rail.slim .row{justify-content:center;padding:4px 0;gap:4px}.rail.slim .row .kbd{margin:0}}
   .rail{flex:none}
   .insp{flex:none;max-width:none}
   .insp{overflow:hidden}

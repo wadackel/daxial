@@ -79,6 +79,39 @@ describe('driving the keymap from the keyboard', () => {
     expect(await screen.findByText('Unsaved changes')).toBeDefined()
   })
 
+  it('marks the keys and the layer that hold changes not saved yet, until they are saved or discarded', async () => {
+    const user = await connect()
+    const marked = () => keys().queryAllByTitle('Not saved yet').map((key) => key.getAttribute('aria-label'))
+    expect(marked()).toEqual([])
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('z')
+    await keys().findByRole('button', { name: 'Key 1: Z' })
+    expect(marked()).toEqual(['Key 1: Z'])
+    expect(screen.getByRole('button', { name: 'Layer 0' }).title).toBe('Has changes that are not saved yet')
+    expect(screen.getByRole('button', { name: 'Layer 1' }).title).toBe('')
+
+    // Back to what is saved by hand: nothing differs any more.
+    await user.keyboard('{Enter}q')
+    await keys().findByRole('button', { name: 'Key 1: Q' })
+    expect(marked()).toEqual([])
+
+    await user.click(keys().getByRole('button', { name: 'Key 2: W' }))
+    await user.keyboard('z')
+    await keys().findByRole('button', { name: 'Key 2: Z' })
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('All changes saved')
+    expect(marked()).toEqual([])
+    expect(screen.getByRole('button', { name: 'Layer 0' }).title).toBe('')
+
+    await user.click(keys().getByRole('button', { name: 'Key 3: E' }))
+    await user.keyboard('z')
+    await keys().findByRole('button', { name: 'Key 3: Z' })
+    expect(marked()).toEqual(['Key 3: Z'])
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await keys().findByRole('button', { name: 'Key 3: E' })
+    expect(marked()).toEqual([])
+  })
+
   it('leaves the key alone when the wait for a key is cancelled', async () => {
     const user = await connect()
     await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))

@@ -7,6 +7,8 @@ interface Props {
   layer: Layer
   context: DescribeContext
   selected: readonly number[]
+  /** Keys whose binding differs from what is saved. */
+  changed?: ReadonlySet<number>
   /** Keys that belong to the thing being edited (a combo's keys), as opposed to the selection. */
   marked?: readonly number[]
   /** The keys waiting for a key press to be assigned to them. */
@@ -52,7 +54,7 @@ interface Box {
  * The keyboard, sized to the room it is given so a layout always shows in one piece.
  * With `multiple`, a drag that starts anywhere in the panel selects every key its box touches.
  */
-export function KeyboardView({ keys, layer, context, selected, marked, listening, multiple, disabled, children, onSelect }: Props) {
+export function KeyboardView({ keys, layer, context, selected, changed, marked, listening, multiple, disabled, children, onSelect }: Props) {
   const stage = useRef<HTMLDivElement>(null)
   const drag = useRef<{ x: number; y: number; moved: boolean; base: readonly number[] } | null>(null)
   // A drag that ends on the key it started on is followed by a click the selection must not undo.
@@ -166,6 +168,8 @@ export function KeyboardView({ keys, layer, context, selected, marked, listening
                 data-key={position}
                 aria-pressed={isSelected || isMarked}
                 aria-label={`Key ${position}: ${legend}`}
+                // A description, not part of the name: the key is still called by what it does.
+                title={changed?.has(position) ? 'Not saved yet' : undefined}
                 disabled={disabled}
                 onClick={(event) => click(position, event)}
                 className={`key size-full overflow-hidden leading-tight ${toneClass[description.tone]} ${state}`}
@@ -179,6 +183,7 @@ export function KeyboardView({ keys, layer, context, selected, marked, listening
                     {description.secondary}
                   </span>
                 )}
+                {changed?.has(position) && <i className="dot" aria-hidden="true" />}
               </button>
             </div>
           )

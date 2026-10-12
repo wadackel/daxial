@@ -476,6 +476,8 @@ export function RailItem(props: {
   /** Shown at the right edge: a count or a shortcut. */
   trailing?: ReactNode
   disabled?: boolean
+  /** Something in it is not saved yet. */
+  unsaved?: boolean
   onDoubleClick?(): void
 }) {
   return (
@@ -485,6 +487,8 @@ export function RailItem(props: {
       disabled={props.disabled}
       onClick={props.onSelect}
       onDoubleClick={props.onDoubleClick}
+      // A description, not part of the name: the row is still called by what it holds.
+      title={props.unsaved ? 'Has changes that are not saved yet' : undefined}
       className={`row ${props.selected ? 'on' : ''}`}
     >
       {props.detail ? (
@@ -495,6 +499,7 @@ export function RailItem(props: {
       ) : (
         props.children
       )}
+      {props.unsaved && <i className="dot" aria-hidden="true" />}
       {/* Keeps the trailing text a separate word in the button's name. */}
       {props.trailing ? ' ' : null}
       {props.trailing}

@@ -13,6 +13,11 @@ export interface ConnectedKeyboard extends KeyboardModel {
   subsystems: string[]
   /** Edits held in RAM that a power cycle would lose. */
   unsaved: boolean
+  /**
+   * The keymap as last known saved, to tell which keys differ from it. Null until that is known: a
+   * keyboard found with unsaved edits does not say which they are.
+   */
+  savedKeymap: Keymap | null
   /** The macros by slot, so a key that plays one can show its name. Empty without runtime macros. */
   macros: MacroName[]
 }
@@ -110,7 +115,7 @@ export class KeyboardStore {
       if (generation !== this.generation) return void (await opened.close())
       this.session = opened
       this.savedLayerNames = namesOf(model.keymap)
-      this.update({ phase: 'connected', keyboard: { ...model, unsaved, macros, subsystems: opened.subsystemIdentifiers } })
+      this.update({ phase: 'connected', keyboard: { ...model, unsaved, savedKeymap: unsaved ? null : model.keymap, macros, subsystems: opened.subsystemIdentifiers } })
     } catch (error) {
       await session?.close()
       if (generation === this.generation) this.reset(message(error))
@@ -220,6 +225,7 @@ export class KeyboardStore {
       await session.studio.saveChanges()
       this.savedLayerNames = namesOf(keyboard.keymap)
       await this.patchKeymap(session, keyboard.keymap)
+      this.patchKeyboard({ savedKeymap: keyboard.keymap })
       // Only what this visit edited: a save also fixes a feature's current values in flash, where
       // they would outlive a later change to the firmware's defaults.
       await this.settleFeatures([...this.pendingParts.keys()], (changes) => changes.save(session))
@@ -236,7 +242,9 @@ export class KeyboardStore {
         if (saved === '') stuck.push(layer.name)
         else await session.studio.setLayerName(layer.id, saved, keyboard.keymap.maxLayerNameLength)
       }
-      await this.patchKeymap(session, await session.studio.getKeymap())
+      const restored = await session.studio.getKeymap()
+      await this.patchKeymap(session, restored)
+      this.patchKeyboard({ savedKeymap: restored })
       // Every feature the keyboard has: edits left by an earlier visit are still on it, and the
       // firmware does not tell whether trackball or combo edits are waiting.
       await this.settleFeatures(keyboard.subsystems, (changes) => changes.discard(session))

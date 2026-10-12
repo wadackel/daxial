@@ -75,6 +75,16 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   // A dialog over the screen ends the wait for a key: what is typed there is not for the key.
   if (suspended && listening) setListening(false)
   const selectLayer = onLayerChange
+  const changedKeys = (layerId: number) => {
+    const saved = keyboard.savedKeymap?.layers.find((each) => each.id === layerId)
+    const changed = new Set<number>()
+    if (!saved) return changed
+    keyboard.keymap.layers.find((each) => each.id === layerId)?.bindings.forEach((binding, position) => {
+      const before = saved.bindings[position]
+      if (before?.behaviorId !== binding.behaviorId || before.param1 !== binding.param1 || before.param2 !== binding.param2) changed.add(position)
+    })
+    return changed
+  }
   const select = (positions: number[]) => {
     setSelected(positions)
     setLeftOut(0)
@@ -340,6 +350,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
               onSelect={() => selectLayer(each.id)}
               onDoubleClick={startRenaming}
               trailing={position < 10 ? <Kbd>{position}</Kbd> : undefined}
+              unsaved={changedKeys(each.id).size > 0}
             >
               <span className="lbl" title={each.label}>{each.label}</span>
             </RailItem>
@@ -391,6 +402,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
           layer={layer}
           context={context}
           selected={selected}
+          changed={changedKeys(layer.id)}
           listening={listening ? selected : undefined}
           multiple
           onSelect={select}
