@@ -361,6 +361,8 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const playedBy = (macroSlot: number) => {
     const where = places(macroSlot)
     const also = otherUsers(macroSlot)
+    // The combos and gestures arrive seconds after the macros on a real keyboard.
+    if (!others) return `${where === '' ? '' : `Keys that play it: ${where}. `}Reading what else plays it…`
     if (where === '' && also.length === 0) return 'Nothing plays it yet.'
     return [where === '' ? '' : `Keys that play it: ${where}.`, also.length === 0 ? '' : `${where === '' ? 'Played' : 'Also played'} by ${also.join(', ')}.`].filter(Boolean).join(' ')
   }
@@ -368,8 +370,9 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const stillPlayed = (macroSlot: number) => {
     const where = places(macroSlot)
     const also = otherUsers(macroSlot)
-    // Deleting frees the macro's number for the next one made; a combo that could not be read might play it.
-    if (others?.unread.length) return `The keyboard would not list its ${others.unread.join(' and ')}, so what plays this macro is not known. Open the screen again to retry.`
+    // Deleting frees the macro's number for the next one made; a combo not read yet, or that could not be read, might play it.
+    if (!others) return 'Reading what plays this macro…'
+    if (others.unread.length) return `The keyboard would not list its ${others.unread.join(' and ')}, so what plays this macro is not known. Open the screen again to retry.`
     if (where === '' && also.length === 0) return ''
     if (also.length === 0) return `Keys still play it (${where}). Give them something else first.`
     return `${where === '' ? '' : `Keys still play it (${where}). `}Still played by ${also.join(', ')}. Give them something else first.`

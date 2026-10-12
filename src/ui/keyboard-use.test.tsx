@@ -71,6 +71,18 @@ describe('driving the keymap from the keyboard', () => {
     expect(screen.getByText('Move')).toBeDefined()
   })
 
+  it('keeps the screen still under the pointer until a click during the wait is complete', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    const fallThrough = screen.getByRole('button', { name: /Fall through/ })
+    // Ending the wait as the button goes down would move the button from under the pointer before it comes up.
+    await user.pointer({ keys: '[MouseLeft>]', target: fallThrough })
+    expect(screen.getByText('Press the key you want here')).toBeDefined()
+    await user.pointer({ keys: '[/MouseLeft]', target: fallThrough })
+    expect(await keys().findByRole('button', { name: 'Key 1: ▽' })).toBeDefined()
+    expect(screen.queryByText('Press the key you want here')).toBeNull()
+  })
+
   it('leaves the app\'s own shortcuts alone while it waits after a click', async () => {
     const user = await connect()
     await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))

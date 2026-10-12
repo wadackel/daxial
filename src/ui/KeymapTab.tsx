@@ -279,22 +279,23 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     loneModifier.current = null
     setListening(false)
   })
-  // Reaching for anything else ends the wait. A click on a key starts it again.
-  const onPointerDown = useEffectEvent(() => {
+  // Reaching for anything else ends the wait. A click on a key starts it again. Not as the button goes
+  // down: the wait's own text would go and move what is under the pointer before the click is complete.
+  const onClick = useEffectEvent(() => {
     if (listening) setListening(false)
   })
   useEffect(() => {
     const down = (event: KeyboardEvent) => onKeyDown(event)
     const up = (event: KeyboardEvent) => onKeyUp(event)
-    const leave = () => onPointerDown()
+    const leave = () => onClick()
     const away = () => onBlur()
     // Capture, so a key being assigned never reaches the control that has focus.
     window.addEventListener('keydown', down, true)
     window.addEventListener('keyup', up, true)
-    window.addEventListener('pointerdown', leave, true)
+    window.addEventListener('click', leave, true)
     window.addEventListener('blur', away)
     return () => {
-      window.removeEventListener('pointerdown', leave, true)
+      window.removeEventListener('click', leave, true)
       window.removeEventListener('blur', away)
       window.removeEventListener('keydown', down, true)
       window.removeEventListener('keyup', up, true)
