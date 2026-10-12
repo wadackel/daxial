@@ -16,6 +16,7 @@ import {
 } from '../subsystems/runtime-combo'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
+import { neighborKey } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { ConfirmButton, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
 import { tooLongFor } from './text'
@@ -261,6 +262,18 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
                 : 'Press these keys together to run the combo. Click a key to add it or take it out.'}
             </ScreenHead>
             {legendLayer && (
+              // The arrows walk the keys as they do on the keymap; here they move the focus only, and Space or Enter takes the key.
+              <div
+                className="contents"
+                onKeyDown={(event) => {
+                  const direction = ({ ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const)[event.key]
+                  const from = event.target instanceof HTMLElement ? event.target.closest<HTMLElement>('[data-key]') : null
+                  if (!direction || !from) return
+                  event.preventDefault()
+                  const next = neighborKey(keys, Number(from.dataset.key), direction)
+                  event.currentTarget.querySelector<HTMLElement>(`[data-key="${next}"]`)?.focus({ preventScroll: true })
+                }}
+              >
               <KeyboardView
                 keys={keys}
                 layer={legendLayer}
@@ -284,6 +297,7 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
                   </span>
                 </div>
               </KeyboardView>
+              </div>
             )}
           </main>
 
@@ -318,7 +332,7 @@ export function CombosTab({ keyboard, store, busy, revision }: Props) {
                 <>
                   {source === ComboSource.OVERRIDDEN && (
                     <div className="hstack">
-                      <ConfirmButton label="Reset to firmware default" confirmLabel="Reset for good" className="btn" disabled={busy} onConfirm={() => void write((combos) => combos.resetCombo(slot), false).then(focusSelected)} />
+                      <ConfirmButton label="Reset" confirmLabel="Reset for good" className="btn" disabled={busy} onConfirm={() => void write((combos) => combos.resetCombo(slot), false).then(focusSelected)} />
                     </div>
                   )}
                   {source === ComboSource.RUNTIME && (

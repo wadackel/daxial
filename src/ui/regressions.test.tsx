@@ -356,7 +356,7 @@ describe('found by the second exploratory pass', () => {
     expect(screen.getByRole('spinbutton', { name: 'Quiet time before' }).getAttribute('aria-invalid')).toBe('false')
 
     await user.click(key('Key 1: Q'))
-    await user.click(await screen.findByRole('button', { name: 'Reset to firmware default' }))
+    await user.click(await screen.findByRole('button', { name: 'Reset' }))
     expect(screen.getByRole('button', { name: 'Reset for good' })).toBeDefined()
     await user.click(screen.getByRole('checkbox', { name: 'Enabled' }))
     expect(screen.queryByRole('button', { name: 'Reset for good' })).toBeNull()
@@ -664,3 +664,16 @@ describe('left open after the exploratory rounds', () => {
   })
 })
 
+
+describe('the key picture of a combo', () => {
+  it('moves the focus with the arrows as the keymap does, without changing the combo', async () => {
+    const user = await connect('Combos')
+    const q = await keys().findByRole('button', { name: /^Key 1:/ })
+    q.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(document.activeElement?.getAttribute('data-key')).toBe('2')
+    await user.keyboard('{ArrowDown}')
+    expect(document.activeElement?.getAttribute('data-key')).toBe('14')
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+  })
+})

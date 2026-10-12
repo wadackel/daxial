@@ -320,7 +320,7 @@ describe('App', () => {
     await screen.findByText('All changes saved')
     await vi.waitFor(() => expect(screen.getByRole('button', { name: /^device\s*Tab \+ B \+ V ·/ })).toBeDefined())
 
-    await user.click(screen.getByRole('button', { name: 'Reset to firmware default' }))
+    await user.click(screen.getByRole('button', { name: 'Reset' }))
     await user.click(screen.getByRole('button', { name: 'Reset for good' }))
     await screen.findByRole('button', { name: /^to_device\s*Tab \+ B ·/ })
     await screen.findByText('Comes with the firmware · unchanged')
