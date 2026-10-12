@@ -70,7 +70,24 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, revis
     return () => window.removeEventListener('keyup', restore)
   }, [overlay])
 
-  const disconnect = () => (unsaved ? openOverlay('leaving') : void store.disconnect())
+  // A control is switched off while the keyboard answers, and the browser takes the focus from a
+  // control that is off. It gets the focus back with the answer, unless the user has moved on.
+  const lostToBusy = useRef<HTMLElement | null>(null)
+  useEffect(() => {
+    const note = (event: FocusEvent) => {
+      lostToBusy.current = event.target instanceof HTMLElement && event.target.matches(':disabled') ? event.target : null
+    }
+    document.addEventListener('focusout', note)
+    return () => document.removeEventListener('focusout', note)
+  }, [])
+  useEffect(() => {
+    if (busy) return
+    const lost = lostToBusy.current
+    lostToBusy.current = null
+    if (lost?.isConnected && document.activeElement === document.body) lost.focus()
+  }, [busy])
+
+  const disconnect = () => (unsaved ?openOverlay('leaving') : void store.disconnect())
   // A failed save leaves its error on the store rather than rejecting; leaving then would hide it and lose the changes.
   const saveAndDisconnect = async () => {
     await store.saveChanges()
