@@ -703,6 +703,16 @@ describe('what each screen puts where', () => {
     await screen.findByRole('button', { name: /^Left encoder, Layer 1, Clockwise.*held 30 ms$/ })
   })
 
+  it('renames a layer from its heading, so the layer list can shrink to its numbers', async () => {
+    const user = await connect()
+    const rail = screen.getByRole('navigation', { name: 'Layers' })
+    expect(within(rail).getByRole('button', { name: 'Layer 3' })).toBeDefined()
+    expect(within(rail).queryByRole('button', { name: /Rename/ })).toBeNull()
+
+    await user.click(within(screen.getByRole('main')).getByRole('button', { name: 'Rename this layer' }))
+    expect(within(screen.getByRole('main')).getByRole('textbox', { name: 'Layer name' })).toBeDefined()
+  })
+
   it('keeps the sensor beside the pointer and scroll settings, not among them', async () => {
     await connect('Trackball')
     const sensor = await screen.findByRole('region', { name: 'Sensor' })

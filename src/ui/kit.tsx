@@ -434,11 +434,11 @@ export function Section(props: { title: string; action?: ReactNode; children: Re
 }
 
 /** The list on the left: what the screen lets you choose among. */
-export function Rail(props: { label: string; wide?: boolean; children: ReactNode }) {
+export function Rail(props: { label: string; wide?: boolean; slim?: boolean; children: ReactNode }) {
   return (
     <nav
       aria-label={props.label}
-      className={`panel rail ${props.wide ? 'wide' : ''}`}
+      className={`panel rail ${props.wide ? 'wide' : ''} ${props.slim ? 'slim' : ''}`}
       onKeyDown={(event) => {
         // Up and Down walk the list, and the selection follows the focus.
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return

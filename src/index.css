@@ -269,6 +269,7 @@
   @media (max-width:1320px){.rail{width:200px}.rail.wide{width:224px}.insp{width:340px}.main{padding:22px 20px}.top{gap:12px}.tab{padding:0 10px}.top .btn{padding:0 10px}.top .roomy-only{display:none}}
   /* A narrow window gives the middle what it can: the keys are the first thing to become unreadable. */
   @media (max-width:1100px){.rail{width:164px}.rail.wide{width:196px}.insp{width:304px}.main{padding:18px 16px}.top{gap:8px;padding:0 8px 0 14px}.tab{padding:0 8px}.top .wide-only{display:none}}
+  @media (max-width:1100px){.rail.slim{width:56px;padding:18px 8px}.rail.slim .caps,.rail.slim .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rail.slim .row{justify-content:center;padding:4px 0;gap:0}.rail.slim .row .kbd{margin:0}}
   .rail{flex:none}
   .insp{flex:none;max-width:none}
   .insp{overflow:hidden}

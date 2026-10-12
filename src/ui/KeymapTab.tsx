@@ -292,7 +292,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
 
   return (
     <div ref={screen} className="body">
-      <Rail label="Layers">
+      <Rail label="Layers" slim>
         <RailGroup title="Layers">
           {layers.map((each, position) => (
             <RailItem
@@ -302,39 +302,45 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
               onDoubleClick={startRenaming}
               trailing={position < 10 ? <Kbd>{position}</Kbd> : undefined}
             >
-              {each.label}
+              <span className="lbl" title={each.label}>{each.label}</span>
             </RailItem>
           ))}
         </RailGroup>
-        <div className="mt-auto px-3">
-          {renaming ? (
-            <TextField
-              key={layer.id}
-              label="Layer name"
-              value={layer.name}
-              placeholder="Unnamed"
-              disabled={busy}
-              autoFocus
-              hint={`${layer.name === '' ? `Shown as ${layerLabel} until named. ` : ''}Enter to apply. A name cannot be cleared once set.`}
-              check={tooLongFor(keyboard.keymap.maxLayerNameLength - 1)}
-              onCancel={endRenaming}
-              onCommit={(name) => {
-                if (name.trim() !== '') void store.setLayerName(layer.id, name.trim())
-                endRenaming()
-              }}
-            />
-          ) : (
-            <button type="button" className="btn sm ghost -ml-3" onClick={startRenaming}>
-              Rename this layer <Kbd>F2</Kbd>
-            </button>
-          )}
-        </div>
       </Rail>
 
       {/* The keyboard's own area carries the padding, so a drag can start at the panel's very edge. */}
       <main className="panel main !gap-0 !p-0">
         <div className="px-7 pt-[26px]">
-          <ScreenHead title={layerLabel}>Click a key to change it, or drag across several to change them together.</ScreenHead>
+          {renaming ? (
+            <div className="max-w-[320px]">
+              <TextField
+                key={layer.id}
+                label="Layer name"
+                value={layer.name}
+                placeholder="Unnamed"
+                disabled={busy}
+                autoFocus
+                hint={`${layer.name === '' ? `Shown as ${layerLabel} until named. ` : ''}Enter to apply. A name cannot be cleared once set.`}
+                check={tooLongFor(keyboard.keymap.maxLayerNameLength - 1)}
+                onCancel={endRenaming}
+                onCommit={(name) => {
+                  if (name.trim() !== '') void store.setLayerName(layer.id, name.trim())
+                  endRenaming()
+                }}
+              />
+            </div>
+          ) : (
+            <ScreenHead
+              title={layerLabel}
+              action={
+                <button type="button" className="btn sm ghost" onClick={startRenaming}>
+                  Rename this layer <Kbd>F2</Kbd>
+                </button>
+              }
+            >
+              Click a key to change it, or drag across several to change them together.
+            </ScreenHead>
+          )}
         </div>
         <KeyboardView
           keys={keys}
