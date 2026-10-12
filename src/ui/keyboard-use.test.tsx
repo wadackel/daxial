@@ -83,6 +83,16 @@ describe('driving the keymap from the keyboard', () => {
     expect(screen.queryByText('Press the key you want here')).toBeNull()
   })
 
+  it('waits for the key clicked last when another is clicked during the wait', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.click(keys().getByRole('button', { name: 'Key 2: W' }))
+    expect(screen.getByText('Press the key you want here')).toBeDefined()
+    await user.keyboard('z')
+    expect(await keys().findByRole('button', { name: 'Key 2: Z' })).toBeDefined()
+    expect(keys().getByRole('button', { name: 'Key 1: Q' })).toBeDefined()
+  })
+
   it('leaves the app\'s own shortcuts alone while it waits after a click', async () => {
     const user = await connect()
     await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
