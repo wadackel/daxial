@@ -62,6 +62,25 @@ const LABELS: Record<string, string> = {
   NUHS: 'Non-US #', TILDE2: 'Non-US ~', NUBS: 'Non-US \\', PIPE2: 'Non-US |',
   LCAPS: 'Locking Caps', LNLCK: 'Locking Num', LSLCK: 'Locking Scroll',
   C_PIP: 'PiP', C_AL_IM: 'Messaging', C_AL_WWW: 'Browser', K_WWW: 'Browser',
+  K_STOP2: 'Stop', K_STOP3: 'Stop', K_MUTE2: 'Mute', K_VOLUME_UP2: 'Volume up', K_VOLUME_DOWN2: 'Volume down', K_FIND2: 'Find',
+  // Shift with the keypad's "Num Lock and Clear" key, which is all ZMK's CLEAR2 is.
+  CLEAR2: '⇧Num Lock',
+}
+
+const NON_STANDARD = 'non-standard keyboard code'
+
+/**
+ * Keyboard-page ids past 0xE7, which the HID usage tables leave reserved. A host reads them, if at
+ * all, the way Linux does: 0xE9 as stopping playback, 0xF3 and 0xF4 as the in-app Stop and Search.
+ * Each has a twin in the tables that works everywhere, so the picker says which one this is.
+ */
+const NON_STANDARD_FAMILIES: Record<string, string> = {
+  K_STOP2: `media, ${NON_STANDARD}`,
+  K_STOP3: `in app, ${NON_STANDARD}`,
+  K_FIND2: `in app, ${NON_STANDARD}`,
+  K_MUTE2: NON_STANDARD,
+  K_VOLUME_UP2: NON_STANDARD,
+  K_VOLUME_DOWN2: NON_STANDARD,
 }
 
 /** Where a consumer or application key comes from, shown only when two keys would read the same. */
@@ -110,7 +129,7 @@ function labelFor(names: string[]): string {
   return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-const familyOf = (names: string[]) => FAMILIES.find(([pattern]) => pattern.test(names[0]))?.[1]
+const familyOf = (names: string[]) => NON_STANDARD_FAMILIES[names[0]] ?? FAMILIES.find(([pattern]) => pattern.test(names[0]))?.[1]
 
 const plain = table.keycodes.map(({ value, names }) => ({ value, names, label: labelFor(names), category: categorize(value) }))
 const shared = new Map<string, number>()
