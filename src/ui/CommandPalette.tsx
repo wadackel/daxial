@@ -18,7 +18,8 @@ interface Props {
 /** Everything reachable by name: type a few letters, Enter to go. */
 export function CommandPalette({ commands, onClose }: Props) {
   const [query, setQuery] = useState('')
-  const [cursor, setCursor] = useState(0)
+  // By id, not by place: the list can grow under the cursor while it is open, and Enter must run what was shown as chosen.
+  const [cursor, setCursor] = useState<string | null>(null)
   const matches = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
     return commands.filter((command) => {
@@ -26,7 +27,10 @@ export function CommandPalette({ commands, onClose }: Props) {
       return words.every((word) => text.includes(word))
     })
   }, [commands, query])
-  const active = Math.min(cursor, Math.max(0, matches.length - 1))
+  const found = matches.findIndex((command) => command.id === cursor)
+  const active = Math.max(0, found)
+  // The first match is the choice until another is made, and stays it when commands arrive above it.
+  if (found === -1 && matches[0]) setCursor(matches[0].id)
   const activeId = matches[active]?.id
   useEffect(() => {
     if (activeId !== undefined) document.getElementById(`command-${activeId}`)?.scrollIntoView?.({ block: 'nearest' })
@@ -49,7 +53,7 @@ export function CommandPalette({ commands, onClose }: Props) {
           aria-activedescendant={matches[active] ? `command-${matches[active].id}` : undefined}
           onChange={(event) => {
             setQuery(event.target.value)
-            setCursor(0)
+            setCursor(null)
           }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return
@@ -57,7 +61,7 @@ export function CommandPalette({ commands, onClose }: Props) {
             else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault()
               const step = event.key === 'ArrowDown' ? 1 : -1
-              setCursor((active + step + matches.length) % Math.max(1, matches.length))
+              setCursor(matches[(active + step + matches.length) % Math.max(1, matches.length)]?.id ?? null)
             }
           }}
           className="outline-none"
@@ -76,7 +80,7 @@ export function CommandPalette({ commands, onClose }: Props) {
                   role="option"
                   tabIndex={-1}
                   aria-selected={index === active}
-                  onMouseMove={() => setCursor(index)}
+                  onMouseMove={() => setCursor(command.id)}
                   onClick={() => run(command)}
                   className={`opt ${index === active ? 'on' : ''}`}
                 >

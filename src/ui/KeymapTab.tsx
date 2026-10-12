@@ -318,7 +318,8 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
         {label}
         <small>{hint}</small>
       </span>
-      <Kbd>{shortcut}</Kbd>
+      {/* While the app waits for a key, that key would be assigned, not act as this shortcut. */}
+      {!listening && <Kbd>{shortcut}</Kbd>}
     </button>
   )
   const listenBanner = (
@@ -424,27 +425,33 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
               Falls through to the layer below
             </span>
           </div>
-          <div className="hints">
-            <span>
-              <Kbd>←</Kbd>
-              <Kbd>↑</Kbd>
-              <Kbd>↓</Kbd>
-              <Kbd>→</Kbd>Move
-            </span>
-            <span>
-              <Kbd spoken="Escape">Esc</Kbd>Stop waiting for a key
-            </span>
-            <span>
-              <Kbd>Enter</Kbd>Wait for a key again
-            </span>
-            <span>
-              <Kbd>/</Kbd>Search keys
-            </span>
-            <span>Drag to select several</span>
-            <span>
-              <Kbd>?</Kbd>All shortcuts
-            </span>
-          </div>
+          {listening ? (
+            <div className="hints">
+              <span>Press the key to assign</span>
+              <span>
+                <Kbd spoken="Escape">Esc</Kbd>Stop waiting, and use the shortcuts
+              </span>
+            </div>
+          ) : (
+            <div className="hints">
+              <span>
+                <Kbd>←</Kbd>
+                <Kbd>↑</Kbd>
+                <Kbd>↓</Kbd>
+                <Kbd>→</Kbd>Move
+              </span>
+              <span>
+                <Kbd>Enter</Kbd>Assign by pressing a key
+              </span>
+              <span>
+                <Kbd>/</Kbd>Search keys
+              </span>
+              <span>Drag to select several</span>
+              <span>
+                <Kbd>?</Kbd>All shortcuts
+              </span>
+            </div>
+          )}
         </KeyboardView>
       </main>
 

@@ -8,6 +8,7 @@ import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
+import { CommandPalette } from './CommandPalette'
 
 const fake: Connector = {
   id: 'fake',
@@ -32,6 +33,19 @@ const pressed = () =>
 
 afterEach(cleanup)
 
+describe('the commands', () => {
+  it('runs the command shown as chosen when more commands arrive while it is open', async () => {
+    const user = userEvent.setup()
+    const ran: string[] = []
+    const command = (id: string, label: string) => ({ id, group: 'Do', label, run: () => void ran.push(id) })
+    const { rerender } = render(<CommandPalette commands={[command('disconnect', 'Disconnect')]} onClose={() => undefined} />)
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'dis')
+    rerender(<CommandPalette commands={[command('discard', 'Discard changes'), command('disconnect', 'Disconnect')]} onClose={() => undefined} />)
+    await user.keyboard('{Enter}')
+    expect(ran).toEqual(['disconnect'])
+  })
+})
+
 describe('driving the keymap from the keyboard', () => {
   it('assigns the next key pressed after a click on a key', async () => {
     const user = await connect()
@@ -45,6 +59,16 @@ describe('driving the keymap from the keyboard', () => {
     // The wait is over: the next key is a shortcut again.
     await user.keyboard('{ArrowRight}')
     expect(pressed()).toEqual(['Key 2: W'])
+  })
+
+  it('shows no shortcut that the wait for a key would take as the key', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    expect(screen.getByRole('button', { name: /Fall through/ }).textContent).not.toContain('⌫')
+    expect(screen.queryByText('Move')).toBeNull()
+    await user.keyboard('{Escape}')
+    expect(screen.getByRole('button', { name: /Fall through/ }).textContent).toContain('⌫')
+    expect(screen.getByText('Move')).toBeDefined()
   })
 
   it('leaves the app\'s own shortcuts alone while it waits after a click', async () => {

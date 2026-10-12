@@ -2,6 +2,8 @@ import type { Sheet, SheetKey, SheetLabel } from '../keymap/sheet'
 
 /** Twice the layout's pixels, whatever the screen: the picture is the same from every machine. */
 const SCALE = 2
+/** Past this many pixels some browsers hand back an empty canvas; a very tall keymap is drawn smaller instead. */
+const MAX_PIXELS = 16_000_000
 const MONO = "'JetBrains Mono', ui-monospace, monospace"
 const SANS = "Manrope, system-ui, sans-serif"
 
@@ -73,11 +75,12 @@ function paintKey(context: CanvasRenderingContext2D, key: SheetKey) {
 
 export async function paintSheet(canvas: HTMLCanvasElement, sheet: Sheet) {
   await loadFonts(sheet)
-  canvas.width = Math.ceil(sheet.width * SCALE)
-  canvas.height = Math.ceil(sheet.height * SCALE)
+  const scale = Math.min(SCALE, Math.sqrt(MAX_PIXELS / (sheet.width * sheet.height)))
+  canvas.width = Math.floor(sheet.width * scale)
+  canvas.height = Math.floor(sheet.height * scale)
   const context = canvas.getContext('2d')
   if (!context) return
-  context.scale(SCALE, SCALE)
+  context.scale(scale, scale)
   context.fillStyle = '#fff'
   context.fillRect(0, 0, sheet.width, sheet.height)
   for (const item of sheet.items) {

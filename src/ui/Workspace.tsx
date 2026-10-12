@@ -66,9 +66,13 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   const [encoderEdit, setEncoderEdit] = useState<EncoderEdit | null>(null)
   const [jump, setJump] = useState<(Jump & { tab: Tab }) | null>(null)
   const [named, setNamed] = useState<Awaited<ReturnType<typeof loadNamed>>>({ combos: [], sets: [] })
-  // Read when the commands open, not kept current: a combo may have been named on its screen since.
+  // Read at connect, after a save or discard, and on leaving a screen that can rename them. Not when
+  // the commands open: the read keeps the keyboard busy, and the list would change under the cursor.
+  const previousTab = useRef(tab)
   useEffect(() => {
-    if (overlay !== 'commands') return
+    const left = previousTab.current
+    previousTab.current = tab
+    if (left !== tab && left !== 'Combos' && left !== 'Gestures') return
     let stale = false
     void store.use(loadNamed).then((next) => {
       if (!stale && next) setNamed(next)
@@ -76,7 +80,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     return () => {
       stale = true
     }
-  }, [overlay, store])
+  }, [tab, revision, store])
   // Going to a screen by any other way shows it as it was, not the item last jumped to.
   const setTab = (to: Tab) => {
     setShownTab(to)

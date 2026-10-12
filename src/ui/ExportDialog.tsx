@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ConnectedKeyboard } from '../app/keyboard-store'
-import { layoutSheet } from '../keymap/sheet'
+import { layoutSheet, type Sheet } from '../keymap/sheet'
 import { describeContext } from './context'
 import { Kbd } from './kit'
 import { paintSheet } from './paint-sheet'
@@ -15,6 +15,8 @@ export function ExportDialog({ keyboard, onClose }: { keyboard: ConnectedKeyboar
   const dialog = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [note, setNote] = useState('')
+  // The fonts are waited for first; until the picture is there, the canvas holds nothing worth taking.
+  const [paintedSheet, setPaintedSheet] = useState<Sheet | null>(null)
   // The Enter that chose the command is still down: on a button, the rest of that key press would press it.
   useEffect(() => dialog.current?.focus(), [])
 
@@ -30,8 +32,14 @@ export function ExportDialog({ keyboard, onClose }: { keyboard: ConnectedKeyboar
     [keyboard],
   )
   useEffect(() => {
-    if (canvas.current) void paintSheet(canvas.current, sheet)
+    let stale = false
+    if (canvas.current) void paintSheet(canvas.current, sheet).then(() => !stale && setPaintedSheet(sheet))
+    return () => {
+      stale = true
+    }
   }, [sheet])
+
+  const painted = paintedSheet === sheet
 
   const download = async () => {
     if (!canvas.current) return
@@ -78,11 +86,11 @@ export function ExportDialog({ keyboard, onClose }: { keyboard: ConnectedKeyboar
           </span>
           <span className="hstack ml-auto">
             {typeof ClipboardItem !== 'undefined' && (
-              <button type="button" className="btn" onClick={() => void copy()}>
+              <button type="button" className="btn" disabled={!painted} onClick={() => void copy()}>
                 Copy image
               </button>
             )}
-            <button type="button" className="btn primary" onClick={() => void download()}>
+            <button type="button" className="btn primary" disabled={!painted} onClick={() => void download()}>
               Download PNG
             </button>
           </span>

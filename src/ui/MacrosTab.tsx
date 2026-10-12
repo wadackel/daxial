@@ -217,11 +217,12 @@ function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; bus
 
 const ARROWS: Record<GestureDirection, string> = { up: '↑', down: '↓', left: '←', right: '→' }
 
-/** What else can play a macro besides a key. A feature the keyboard lacks, or will not list, has nothing that plays one. */
-const loadOtherUsers = async (session: DeviceSession) => ({
-  combos: session.subsystem(RUNTIME_COMBO_IDENTIFIER) ? await comboApi(session).listSlots().catch(() => null) : null,
-  gestures: session.subsystem(DAX_GESTURE_IDENTIFIER) ? await gestureApi(session).load().catch(() => null) : null,
-})
+/** What else can play a macro besides a key. A feature the keyboard has but will not list is named in `unread`: what plays a macro there is unknown. */
+const loadOtherUsers = async (session: DeviceSession) => {
+  const combos = session.subsystem(RUNTIME_COMBO_IDENTIFIER) ? await comboApi(session).listSlots().catch(() => undefined) : null
+  const gestures = session.subsystem(DAX_GESTURE_IDENTIFIER) ? await gestureApi(session).load().catch(() => undefined) : null
+  return { combos, gestures, unread: [combos === undefined ? 'combos' : '', gestures === undefined ? 'gestures' : ''].filter(Boolean) }
+}
 
 export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data, refresh } = useDeviceData(store, revision, loadMacros)
@@ -367,6 +368,8 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const stillPlayed = (macroSlot: number) => {
     const where = places(macroSlot)
     const also = otherUsers(macroSlot)
+    // Deleting frees the macro's number for the next one made; a combo that could not be read might play it.
+    if (others?.unread.length) return `The keyboard would not list its ${others.unread.join(' and ')}, so what plays this macro is not known. Open the screen again to retry.`
     if (where === '' && also.length === 0) return ''
     if (also.length === 0) return `Keys still play it (${where}). Give them something else first.`
     return `${where === '' ? '' : `Keys still play it (${where}). `}Still played by ${also.join(', ')}. Give them something else first.`
