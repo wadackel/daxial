@@ -74,7 +74,11 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       const failed: unknown[] = []
       for (const identifier of session.subsystemIdentifiers) {
         if (!Object.hasOwn(FEATURE_CHANGES, identifier)) continue
-        await FEATURE_CHANGES[identifier].discard(session).catch((error: unknown) => failed.push(error))
+        try {
+          await FEATURE_CHANGES[identifier].discard(session)
+        } catch (error) {
+          failed.push(error)
+        }
       }
       return failed
     }
@@ -89,7 +93,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       }
     }
 
-    /** Ends the scenario unless the keyboard carries every subsystem named: with a failure if one of them was promised. */
+    /** Skips the scenario when the keyboard lacks a subsystem named here, or fails it when that subsystem was promised. */
     const need = (skip: () => never, ...identifiers: string[]) => {
       const missing = identifiers.filter((identifier) => !session.subsystemIdentifiers.includes(identifier))
       const promised = missing.filter((identifier) => requiredSubsystems.includes(identifier))
@@ -345,13 +349,14 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         await api.setCombo(original.index, { ...comboConfigOf(original), enabled: !original.enabled })
         await api.setComboName(original.index, 'contract')
         expect(await api.getCombo(original.index)).toMatchObject({ enabled: !original.enabled, name: 'contract' })
+        await api.discard()
+        expect(await api.getCombo(original.index)).toMatchObject({ enabled: original.enabled, name: original.name })
       } finally {
-        // Written back as well: if the discard did not undo them, the keyboard is not left renamed.
+        // Only after the discard was judged: if it did not undo the edit, the keyboard is not left renamed.
         await api.setCombo(original.index, comboConfigOf(original)).catch(() => undefined)
         await api.setComboName(original.index, original.name).catch(() => undefined)
         await api.discard()
       }
-      expect(await api.getCombo(original.index)).toMatchObject({ enabled: original.enabled, name: original.name })
     })
 
     it('applies the macro tap time at once and reverts it on discard', async ({ skip }) => {
@@ -387,13 +392,14 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         // An opcode and a one-byte varint.
         expect(edited.encodedSize).toBe(before.encodedSize + 2)
         expect(await summaryOf()).toMatchObject({ hasUnsavedChanges: true })
+        await api.discard()
+        expect(await api.getMacro(stored.slot)).toEqual(before)
+        expect(await summaryOf()).toMatchObject({ hasUnsavedChanges: false })
       } finally {
-        // Cut back as well: if the macro was not stored after all, the discard leaves the step in place.
+        // Only after the discard was judged: if the macro was not stored after all, a discard leaves the step in place.
         await api.setStepCount(stored.slot, before.steps.length).catch(() => undefined)
         await api.discard()
       }
-      expect(await api.getMacro(stored.slot)).toEqual(before)
-      expect(await summaryOf()).toMatchObject({ hasUnsavedChanges: false })
     })
   })
 }
