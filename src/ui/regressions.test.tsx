@@ -6,8 +6,12 @@ import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { fromBinary } from '@bufbuild/protobuf'
+import { type Request as ComboRequest, RequestSchema as ComboRequestSchema } from '../gen/cormoran/runtime_combo/runtime_combo_pb.js'
 import { DAX_GESTURE_IDENTIFIER, packPattern } from '../subsystems/dax-gesture'
 import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
+import { RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
+import { createFakeRuntimeCombo, dax6ComboDefaults } from '../subsystems/runtime-combo-fake'
 import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
@@ -998,5 +1002,117 @@ describe('what an error banner outlives', () => {
     await user.keyboard('{Escape}{Meta>}s{/Meta}')
     finish()
     expect(await screen.findByText('All changes saved')).toBeDefined()
+  })
+})
+
+describe('duplicating a combo', () => {
+  /** The Combos screen, with every request that would change a combo noted. */
+  async function combos(maxCombos?: number) {
+    const writes: ComboRequest['requestType'][] = []
+    const model = fromSnapshot(snapshot as DeviceSnapshot)
+    const subsystems = defaultFakeSubsystems(model).map((each): FakeSubsystem => {
+      if (each.identifier !== RUNTIME_COMBO_IDENTIFIER) return each
+      const behaviorIds = model.behaviors.map((behavior) => behavior.id)
+      const combo = maxCombos === undefined ? each : createFakeRuntimeCombo({ behaviorIds, defaults: dax6ComboDefaults(model.behaviors), maxCombos })
+      return {
+        identifier: each.identifier,
+        handle: (payload, notify) => {
+          const { requestType } = fromBinary(ComboRequestSchema, payload)
+          if (!/^(get|list)/.test(requestType.case ?? '')) writes.push(requestType)
+          return combo.handle(payload, notify)
+        },
+      }
+    })
+    const user = userEvent.setup()
+    render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(model, subsystems) }]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await user.click(await screen.findByRole('tab', { name: 'Combos' }))
+    await screen.findByRole('heading', { name: 'to_device' })
+    return { user, writes }
+  }
+
+  const editor = () => within(screen.getByRole('region', { name: 'Combo' }))
+  const behavior = () => (editor().getByRole('combobox', { name: 'Behavior' }) as HTMLSelectElement).selectedOptions[0].textContent
+
+  it('opens a draft filled from the combo and sends nothing to the keyboard', async () => {
+    const { user, writes } = await combos()
+    const copied = behavior()
+    await user.click(editor().getByRole('button', { name: 'Duplicate' }))
+
+    await screen.findByRole('heading', { name: 'New combo' })
+    expect(editor().getByRole('heading', { name: 'Tab + B' })).toBeDefined()
+    expect(editor().getByText('New combo · not added yet')).toBeDefined()
+    expect(key('Key 29: B').getAttribute('aria-pressed')).toBe('true')
+    expect(editor().getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'to_device copy')
+    expect(behavior()).toBe(copied)
+    expect(editor().getByRole('checkbox', { name: 'Layer 1' }).getAttribute('aria-checked')).toBe('true')
+    expect(editor().getByRole('checkbox', { name: 'Layer 2' }).getAttribute('aria-checked')).toBe('false')
+    // Until a key is changed the copy sits on the keys of its source, and the screen says so as for any draft.
+    expect(screen.getByText(/to_device uses the same keys/)).toBeDefined()
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ New combo' })))
+
+    expect(writes).toEqual([])
+    expect(screen.getByText('Combos · 4 of 8')).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+
+    await user.click(editor().getByRole('button', { name: 'Start over' }))
+    expect(editor().getByRole('heading', { name: 'No keys yet' })).toBeDefined()
+    expect(editor().getByRole('textbox', { name: 'Name' })).toHaveProperty('value', '')
+    expect(editor().getByRole('checkbox', { name: 'Layer 1' }).getAttribute('aria-checked')).toBe('false')
+    expect(writes).toEqual([])
+  })
+
+  it('adds the copy as a second combo once a key is changed', async () => {
+    const { user, writes } = await combos()
+    const timeout = () => editor().getByRole('spinbutton', { name: 'Keys must land within' })
+    await user.clear(timeout())
+    await user.type(timeout(), '70{Enter}')
+    await screen.findByText('Only this combo')
+    const copied = behavior()
+    const source = writes.findLast((each) => each.case === 'setCombo')?.value
+    writes.length = 0
+
+    await user.click(editor().getByRole('button', { name: 'Duplicate' }))
+    await screen.findByRole('heading', { name: 'New combo' })
+    expect(timeout()).toHaveProperty('value', '70')
+    await user.click(key('Key 29: B'))
+    await user.click(keys().getByRole('button', { name: /^Key 28:/ }))
+    expect(screen.queryByText(/uses the same keys/)).toBeNull()
+    expect(writes).toEqual([])
+    await user.click(editor().getByRole('button', { name: 'Add combo' }))
+
+    await screen.findByRole('button', { name: /^to_device copy\s*Tab \+ V · Hold Layer 7$/ })
+    expect(screen.getByRole('button', { name: /^to_device\s*Tab \+ B · Hold Layer 7$/ })).toBeDefined()
+    expect(screen.getByText('Combos · 5 of 8')).toBeDefined()
+    await screen.findByText('Added by you')
+    expect(editor().getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'to_device copy')
+    expect(behavior()).toBe(copied)
+    expect(editor().getByRole('checkbox', { name: 'Layer 1' }).getAttribute('aria-checked')).toBe('true')
+    expect(timeout()).toHaveProperty('value', '70')
+    expect(screen.getByText('Unsaved changes')).toBeDefined()
+
+    expect(writes.map((each) => each.case)).toEqual(['setCombo', 'setComboName'])
+    expect(writes[0].value).toMatchObject({
+      index: 4,
+      keyPositions: [0, 28],
+      behavior: source?.behavior,
+      layerMask: 3,
+      enabled: true,
+      persist: false,
+      timeoutMs: 70,
+      requirePriorIdleMs: 0,
+      slowReleaseOverride: source?.slowReleaseOverride,
+    })
+    expect(writes[1].value).toMatchObject({ index: 4, name: 'to_device copy', persist: false })
+  })
+
+  it('cannot duplicate when every combo exists, and says why', async () => {
+    const { user, writes } = await combos(4)
+    expect(screen.getByText('Combos · 4 of 4')).toBeDefined()
+    expect(editor().getByRole('button', { name: 'Duplicate' })).toHaveProperty('disabled', true)
+    expect(editor().getByText('All 4 combos exist. Delete one to make room for a copy.')).toBeDefined()
+    await user.click(editor().getByRole('button', { name: 'Duplicate' }))
+    expect(screen.getByRole('heading', { name: 'to_device' })).toBeDefined()
+    expect(writes).toEqual([])
   })
 })

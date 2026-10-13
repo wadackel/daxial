@@ -19,7 +19,7 @@ import { describeContext, type Jump, layerLabels } from './context'
 import { neighborKey } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { ConfirmButton, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
-import { tooLongFor } from './text'
+import { fitBytes, tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -48,6 +48,14 @@ const SOURCE_TEXT: Record<ComboSource, string> = {
 const MASK_BITS = 32
 
 const bindingText = bindingPhrase
+
+const COPY_SUFFIX = ' copy'
+
+/** The source is cut rather than the whole, so a long name does not lose the word that tells the two apart. */
+const copyName = (name: string) => (name ? `${fitBytes(name, COMBO_LIMITS.nameBytes - COPY_SUFFIX.length).trimEnd()}${COPY_SUFFIX}` : '')
+
+/** A draft nothing was put into yet: `config` null stands for the starting values. */
+const blankDraft = (slot: number): { slot: number; name: string; config: ComboConfig | null } => ({ slot, name: '', config: null })
 
 /** A time that either follows the shared setting (0 on the wire) or replaces it for this combo. */
 function InheritedMs(props: {
@@ -84,12 +92,8 @@ function InheritedMs(props: {
 export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data, refresh } = useDeviceData(store, revision, loadSlots)
   const [selected, setSelected] = useState<number | 'timing'>(0)
-  // A free slot has nothing on the keyboard to edit yet, so its keys and binding collect here until added.
-  const [draft, setDraft] = useState<{ slot: number; keyPositions: number[]; binding: BindingValue | null }>({
-    slot: 0,
-    keyPositions: [],
-    binding: null,
-  })
+  // A free slot has nothing on the keyboard to edit yet, so the combo collects here until added.
+  const [draft, setDraft] = useState(blankDraft(0))
   // Taking a key out of a two-key combo leaves something the keyboard would refuse. The keys are held
   // here, off the keyboard, until there are enough again.
   const [loose, setLoose] = useState<{ slot: number; revision: number; keyPositions: number[] } | null>(null)
@@ -129,20 +133,20 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   const starterBinding: BindingValue = starter
     ? normalizeBinding(starter, { behaviorId: starter.id, param1: 0, param2: 0 }, { layerIds: layers.map((layer) => layer.id) })
     : { behaviorId: 0, param1: 0, param2: 0 }
-  const drafted = draft.slot === slot ? draft : { slot, keyPositions: [], binding: null }
+  const drafted = draft.slot === slot ? draft : blankDraft(slot)
 
   const config: ComboConfig =
     combo && !empty
       ? comboConfigOf(combo)
-      : {
-          keyPositions: drafted.keyPositions,
-          binding: drafted.binding ?? starterBinding,
+      : (drafted.config ?? {
+          keyPositions: [],
+          binding: starterBinding,
           layerMask: 0,
           enabled: true,
           timeoutMs: 0,
           requirePriorIdleMs: 0,
           slowReleaseOverride: SlowReleaseOverride.INHERIT,
-        }
+        })
 
   const write = (change: (combos: RuntimeComboApi) => Promise<void>, pending = true) =>
     store.use(async (session) => {
@@ -160,7 +164,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
     })
   const apply = (patch: Partial<ComboConfig>) => {
     const next = { ...config, ...patch }
-    if (empty) return setDraft({ slot, keyPositions: next.keyPositions, binding: next.binding })
+    if (empty) return setDraft({ ...drafted, config: next })
     void write((combos) => combos.setCombo(slot, next))
   }
   // A Save or a Discard settles what is on the keyboard, and keys held off it go with that.
@@ -185,6 +189,14 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   const chosen = shownKeys.length
   const short = COMBO_LIMITS.minKeyPositions - chosen
   const source = empty ? ComboSource.EMPTY : (combo?.source ?? ComboSource.EMPTY)
+  const full = firstEmpty === -1
+  // Two live combos on the same keys would fight, so the copy is a draft until its keys are changed and it is added.
+  const duplicate = () => {
+    if (!combo || full) return
+    setDraft({ slot: firstEmpty, name: copyName(combo.name), config: { ...comboConfigOf(combo), enabled: true } })
+    select(firstEmpty)
+    focusSelected()
+  }
 
   return (
     <div className="body">
@@ -203,7 +215,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
               </RailItem>
             ),
           )}
-          {firstEmpty !== -1 && (
+          {!full && (
             <button
               type="button"
               aria-current={!timing && empty}
@@ -213,7 +225,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
               + New combo
             </button>
           )}
-          {firstEmpty === -1 && <span className="help px-3 pt-2">All {slots.length} combos exist. Delete one to make room.</span>}
+          {full && <span className="help px-3 pt-2">All {slots.length} combos exist. Delete one to make room.</span>}
         </RailGroup>
         <RailGroup title="All combos">
           <RailItem selected={timing} onSelect={() => select('timing')}>
@@ -323,31 +335,49 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                       className="btn primary"
                       disabled={busy || chosen < COMBO_LIMITS.minKeyPositions}
                       onClick={() =>
-                        void write((combos) => combos.setCombo(slot, config)).then(() => {
+                        void write(async (combos) => {
+                          await combos.setCombo(slot, config)
+                          if (drafted.name) await combos.setComboName(slot, drafted.name)
+                        }).then(() => {
                           // A combo the keyboard refused is still a draft to correct.
                           if (store.getState().error !== null) return
-                          setDraft({ slot, keyPositions: [], binding: null })
+                          setDraft(blankDraft(slot))
                           focusSelected()
                         })
                       }
                     >
                       Add combo
                     </button>
+                    {(drafted.config !== null || drafted.name !== '') && (
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={busy}
+                        onClick={() => {
+                          setDraft(blankDraft(slot))
+                          focusSelected()
+                        }}
+                      >
+                        Start over
+                      </button>
+                    )}
                   </div>
                   <span>Nothing reaches the keyboard until you add the combo. After that, changes apply at once and Save keeps them.</span>
                 </>
               ) : (
                 <>
-                  {source === ComboSource.OVERRIDDEN && (
-                    <div className="hstack">
+                  <div className="hstack">
+                    <button type="button" className="btn" disabled={busy || full} onClick={duplicate}>
+                      Duplicate
+                    </button>
+                    {source === ComboSource.OVERRIDDEN && (
                       <ConfirmButton label="Reset" confirmLabel="Reset for good" className="btn" disabled={busy} onConfirm={() => void write((combos) => combos.resetCombo(slot), false).then(focusSelected)} />
-                    </div>
-                  )}
-                  {source === ComboSource.RUNTIME && (
-                    <div className="hstack">
+                    )}
+                    {source === ComboSource.RUNTIME && (
                       <ConfirmButton label="Delete" confirmLabel="Delete for good" disabled={busy} onConfirm={() => void write((combos) => combos.resetCombo(slot), false).then(focusSelected)} />
-                    </div>
-                  )}
+                    )}
+                  </div>
+                  {full && <span>All {slots.length} combos exist. Delete one to make room for a copy.</span>}
                   <span>
                     {source === ComboSource.DEFAULT && 'A combo that comes with the firmware cannot be deleted. Turn it off instead.'}
                     {source === ComboSource.OVERRIDDEN && 'Reset is stored at once, together with every combo change made so far. Discard does not undo it.'}
@@ -357,12 +387,21 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
               )
             }
           >
-            {combo && !empty && (
+            {empty ? (
+              <TextField
+                label="Name"
+                value={drafted.name}
+                placeholder="Unnamed"
+                disabled={busy}
+                check={tooLongFor(COMBO_LIMITS.nameBytes)}
+                onCommit={(name) => setDraft({ ...drafted, name: name.trim() })}
+              />
+            ) : (
               <div className="two">
                 <TextField
                   key={slot}
                   label="Name"
-                  value={combo.name}
+                  value={combo?.name ?? ''}
                   placeholder="Unnamed"
                   disabled={busy}
                   check={tooLongFor(COMBO_LIMITS.nameBytes)}
@@ -390,43 +429,39 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
               <BindingEditor key={slot} value={config.binding} behaviors={keyboard.behaviors} layers={layers} macros={keyboard.macros} disabled={busy} onChange={(binding) => apply({ binding })} />
             </Section>
 
-            {combo && !empty && (
-              <>
-                <LayerPicker
-                  label="Works on layers"
-                  hint="A combo looks only at the highest active layer. None chosen means every layer."
-                  mask={config.layerMask}
-                  layers={layers.slice(0, MASK_BITS)}
-                  disabled={busy}
-                  onChange={(layerMask) => apply({ layerMask })}
-                />
+            <LayerPicker
+              label="Works on layers"
+              hint="A combo looks only at the highest active layer. None chosen means every layer."
+              mask={config.layerMask}
+              layers={layers.slice(0, MASK_BITS)}
+              disabled={busy}
+              onChange={(layerMask) => apply({ layerMask })}
+            />
 
-                <Section title="Timing">
-                  <div className="two">
-                    <InheritedMs label="Keys must land within" min={1} value={config.timeoutMs} shared={settings.timeoutMs} busy={busy} onChange={(timeoutMs) => apply({ timeoutMs })} />
-                    <InheritedMs
-                      min={0}
-                      label="Quiet time before"
-                      value={config.requirePriorIdleMs}
-                      shared={settings.requirePriorIdleMs}
-                      busy={busy}
-                      onChange={(requirePriorIdleMs) => apply({ requirePriorIdleMs })}
-                    />
-                  </div>
-                  <SelectField
-                    label="Keep the action until every key is released"
-                    value={config.slowReleaseOverride}
-                    options={[
-                      { value: SlowReleaseOverride.INHERIT, label: `Shared setting (${settings.slowRelease ? 'on' : 'off'})` },
-                      { value: SlowReleaseOverride.ON, label: 'On' },
-                      { value: SlowReleaseOverride.OFF, label: 'Off' },
-                    ]}
-                    disabled={busy}
-                    onChange={(slowReleaseOverride) => apply({ slowReleaseOverride })}
-                  />
-                </Section>
-              </>
-            )}
+            <Section title="Timing">
+              <div className="two">
+                <InheritedMs label="Keys must land within" min={1} value={config.timeoutMs} shared={settings.timeoutMs} busy={busy} onChange={(timeoutMs) => apply({ timeoutMs })} />
+                <InheritedMs
+                  min={0}
+                  label="Quiet time before"
+                  value={config.requirePriorIdleMs}
+                  shared={settings.requirePriorIdleMs}
+                  busy={busy}
+                  onChange={(requirePriorIdleMs) => apply({ requirePriorIdleMs })}
+                />
+              </div>
+              <SelectField
+                label="Keep the action until every key is released"
+                value={config.slowReleaseOverride}
+                options={[
+                  { value: SlowReleaseOverride.INHERIT, label: `Shared setting (${settings.slowRelease ? 'on' : 'off'})` },
+                  { value: SlowReleaseOverride.ON, label: 'On' },
+                  { value: SlowReleaseOverride.OFF, label: 'Off' },
+                ]}
+                disabled={busy}
+                onChange={(slowReleaseOverride) => apply({ slowReleaseOverride })}
+              />
+            </Section>
           </Inspector>
         </>
       )}

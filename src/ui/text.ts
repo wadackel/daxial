@@ -10,4 +10,11 @@ export const tooLongFor = (maxBytes: number) => (text: string) => {
     : `Too long: accented letters and kana take two or three of the ${maxBytes} places each.`
 }
 
+/** The start of a text that fits in a number of bytes, cut between letters. */
+export const fitBytes = (text: string, maxBytes: number) => {
+  const letters = Array.from(text)
+  while (byteLength(letters.join('')) > maxBytes) letters.pop()
+  return letters.join('')
+}
+
 export { humanize } from '../keymap/names'
