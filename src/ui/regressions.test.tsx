@@ -1133,3 +1133,19 @@ describe('duplicating a combo', () => {
     expect(editor().getByText('No keys yet')).toBeDefined()
   })
 })
+
+describe('going to an item from the commands', () => {
+  it('goes to a combo after the open screen was chosen again by its tab', async () => {
+    const user = await connect('Combos')
+    await screen.findByRole('heading', { name: 'to_device' })
+    const go = async (words: string) => {
+      await user.click(screen.getByRole('button', { name: 'Commands' }))
+      await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), `${words}{Enter}`)
+    }
+    await go('to_device_left')
+    await screen.findByRole('heading', { name: 'to_device_left' })
+    await user.click(screen.getByRole('tab', { name: 'Combos' }))
+    await go('kl_scroll')
+    expect(await screen.findByRole('heading', { name: 'kl_scroll' })).toBeDefined()
+  })
+})

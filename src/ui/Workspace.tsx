@@ -66,6 +66,8 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   const [keyClipboard, setKeyClipboard] = useState<Map<number, BindingValue> | null>(null)
   const [encoderEdit, setEncoderEdit] = useState<EncoderEdit | null>(null)
   const [jump, setJump] = useState<(Jump & { tab: Tab }) | null>(null)
+  // Counted apart from `jump`, which a tab click clears: a screen left on show still remembers the last number it saw.
+  const jumps = useRef(0)
   const [named, setNamed] = useState<Awaited<ReturnType<typeof loadNamed>>>({ combos: [], sets: [] })
   // Read at connect, after a save or discard, and on leaving a screen that can rename them. Not when
   // the commands open: the read keeps the keyboard busy, and the list would change under the cursor.
@@ -89,7 +91,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   }
   const show = (to: Tab, id: number) => {
     setShownTab(to)
-    setJump({ tab: to, id, nonce: (jump?.nonce ?? 0) + 1 })
+    setJump({ tab: to, id, nonce: ++jumps.current })
   }
   const jumpTo = (to: Tab) => (jump?.tab === to ? jump : undefined)
   const tabs = SCREENS.filter((screen) => screen.subsystem === null || keyboard.subsystems.includes(screen.subsystem)).map(

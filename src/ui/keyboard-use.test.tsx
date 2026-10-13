@@ -116,6 +116,18 @@ describe('finding a key through the commands', () => {
     expect(pressed()).toEqual(['Key 4: F9'])
     expect(screen.queryByText('Press the key you want here')).toBeNull()
   })
+
+  it('selects the key again after the screen on show was chosen by its tab in between', async () => {
+    const user = await connect()
+    await search(user, 'boot')
+    await user.keyboard('{Enter}')
+    await screen.findByRole('heading', { name: 'Layer 7' })
+    await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+    await search(user, 'space shift')
+    await user.keyboard('{Enter}')
+    await screen.findByRole('heading', { name: 'Layer 0' })
+    await waitFor(() => expect(within(screen.getByRole('region', { name: 'Key binding' })).getByRole('heading', { level: 2 }).textContent).toContain('Space'))
+  })
 })
 
 describe('driving the keymap from the keyboard', () => {
