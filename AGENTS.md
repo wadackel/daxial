@@ -66,6 +66,9 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   area (the thing itself) and an inspector on the right (the editor of what is selected). A
   screen's root is `<div className="body">`. Settings that apply to everything on a screen are an
   item in the rail, never a form under the list.
+- **A screen changes what it shows through the `write` that `useDeviceData` returns.** It reads the
+  data again after the write, refused or not, so a screen cannot forget to. Only a request that
+  changes nothing a screen reads, such as turning gesture events on, goes to `store.use` directly.
 - **Use the parts in `src/ui/kit.tsx`** (`Rail`, `Inspector`, `Section`, `NumberField`, `TextField`,
   `Switch`, `LayerPicker`, `SelectField`, `Segmented`, `Kbd`) and the classes in the components
   block of `src/index.css`. One-off spacing is a Tailwind utility; a new look is a new class there.

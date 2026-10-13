@@ -46,7 +46,7 @@ function Strokes({ pattern, large }: { pattern: GestureDirection[]; large?: bool
 }
 
 export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
-  const { data: config, refresh } = useDeviceData(store, revision, gestureConfig)
+  const { data: config, write: writeToKeyboard } = useDeviceData(store, revision, gestureConfig)
   const [view, setView] = useState<'set' | 'recognition' | 'live'>('set')
   const [profileIndex, setProfileIndex] = useState(0)
   const [slotIndex, setSlotIndex] = useState<number | null>(null)
@@ -65,15 +65,10 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
   const write = (operation: (api: DaxGestureApi) => Promise<void>) => {
     // Whatever changes next may take the slot the removed gesture had: putting it back is off the table.
     setRemoved(null)
-    return store.use(async (session) => {
-      const api = connect(session)
-      try {
-        await operation(api)
-        store.markPending(DAX_GESTURE_IDENTIFIER)
-        return true
-      } finally {
-        await refresh(session)
-      }
+    return writeToKeyboard(async (session) => {
+      await operation(connect(session))
+      store.markPending(DAX_GESTURE_IDENTIFIER)
+      return true
     })
   }
 

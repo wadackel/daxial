@@ -34,7 +34,7 @@ const humanize = (name: string) => {
 }
 
 export function TrackballTab({ keyboard, store, busy, revision }: Props) {
-  const { data: processors, refresh } = useDeviceData(store, revision, loadProcessors)
+  const { data: processors, write } = useDeviceData(store, revision, loadProcessors)
   const layers = layerLabels(keyboard)
 
   if (!processors || processors.length === 0) {
@@ -48,24 +48,16 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
   }
 
   const change = <K extends ProcessorSetting>(id: number, setting: K, value: ProcessorSettings[K]) =>
-    store.use(async (session) => {
-      try {
-        await api(session).set(id, setting, value)
-        store.markPending(RIP_IDENTIFIER, String(id))
-      } finally {
-        await refresh(session)
-      }
+    write(async (session) => {
+      await api(session).set(id, setting, value)
+      store.markPending(RIP_IDENTIFIER, String(id))
     })
   const reset = (id: number) =>
-    store.use(async (session) => {
-      try {
-        await api(session).reset(id)
-        // A reset is stored at once; the other card may still hold an edit.
-        store.clearPending(RIP_IDENTIFIER, String(id))
-        store.bumpRevision()
-      } finally {
-        await refresh(session)
-      }
+    write(async (session) => {
+      await api(session).reset(id)
+      // A reset is stored at once; the other card may still hold an edit.
+      store.clearPending(RIP_IDENTIFIER, String(id))
+      store.bumpRevision()
     })
 
   return (

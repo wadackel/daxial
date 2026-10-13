@@ -225,7 +225,7 @@ const loadOtherUsers = async (session: DeviceSession) => {
 }
 
 export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
-  const { data, refresh } = useDeviceData(store, revision, loadMacros)
+  const { data, write } = useDeviceData(store, revision, loadMacros)
   const { data: others } = useDeviceData(store, revision, loadOtherUsers)
   const [selected, setSelected] = useState<number | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
@@ -282,7 +282,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const run = <T,>(change: (macros: RuntimeMacroApi) => Promise<T>, pending: 'steps' | 'tap time' | null) => {
     // The removed step goes back into the list as it was; any change since makes that list stale.
     setRemoved(null)
-    return store.use(async (session) => {
+    return write(async (session) => {
       try {
         const value = await change(api(session))
         if (pending) {
@@ -291,8 +291,6 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
         return value
       } catch (error) {
         throw isMacroOutOfRoom(error) ? new Error(outOfRoom) : error
-      } finally {
-        await refresh(session)
       }
     })
   }
