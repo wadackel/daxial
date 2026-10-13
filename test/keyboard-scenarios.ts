@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { comboApi, FEATURE_CHANGES, gestureApi, macroApi, sensorSettings, trackballApi } from '../src/app/features'
+import { comboApi, FEATURE_CHANGES, FEATURE_RELEASE, gestureApi, macroApi, sensorSettings, trackballApi } from '../src/app/features'
 import { type KeyboardModel, loadKeyboard } from '../src/device/model'
 import { DeviceSession } from '../src/device/session'
 import { StudioRequestError } from '../src/rpc/studio'
@@ -17,8 +17,8 @@ export interface ScenarioOptions {
   /** Saving the keymap and setting an encoder binding write to flash; real hardware opts in. */
   flashWrites: boolean
   /**
-   * Identifiers of the custom subsystems the keyboard is known to carry. A scenario for one of them
-   * fails when it is missing; for any other it is skipped, which nobody reads.
+   * Identifiers of the custom subsystems the keyboard is known to carry. A missing subsystem named
+   * here fails its scenarios; any other missing one skips them, and a skip is easy to overlook.
    */
   requiredSubsystems: readonly string[]
 }
@@ -53,47 +53,65 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
           unsavedNotifications.push(subsystem.value.notificationType.value)
         }
       })
-      // An earlier visit, or a scenario that failed halfway, may have left edits in RAM.
+      // An earlier visit, or one that was cut short, may have left edits in RAM or events turned on.
+      await releaseFeatures()
       await session.studio.discardChanges()
-      await discardFeatures()
+      const failed = await discardFeatures()
+      if (failed.length > 0) throw new AggregateError(failed, 'a feature would not discard what an earlier visit left')
       model = await loadKeyboard(session)
     })
 
     afterAll(async () => {
-      await session?.studio.discardChanges().catch(() => undefined)
-      await discardFeatures().catch(() => undefined)
-      await session?.close()
+      if (!session) return
+      await session.studio.discardChanges().catch(() => undefined)
+      await discardFeatures()
+      await releaseFeatures()
+      await session.close()
     })
 
-    const discardFeatures = async () => {
-      if (!session) return
+    /** Every feature gets its turn, whatever an earlier one did; the failures are the result. */
+    const discardFeatures = async (): Promise<unknown[]> => {
+      const failed: unknown[] = []
       for (const identifier of session.subsystemIdentifiers) {
-        if (Object.hasOwn(FEATURE_CHANGES, identifier)) await FEATURE_CHANGES[identifier].discard(session)
+        if (!Object.hasOwn(FEATURE_CHANGES, identifier)) continue
+        await FEATURE_CHANGES[identifier].discard(session).catch((error: unknown) => failed.push(error))
+      }
+      return failed
+    }
+
+    /**
+     * What the app sends before it lets go of the port. A keyboard left reporting gestures fills its
+     * transmit buffer once nothing reads the port, and then stops altogether.
+     */
+    const releaseFeatures = async () => {
+      for (const identifier of session.subsystemIdentifiers) {
+        if (Object.hasOwn(FEATURE_RELEASE, identifier)) await FEATURE_RELEASE[identifier](session).catch(() => undefined)
       }
     }
 
-    /** Ends the scenario unless the keyboard carries every subsystem named: as a failure where one was promised. */
-    const need = (skip: () => void, ...identifiers: string[]) => {
-      for (const identifier of identifiers) {
-        if (session.subsystemIdentifiers.includes(identifier)) continue
-        if (requiredSubsystems.includes(identifier)) throw new Error(`the keyboard does not carry ${identifier}`)
-        skip()
-      }
+    /** Ends the scenario unless the keyboard carries every subsystem named: with a failure if one of them was promised. */
+    const need = (skip: () => never, ...identifiers: string[]) => {
+      const missing = identifiers.filter((identifier) => !session.subsystemIdentifiers.includes(identifier))
+      const promised = missing.filter((identifier) => requiredSubsystems.includes(identifier))
+      if (promised.length > 0) throw new Error(`the keyboard does not carry ${promised.join(', ')}`)
+      if (missing.length > 0) skip()
     }
 
     /**
      * The firmware writes its default gestures back from a work item after a discard, so a read
-     * straight after one can find every slot empty. This reads until some gesture is there.
+     * straight after one can find slots empty. This reads until `settled` holds, or gives up and
+     * returns what it last read for the caller's assertion to judge.
      */
-    const loadGestures = async (): Promise<GestureConfig> => {
+    const loadGestures = async (settled: (config: GestureConfig) => boolean): Promise<GestureConfig> => {
       const api = gestureApi(session)
       const deadline = Date.now() + 2000
       for (;;) {
         const config = await api.load()
-        if (config.slots.some((gesture) => gesture !== null) || Date.now() >= deadline) return config
+        if (settled(config) || Date.now() >= deadline) return config
         await new Promise((resolve) => setTimeout(resolve, 50))
       }
     }
+    const hasGestures = (config: GestureConfig) => config.slots.some((gesture) => gesture !== null)
 
     const pickKey = () => {
       const layer = model.keymap.layers[0]
@@ -261,7 +279,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     it('applies gesture edits at once and puts the defaults back on discard', async ({ skip }) => {
       need(skip, DAX_GESTURE_IDENTIFIER, CUSTOM_SETTINGS_IDENTIFIER)
       const api = gestureApi(session)
-      const config = await loadGestures()
+      const config = await loadGestures(hasGestures)
       expect(config.profiles.length).toBeGreaterThan(0)
       const first = config.slots.find((gesture) => gesture !== null)
       const free = config.slots.findIndex((gesture) => gesture === null)
@@ -277,7 +295,8 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       } finally {
         await api.discard()
       }
-      expect(await loadGestures()).toEqual(config)
+      const same = JSON.stringify(config)
+      expect(await loadGestures((read) => JSON.stringify(read) === same)).toEqual(config)
     })
 
     it('ends a cancelled gesture capture with an empty pattern', async ({ skip }) => {
@@ -294,8 +313,8 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         await api.cancelCapture()
         await until(() => finished.at(-1)?.length === 0)
       } finally {
-        await api.setEvents(false)
         stop()
+        await FEATURE_RELEASE[DAX_GESTURE_IDENTIFIER](session)
       }
       expect(finished.at(-1)).toEqual([])
     })
@@ -327,6 +346,9 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         await api.setComboName(original.index, 'contract')
         expect(await api.getCombo(original.index)).toMatchObject({ enabled: !original.enabled, name: 'contract' })
       } finally {
+        // Written back as well: if the discard did not undo them, the keyboard is not left renamed.
+        await api.setCombo(original.index, comboConfigOf(original)).catch(() => undefined)
+        await api.setComboName(original.index, original.name).catch(() => undefined)
         await api.discard()
       }
       expect(await api.getCombo(original.index)).toMatchObject({ enabled: original.enabled, name: original.name })
@@ -366,6 +388,8 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         expect(edited.encodedSize).toBe(before.encodedSize + 2)
         expect(await summaryOf()).toMatchObject({ hasUnsavedChanges: true })
       } finally {
+        // Cut back as well: if the macro was not stored after all, the discard leaves the step in place.
+        await api.setStepCount(stored.slot, before.steps.length).catch(() => undefined)
         await api.discard()
       }
       expect(await api.getMacro(stored.slot)).toEqual(before)
