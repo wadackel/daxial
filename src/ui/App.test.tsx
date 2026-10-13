@@ -6,6 +6,7 @@ import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { ConnectCancelled } from '../rpc/transport'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
 
@@ -40,6 +41,15 @@ describe('App', () => {
     render(<App store={new KeyboardStore()} connectors={[failing]} />)
     await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
     expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Could not open the serial port.')
+  })
+
+  it('stays on the connect screen without a complaint when the port chooser was closed', async () => {
+    const user = userEvent.setup()
+    const cancelled: Connector = { ...fake(), open: async () => Promise.reject(new ConnectCancelled()) }
+    render(<App store={new KeyboardStore()} connectors={[cancelled]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: /Fake keyboard/ })).toHaveProperty('disabled', false))
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 
   it('does not offer a connector that cannot work in this browser', () => {

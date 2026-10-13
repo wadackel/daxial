@@ -9,7 +9,8 @@ export const isWebSerialSupported = () => typeof navigator !== 'undefined' && 's
 export async function openWebSerial(): Promise<Transport> {
   const port = await navigator.serial.requestPort().catch((error: unknown) => {
     // Matched by name: a DOMException from another realm is not an instance of this one's.
-    throw (error as { name?: unknown } | null)?.name === 'NotFoundError' ? new ConnectCancelled() : error
+    if ((error as { name?: unknown } | null)?.name === 'NotFoundError') throw new ConnectCancelled()
+    throw error
   })
   try {
     await port.open({ baudRate: BAUD_RATE })

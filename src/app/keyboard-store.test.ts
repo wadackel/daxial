@@ -40,7 +40,7 @@ describe('KeyboardStore', () => {
     expect(store.getState()).toMatchObject({ phase: 'disconnected', keyboard: null, error: 'Could not open the serial port.' })
   })
 
-  it('returns to disconnected without an error when the user called the connect off', async () => {
+  it('returns to disconnected without an error when the user closed the port chooser without a choice', async () => {
     const store = new KeyboardStore()
     await store.connect(async () => {
       throw new ConnectCancelled()
