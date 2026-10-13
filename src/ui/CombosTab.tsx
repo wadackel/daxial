@@ -30,7 +30,6 @@ interface Props {
   jump?: Jump
 }
 
-
 /** After something is deleted or reset its button is gone; the focus goes to what the list now shows. */
 const focusSelected = () =>
   requestAnimationFrame(() => (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus())

@@ -31,7 +31,6 @@ interface Props {
   jump?: Jump
 }
 
-
 const ARROWS: Record<GestureDirection, string> = { up: '↑', down: '↓', left: '←', right: '→' }
 const arrows = (pattern: GestureDirection[]) => pattern.map((direction) => ARROWS[direction]).join(' ')
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)

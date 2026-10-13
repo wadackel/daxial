@@ -232,7 +232,7 @@ describe('KeyboardStore', () => {
   it('reads what screens share once, until something is written', async () => {
     const { store, keyboard, replacement } = await connected()
     let reads = 0
-    const shared = sharedRead('counted', async () => ++reads)
+    const shared = sharedRead(async () => ++reads)
     expect(await store.read(shared)).toBe(1)
     expect(await store.read(shared)).toBe(1)
     await store.setKeyBinding(keyboard().keymap.layers[0].id, 3, replacement)
