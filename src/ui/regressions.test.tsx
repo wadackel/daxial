@@ -792,4 +792,37 @@ describe('what each screen puts where', () => {
     expect(screen.getByRole('button', { name: 'Step 1: Tap keys Esc' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Step 2: Tap Lang2' })).toBeDefined()
   })
+
+  it('counts a step of another macro among what plays a macro, and keeps that macro from being deleted', async () => {
+    const user = await connect('Macros')
+    for (const name of ['held', 'inner', 'outer']) {
+      if (name !== 'held') await user.click(screen.getByRole('button', { name: '+ New macro' }))
+      await user.type(await screen.findByRole('textbox', { name: 'New macro' }), `${name}{Enter}`)
+      await screen.findByRole('main', { name: `Macro ${name}` })
+    }
+    await user.click(screen.getByRole('button', { name: 'Tap a key' }))
+    const step = within(await screen.findByRole('region', { name: 'Step' }))
+    await user.selectOptions(await step.findByRole('combobox', { name: 'Behavior' }), 'Runtime Macro')
+    await user.selectOptions(await step.findByRole('combobox', { name: 'Macro' }), 'inner')
+    await screen.findByRole('button', { name: /^Step 1: Tap .*inner/ })
+
+    await user.click(screen.getByRole('button', { name: /^inner/ }))
+    const editor = within(await screen.findByRole('main', { name: 'Macro inner' }))
+    await vi.waitFor(() => expect(editor.queryByText(/Reading what/)).toBeNull())
+    expect(editor.getByText(/Played by the macro outer\./)).toBeDefined()
+    expect(editor.getByRole('button', { name: 'Delete' })).toHaveProperty('disabled', true)
+    expect(editor.getByText('Still played by the macro outer. Give them something else first.')).toBeDefined()
+  })
+
+  it('takes a space typed after a macro name as no change, not as a rename to the same name', async () => {
+    const user = await connect('Macros')
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
+    await screen.findByRole('main', { name: 'Macro first' })
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.click(name)
+    await user.keyboard(' {Enter}')
+    await vi.waitFor(() => expect(name).toHaveProperty('value', 'first'))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(screen.getByRole('main', { name: 'Macro first' })).toBeDefined()
+  })
 })

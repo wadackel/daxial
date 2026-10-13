@@ -336,7 +336,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
     for (const { label } of keysPlaying(macroSlot)) counts.set(label, (counts.get(label) ?? 0) + 1)
     return [...counts].map(([label, count]) => `${count} on ${label}`).join(', ')
   }
-  /** Combos, gestures and encoder turns that play the macro, each as a few words. */
+  /** Combos, gestures, other macros and encoder turns that play the macro, each as a few words. */
   const otherUsers = (macroSlot: number) => {
     const plays = (binding: BindingValue | undefined) => binding !== undefined && playing(binding, macroSlot).length > 0
     const layerName = (id: number) => layers.find((layer) => layer.id === id)?.label ?? `layer ${id}`
@@ -349,6 +349,9 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
         const set = others?.gestures?.profiles.find((profile) => profile.index === gesture.profile)?.name
         return [`the gesture ${gesture.pattern.map((direction) => ARROWS[direction]).join(' ')}${set ? ` in ${set}` : ''}`]
       }),
+      ...[...details].flatMap(([slot, { name, steps }]) =>
+        slot !== macroSlot && steps.some(({ step }) => (step.case === 'down' || step.case === 'up' || step.case === 'tap') && plays(step.value)) ? [`the macro ${name}`] : [],
+      ),
       ...(keyboard.encoders ?? []).flatMap((encoder) =>
         encoder.layers.flatMap((turn) =>
           ([['clockwise', turn.cwBinding], ['counterclockwise', turn.ccwBinding]] as const).flatMap(([direction, binding]) =>
@@ -525,6 +528,8 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
                       : tooLongFor(nameBytes)(typed)
                 }
                 onCommit={(typed) => {
+                  // The check lets spaces around the same name through; the keyboard would refuse it as taken.
+                  if (typed.trim() === macro.summary.name) return
                   // The keys point at the macro's number, and the renamed macro has a new one. Left alone
                   // they would play nothing, then whichever macro is next given the old number.
                   const keys = keysPlaying(macro.slot)
