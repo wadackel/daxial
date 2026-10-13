@@ -1,12 +1,41 @@
 import { clone, create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import * as macro from '../gen/cormoran/runtime_macro/runtime_macro_pb.js'
 import type { FakeSubsystem } from './fake'
-import { RUNTIME_MACRO_IDENTIFIER } from './runtime-macro'
+import { KEYCODES } from '../keys/keycodes'
+import { type MacroStepInit, RUNTIME_MACRO_IDENTIFIER } from './runtime-macro'
+
+/** A `cormoran,runtime-macro-default` node: the firmware creates it at boot and a reset returns to it. */
+export interface FakeMacroDefault {
+  name: string
+  steps: MacroStepInit[]
+}
+
+const ESCAPE_USAGE = 0x29
+
+/**
+ * The one macro dax6 declares, as the firmware encodes it: a `&kp` tap inside the packed range
+ * joins a key sequence, and one outside it (Lang2) stays a behavior step.
+ */
+export function dax6MacroDefaults(behaviors: { id: number; displayName: string }[]): FakeMacroDefault[] {
+  const keyPress = behaviors.find((behavior) => behavior.displayName === 'Key Press')?.id
+  const lang2 = KEYCODES.find((keycode) => keycode.names.includes('LANG2'))?.value
+  if (keyPress === undefined || lang2 === undefined) return []
+  return [
+    {
+      name: 'esc_lang2',
+      steps: [
+        { step: { case: 'keyTapSequence', value: { packedKeys: Uint8Array.of(ESCAPE_USAGE) } } },
+        { step: { case: 'tap', value: { behaviorId: keyPress, param1: lang2, param2: 0 } } },
+      ],
+    },
+  ]
+}
 
 interface FakeOptions {
   behaviorIds: Iterable<number>
   /** The id of `&kp`, which the firmware reports so a client can build key steps. */
   keyPressBehaviorId?: number
+  defaults?: FakeMacroDefault[]
   /** CONFIG_ZMK_RUNTIME_MACRO_COUNT. */
   count?: number
   /** CONFIG_ZMK_RUNTIME_MACRO_POOL_BYTES. */
@@ -142,6 +171,12 @@ export function createFakeRuntimeMacro(options: FakeOptions): FakeSubsystem {
     return stored
   }
 
+  const defaultSteps = new Map((options.defaults ?? []).map(({ name, steps }) => [name, steps.map((each) => create(macro.MacroStepSchema, each))]))
+  for (const [name, steps] of defaultSteps) {
+    const failed = createEntry(name, steps.map((each) => clone(macro.MacroStepSchema, each)), true)
+    if (failed) throw new Error(`default macro "${name}" does not fit this fake: ${failed}`)
+  }
+
   /** A number is an errno; a string is an error the firmware words itself. */
   const entryAt = (slot: number): Entry | string => {
     if (slot >= slots.length) return 'Slot out of range'
@@ -239,7 +274,8 @@ export function createFakeRuntimeMacro(options: FakeOptions): FakeSubsystem {
         const { slot } = type.value
         const entry = entryAt(slot)
         if (typeof entry === 'string') return entry
-        // No devicetree default macros are modelled, so a reset always finds none.
+        const declared = defaultSteps.get(entry.name)
+        if (declared) return store(entry, declared.map((each) => clone(macro.MacroStepSchema, each)), type.value.persist) || status(`Macro "${entry.name}" (slot ${slot}) reset to compile-time default`)
         slots[slot] = null
         return status(`Macro "${entry.name}" (slot ${slot}) has no compile-time default; deleted`)
       }

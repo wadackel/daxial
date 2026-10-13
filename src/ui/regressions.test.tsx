@@ -7,6 +7,7 @@ import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { defaultFakeSubsystems } from '../subsystems/fakes'
+import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
 
@@ -777,5 +778,17 @@ describe('what each screen puts where', () => {
     await connect('Trackball')
     const sensor = await screen.findByRole('region', { name: 'Sensor' })
     expect(screen.getByRole('main').contains(sensor)).toBe(false)
+  })
+
+  it('opens the demo keyboard with the macro its keymap plays, as the firmware declares it', async () => {
+    const user = userEvent.setup()
+    render(<App store={new KeyboardStore()} connectors={[{ id: 'demo', label: 'Demo', description: 'In memory', open: openDemoKeyboard }]} />)
+    await user.click(screen.getByRole('button', { name: /Demo/ }))
+    await screen.findByRole('heading', { name: 'dax6' })
+    expect(key('Key 41: esc_lang2, Layer 4')).toBeDefined()
+    await user.click(screen.getByRole('tab', { name: 'Macros' }))
+    expect(await screen.findByRole('heading', { name: 'Macros · 1 of 8' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Step 1: Tap keys Esc' })).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Step 2: Tap Lang2' })).toBeDefined()
   })
 })

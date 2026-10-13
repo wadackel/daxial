@@ -6,7 +6,7 @@ import { createFakeRuntimeMacro } from './runtime-macro-fake'
 const KEY_PRESS = 7
 const KEY_A = 0x070004
 
-function connect(options: { poolBytes?: number; count?: number } = {}) {
+function connect(options: { poolBytes?: number; count?: number; defaults?: { name: string; steps: MacroStepInit[] }[] } = {}) {
   const fake = createFakeRuntimeMacro({ behaviorIds: [KEY_PRESS], keyPressBehaviorId: KEY_PRESS, ...options })
   const channel: SubsystemChannel = {
     call: async (payload) => fake.handle(payload, () => undefined),
@@ -186,5 +186,25 @@ describe('RuntimeMacroApi against the fake', () => {
     await small.appendStep(only, delay(1))
     await expect(small.appendStep(only, delay(1))).rejects.toThrow('Macro pool full')
     await expect(small.createMacro('n')).rejects.toThrow('No space for another macro')
+  })
+})
+
+describe('a fake with compile-time default macros', () => {
+  const LANG2 = 0x070091
+  const declared = [{ name: 'esc_lang2', steps: [{ step: { case: 'keyTapSequence' as const, value: { packedKeys: Uint8Array.of(0x29) } } }, tap(LANG2)] }]
+
+  it('starts with each default in the first slots, already stored', async () => {
+    const api = connect({ defaults: declared })
+    expect((await api.listMacros()).macros).toMatchObject([{ slot: 0, name: 'esc_lang2', hasUnsavedChanges: false }])
+    expect(await kinds(api, 0)).toEqual(['keyTapSequence', 'tap'])
+    expect(await api.createMacro('mine')).toBe(1)
+  })
+
+  it('resets a default to its declared steps instead of deleting it', async () => {
+    const api = connect({ defaults: declared })
+    await api.appendStep(0, delay(5))
+    await api.resetMacro(0)
+    expect(await kinds(api, 0)).toEqual(['keyTapSequence', 'tap'])
+    expect((await api.listMacros()).macros).toMatchObject([{ slot: 0, name: 'esc_lang2', hasUnsavedChanges: true }])
   })
 })
