@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { SubsystemChannel } from '../device/session'
 import { type MacroStepInit, packKeyTaps, RuntimeMacroApi, unpackKeyTaps } from './runtime-macro'
-import { createFakeRuntimeMacro } from './runtime-macro-fake'
+import { createFakeRuntimeMacro, type FakeMacroDefault } from './runtime-macro-fake'
 
 const KEY_PRESS = 7
 const KEY_A = 0x070004
 
-function connect(options: { poolBytes?: number; count?: number; defaults?: { name: string; steps: MacroStepInit[] }[] } = {}) {
+function connect(options: { poolBytes?: number; count?: number; defaults?: FakeMacroDefault[] } = {}) {
   const fake = createFakeRuntimeMacro({ behaviorIds: [KEY_PRESS], keyPressBehaviorId: KEY_PRESS, ...options })
   const channel: SubsystemChannel = {
     call: async (payload) => fake.handle(payload, () => undefined),

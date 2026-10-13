@@ -786,6 +786,7 @@ describe('what each screen puts where', () => {
     await user.click(screen.getByRole('button', { name: /Demo/ }))
     await screen.findByRole('heading', { name: 'dax6' })
     expect(key('Key 41: esc_lang2, Layer 4')).toBeDefined()
+    expect(keys().queryByRole('button', { name: /No macro/ })).toBeNull()
     await user.click(screen.getByRole('tab', { name: 'Macros' }))
     expect(await screen.findByRole('heading', { name: 'Macros · 1 of 8' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Step 1: Tap keys Esc' })).toBeDefined()

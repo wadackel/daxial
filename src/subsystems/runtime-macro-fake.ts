@@ -1,7 +1,7 @@
 import { clone, create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import * as macro from '../gen/cormoran/runtime_macro/runtime_macro_pb.js'
-import type { FakeSubsystem } from './fake'
 import { KEYCODES } from '../keys/keycodes'
+import type { FakeSubsystem } from './fake'
 import { type MacroStepInit, RUNTIME_MACRO_IDENTIFIER } from './runtime-macro'
 
 /** A `cormoran,runtime-macro-default` node: the firmware creates it at boot and a reset returns to it. */
@@ -275,7 +275,10 @@ export function createFakeRuntimeMacro(options: FakeOptions): FakeSubsystem {
         const entry = entryAt(slot)
         if (typeof entry === 'string') return entry
         const declared = defaultSteps.get(entry.name)
-        if (declared) return store(entry, declared.map((each) => clone(macro.MacroStepSchema, each)), type.value.persist) || status(`Macro "${entry.name}" (slot ${slot}) reset to compile-time default`)
+        if (declared) {
+          const steps = declared.map((each) => clone(macro.MacroStepSchema, each))
+          return store(entry, steps, type.value.persist) || status(`Macro "${entry.name}" (slot ${slot}) reset to compile-time default`)
+        }
         slots[slot] = null
         return status(`Macro "${entry.name}" (slot ${slot}) has no compile-time default; deleted`)
       }
