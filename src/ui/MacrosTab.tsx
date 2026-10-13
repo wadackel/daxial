@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { macroApi as api, comboApi, gestureApi } from '../app/features'
+import { macroApi as api, comboSlots, gestureConfig } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { bindingPhrase, type DescribeContext, isMacroSlot } from '../keymap/describe'
@@ -219,8 +219,8 @@ const ARROWS: Record<GestureDirection, string> = { up: '↑', down: '↓', left:
 
 /** What else can play a macro besides a key. A feature the keyboard has but will not list is named in `unread`: what plays a macro there is unknown. */
 const loadOtherUsers = async (session: DeviceSession) => {
-  const combos = session.subsystem(RUNTIME_COMBO_IDENTIFIER) ? await comboApi(session).listSlots().catch(() => undefined) : null
-  const gestures = session.subsystem(DAX_GESTURE_IDENTIFIER) ? await gestureApi(session).load().catch(() => undefined) : null
+  const combos = session.subsystem(RUNTIME_COMBO_IDENTIFIER) ? await comboSlots(session).catch(() => undefined) : null
+  const gestures = session.subsystem(DAX_GESTURE_IDENTIFIER) ? await gestureConfig(session).catch(() => undefined) : null
   return { combos, gestures, unread: [combos === undefined ? 'combos' : '', gestures === undefined ? 'gestures' : ''].filter(Boolean) }
 }
 

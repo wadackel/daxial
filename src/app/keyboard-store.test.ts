@@ -4,6 +4,7 @@ import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { ConnectCancelled } from '../rpc/transport'
 import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
+import { sharedRead } from './features'
 import { KeyboardStore } from './keyboard-store'
 
 const seed = () => fromSnapshot(snapshot as DeviceSnapshot)
@@ -226,6 +227,18 @@ describe('KeyboardStore', () => {
     } finally {
       vi.useRealTimers()
     }
+  })
+
+  it('reads what screens share once, until something is written', async () => {
+    const { store, keyboard, replacement } = await connected()
+    let reads = 0
+    const shared = sharedRead(async () => ++reads)
+    expect(await store.read(shared)).toBe(1)
+    expect(await store.read(shared)).toBe(1)
+    await store.setKeyBinding(keyboard().keymap.layers[0].id, 3, replacement)
+    expect(await store.read(shared)).toBe(2)
+    await store.use(async () => undefined)
+    expect(await store.read(shared)).toBe(3)
   })
 
   it('leaves the error of an earlier write on show while something is only read', async () => {

@@ -1,7 +1,6 @@
 import { useState } from 'react'
-import { comboApi as api } from '../app/features'
+import { comboApi as api, comboSlots } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
-import type { DeviceSession } from '../device/session'
 import { bindingPhrase, describeBinding } from '../keymap/describe'
 import { type BindingValue, normalizeBinding } from '../keymap/params'
 import {
@@ -30,8 +29,6 @@ interface Props {
   /** The slot of the combo to show. */
   jump?: Jump
 }
-
-const loadSlots = (session: DeviceSession) => api(session).listSlots()
 
 /** After something is deleted or reset its button is gone; the focus goes to what the list now shows. */
 const focusSelected = () =>
@@ -90,7 +87,7 @@ function InheritedMs(props: {
 }
 
 export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
-  const { data, refresh } = useDeviceData(store, revision, loadSlots)
+  const { data, refresh } = useDeviceData(store, revision, comboSlots)
   const [selected, setSelected] = useState<number | 'timing'>(0)
   // A free slot has nothing on the keyboard to edit yet, so the combo collects here until added.
   const [draft, setDraft] = useState(blankDraft(0))

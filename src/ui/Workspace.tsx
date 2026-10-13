@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
-import { comboApi, gestureApi } from '../app/features'
+import { comboSlots, gestureConfig } from '../app/features'
 import type { DeviceSession } from '../device/session'
 import { bindingKeywords, describeBinding } from '../keymap/describe'
 import type { BindingValue } from '../keymap/params'
@@ -45,8 +45,8 @@ type Overlay = 'commands' | 'shortcuts' | 'export' | 'leaving' | null
 
 /** The combos and gesture sets by name, for the commands. A feature the keyboard lacks, or will not list, has none. */
 const loadNamed = async (session: DeviceSession) => {
-  const combos = session.subsystem(RUNTIME_COMBO_IDENTIFIER) ? await comboApi(session).listSlots().catch(() => null) : null
-  const gestures = session.subsystem(DAX_GESTURE_IDENTIFIER) ? await gestureApi(session).load().catch(() => null) : null
+  const combos = session.subsystem(RUNTIME_COMBO_IDENTIFIER) ? await comboSlots(session).catch(() => null) : null
+  const gestures = session.subsystem(DAX_GESTURE_IDENTIFIER) ? await gestureConfig(session).catch(() => null) : null
   return {
     combos: (combos?.slots ?? []).flatMap((combo, slot) => (combo && !isEmptyCombo(combo) ? [{ slot, name: combo.name || `Combo ${slot + 1}` }] : [])),
     sets: (gestures?.profiles ?? []).map(({ index, name }) => ({ index, name: name.charAt(0).toUpperCase() + name.slice(1) })),

@@ -1,7 +1,6 @@
 import { useEffect, useEffectEvent, useState, useRef } from 'react'
-import { gestureApi as connect } from '../app/features'
+import { gestureApi as connect, gestureConfig } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
-import type { DeviceSession } from '../device/session'
 import { bindingPhrase } from '../keymap/describe'
 import type { BindingValue } from '../keymap/params'
 import {
@@ -32,8 +31,6 @@ interface Props {
   jump?: Jump
 }
 
-const loadGestures = (session: DeviceSession) => connect(session).load()
-
 const ARROWS: Record<GestureDirection, string> = { up: '↑', down: '↓', left: '←', right: '→' }
 const arrows = (pattern: GestureDirection[]) => pattern.map((direction) => ARROWS[direction]).join(' ')
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -49,7 +46,7 @@ function Strokes({ pattern, large }: { pattern: GestureDirection[]; large?: bool
 }
 
 export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
-  const { data: config, refresh } = useDeviceData(store, revision, loadGestures)
+  const { data: config, refresh } = useDeviceData(store, revision, gestureConfig)
   const [view, setView] = useState<'set' | 'recognition' | 'live'>('set')
   const [profileIndex, setProfileIndex] = useState(0)
   const [slotIndex, setSlotIndex] = useState<number | null>(null)
@@ -106,8 +103,9 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
   useEffect(() => {
     let stale = false
     let unsubscribe: (() => void) | undefined
+    // Listening sends nothing to the keyboard, so it is a read: a write would make every screen read again.
     void store
-      .use(async (session) => connect(session).onEvent((event) => onEvent(event)))
+      .read(async (session) => connect(session).onEvent((event) => onEvent(event)))
       .then((stop) => {
         if (stale) stop?.()
         else unsubscribe = stop
