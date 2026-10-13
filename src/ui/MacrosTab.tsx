@@ -229,7 +229,7 @@ const loadOtherUsers = async (session: DeviceSession) => {
   return { combos, gestures, unread: [combos === undefined ? 'combos' : '', gestures === undefined ? 'gestures' : ''].filter(Boolean) }
 }
 
-export function MacrosTab({ keyboard, store, busy, revision, pending: unsaved, jump }: Props) {
+export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Props) {
   const { data, write } = useDeviceData(store, revision, loadMacros)
   const { data: others } = useDeviceData(store, revision, loadOtherUsers)
   const [selected, setSelected] = useState<number | null>(null)
@@ -284,14 +284,14 @@ export function MacrosTab({ keyboard, store, busy, revision, pending: unsaved, j
 
   // The keyboard gives one answer for three limits, so the sentence names all three.
   const outOfRoom = `That would make the macro too long. A macro runs at most ${MACRO_LIMITS.actions} actions, counting every key of a text step, and takes at most ${list.maxMacroBytes} bytes; all macros together take at most ${settings.poolBytesTotal} bytes. Shorten this macro, split it into two, or delete another one.`
-  const run = <T,>(change: (macros: RuntimeMacroApi) => Promise<T>, pending: Pending | null) => {
+  const run = <T,>(change: (macros: RuntimeMacroApi) => Promise<T>, part: Pending | null) => {
     // The removed step goes back into the list as it was; any change since makes that list stale.
     setRemoved(null)
     return write(async (session) => {
       try {
         const value = await change(api(session))
-        if (pending) {
-          store.markPending(RUNTIME_MACRO_IDENTIFIER, pending)
+        if (part) {
+          store.markPending(RUNTIME_MACRO_IDENTIFIER, part)
         }
         return value
       } catch (error) {
@@ -311,7 +311,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending: unsaved, j
       const left = await macros.listMacros().catch(() => null)
       if (left) {
         for (const each of store.getState().pending.get(RUNTIME_MACRO_IDENTIFIER) ?? []) {
-          if (each === 'tap time') continue
+          if (!each.startsWith('steps:')) continue
           if (!left.macros.some((macro) => stepsOf(macro.slot) === each && macro.hasUnsavedChanges)) store.clearPending(RUNTIME_MACRO_IDENTIFIER, each)
         }
       }
@@ -443,7 +443,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending: unsaved, j
               key={each.slot}
               selected={!timing && each.slot === slot}
               onSelect={() => select(each.slot)}
-              detail={`${count(details.get(each.slot)?.steps.length ?? 0, 'step')}${unsaved?.has(stepsOf(each.slot)) ? ' · not saved yet' : ''}`}
+              detail={`${count(details.get(each.slot)?.steps.length ?? 0, 'step')}${pending?.has(stepsOf(each.slot)) ? ' · not saved yet' : ''}`}
             >
               <span className="truncate">{each.name}</span>
             </RailItem>
@@ -642,7 +642,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending: unsaved, j
             <Inspector
               label="Step"
               title={`Step ${editing + 1} · ${stepWords(step, context).verb}`}
-              subtitle={`${macro.summary.name}${unsaved?.has(stepsOf(macro.slot)) ? ' · not saved yet' : ''}`}
+              subtitle={`${macro.summary.name}${pending?.has(stepsOf(macro.slot)) ? ' · not saved yet' : ''}`}
               footer={
                 <div className="hstack">
                   <button type="button" disabled={busy} onClick={() => removeStep(editing)} className="btn danger">
