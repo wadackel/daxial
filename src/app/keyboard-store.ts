@@ -3,7 +3,7 @@ import { type EncoderModel, type KeyboardModel, loadKeyboard } from '../device/m
 import { DeviceSession } from '../device/session'
 import { BehaviorBindingSchema, type Keymap, KeymapSchema } from '../gen/keymap_pb.js'
 import type { BindingValue } from '../keymap/params'
-import type { Transport } from '../rpc/transport'
+import { ConnectCancelled, type Transport } from '../rpc/transport'
 import type { RsrBindingTarget } from '../subsystems/rsr'
 import { RUNTIME_MACRO_IDENTIFIER, RuntimeMacroApi } from '../subsystems/runtime-macro'
 import { FEATURE_CHANGES } from './features'
@@ -118,7 +118,7 @@ export class KeyboardStore {
       this.update({ phase: 'connected', keyboard: { ...model, unsaved, savedKeymap: unsaved ? null : model.keymap, macros, subsystems: opened.subsystemIdentifiers } })
     } catch (error) {
       await session?.close()
-      if (generation === this.generation) this.reset(message(error))
+      if (generation === this.generation) this.reset(error instanceof ConnectCancelled ? null : message(error))
     }
   }
 

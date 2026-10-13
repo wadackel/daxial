@@ -1,4 +1,4 @@
-import type { Transport } from '../rpc/transport'
+import { ConnectCancelled, type Transport } from '../rpc/transport'
 
 /** USB CDC-ACM ignores the baud rate; ZMK Studio uses this value by convention. */
 const BAUD_RATE = 12500
@@ -7,7 +7,10 @@ export const isWebSerialSupported = () => typeof navigator !== 'undefined' && 's
 
 /** Must be called from a user gesture: the browser shows its port chooser. */
 export async function openWebSerial(): Promise<Transport> {
-  const port = await navigator.serial.requestPort()
+  const port = await navigator.serial.requestPort().catch((error: unknown) => {
+    // Matched by name: a DOMException from another realm is not an instance of this one's.
+    throw (error as { name?: unknown } | null)?.name === 'NotFoundError' ? new ConnectCancelled() : error
+  })
   try {
     await port.open({ baudRate: BAUD_RATE })
   } catch (error) {

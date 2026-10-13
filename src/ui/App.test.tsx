@@ -36,10 +36,10 @@ afterEach(cleanup)
 describe('App', () => {
   it('shows why a connection failed and stays on the connect screen', async () => {
     const user = userEvent.setup()
-    const failing: Connector = { ...fake(), open: async () => Promise.reject(new Error('No port selected')) }
+    const failing: Connector = { ...fake(), open: async () => Promise.reject(new Error('Could not open the serial port.')) }
     render(<App store={new KeyboardStore()} connectors={[failing]} />)
     await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
-    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'No port selected')
+    expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Could not open the serial port.')
   })
 
   it('does not offer a connector that cannot work in this browser', () => {

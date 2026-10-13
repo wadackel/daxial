@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { ConnectCancelled } from '../rpc/transport'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { KeyboardStore } from './keyboard-store'
 
@@ -34,9 +35,17 @@ describe('KeyboardStore', () => {
   it('returns to disconnected with the reason when the transport cannot be opened', async () => {
     const store = new KeyboardStore()
     await store.connect(async () => {
-      throw new Error('No port selected')
+      throw new Error('Could not open the serial port.')
     })
-    expect(store.getState()).toMatchObject({ phase: 'disconnected', keyboard: null, error: 'No port selected' })
+    expect(store.getState()).toMatchObject({ phase: 'disconnected', keyboard: null, error: 'Could not open the serial port.' })
+  })
+
+  it('returns to disconnected without an error when the user called the connect off', async () => {
+    const store = new KeyboardStore()
+    await store.connect(async () => {
+      throw new ConnectCancelled()
+    })
+    expect(store.getState()).toMatchObject({ phase: 'disconnected', keyboard: null, error: null })
   })
 
   it('shows a key edit and flags it unsaved until it is saved', async () => {
