@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SubsystemChannel } from '../device/session'
+import type { SubsystemChannel } from './channel'
 import { type MacroStepInit, packKeyTaps, RuntimeMacroApi, unpackKeyTaps } from './runtime-macro'
 import { createFakeRuntimeMacro, type FakeMacroDefault } from './runtime-macro-fake'
 

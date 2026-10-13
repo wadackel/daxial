@@ -22,6 +22,13 @@ export class SubsystemError extends Error {
   }
 }
 
+/** Null where the subsystem itself refused; a lost connection or a timeout is still thrown. */
+export const refusedAsNull = <T>(answer: Promise<T>): Promise<T | null> =>
+  answer.catch((error: unknown) => {
+    if (error instanceof SubsystemError) return null
+    throw error
+  })
+
 type OneofRequest = Message & { requestType: { case: string | undefined; value?: unknown } }
 type OneofResponse = Message & {
   responseType: { case: 'error'; value: { message: string } } | { case: string | undefined; value?: unknown }

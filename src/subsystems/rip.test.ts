@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SubsystemChannel } from '../device/session'
+import type { SubsystemChannel } from './channel'
 import { RipApi } from './rip'
 import { createFakeRip } from './rip-fake'
 

@@ -1,7 +1,6 @@
-import { create, fromBinary, type MessageInitShape, toBinary } from '@bufbuild/protobuf'
-import type { SubsystemChannel } from '../device/session'
 import * as combo from '../gen/cormoran/runtime_combo/runtime_combo_pb.js'
 import type { BindingValue } from '../keymap/params'
+import { oneofCaller, refusedAsNull, type SubsystemChannel, SubsystemError } from './channel'
 
 export const RUNTIME_COMBO_IDENTIFIER = 'cormoran__runtime_combo'
 
@@ -45,12 +44,8 @@ export interface ComboSlots {
   slots: (Combo | null)[]
 }
 
-export class RuntimeComboError extends Error {
-  constructor(message: string) {
-    super(`Combo request failed: ${message}`)
-    this.name = 'RuntimeComboError'
-  }
-}
+const PREFIX = 'Combo request failed: '
+const fail = (reason: string) => new SubsystemError(RUNTIME_COMBO_IDENTIFIER, PREFIX, reason)
 
 export const comboConfigOf = (source: Combo): ComboConfig => ({
   keyPositions: [...source.keyPositions],
@@ -73,19 +68,17 @@ const byteLength = (text: string) => new TextEncoder().encode(text).length
 
 const isUint = (value: number, max: number) => Number.isInteger(value) && value >= 0 && value <= max
 
-type RequestType = NonNullable<MessageInitShape<typeof combo.RequestSchema>['requestType']>
-
 /** Every setter writes RAM only; `save` persists and `discard` reverts, like the keymap. */
 export class RuntimeComboApi {
-  private readonly channel: SubsystemChannel
+  private readonly call: ReturnType<typeof oneofCaller<combo.Request, combo.Response>>
   constructor(channel: SubsystemChannel) {
-    this.channel = channel
+    this.call = oneofCaller({ channel, subsystem: RUNTIME_COMBO_IDENTIFIER, prefix: PREFIX, request: combo.RequestSchema, response: combo.ResponseSchema })
   }
 
   async getGlobalSettings(): Promise<ComboGlobalSettings> {
     const response = await this.call({ case: 'getGlobalSettings', value: {} })
-    if (response?.case !== 'getGlobalSettings' || !response.value.settings) {
-      throw new RuntimeComboError('the keyboard sent no global settings')
+    if (response.case !== 'getGlobalSettings' || !response.value.settings) {
+      throw fail('the keyboard sent no global settings')
     }
     return response.value.settings
   }
@@ -100,21 +93,21 @@ export class RuntimeComboApi {
   }
 
   async getCombo(index: number): Promise<Combo | null> {
-    const response = await this.call({ case: 'getCombo', value: { index } }, { missingOk: true })
+    const response = await refusedAsNull(this.call({ case: 'getCombo', value: { index } }))
     return response?.case === 'getCombo' ? (response.value.combo ?? null) : null
   }
 
   async setCombo(index: number, config: ComboConfig): Promise<void> {
     const { keyPositions, binding, timeoutMs, requirePriorIdleMs } = config
     if (keyPositions.length < COMBO_LIMITS.minKeyPositions || keyPositions.length > COMBO_LIMITS.maxKeyPositions) {
-      throw new RuntimeComboError(
+      throw fail(
         `a combo takes ${COMBO_LIMITS.minKeyPositions} to ${COMBO_LIMITS.maxKeyPositions} keys, not ${keyPositions.length}`,
       )
     }
-    if (new Set(keyPositions).size !== keyPositions.length) throw new RuntimeComboError('a key is listed twice')
-    if (!keyPositions.every((position) => isUint(position, 0xffff))) throw new RuntimeComboError('a key position is out of range')
+    if (new Set(keyPositions).size !== keyPositions.length) throw fail('a key is listed twice')
+    if (!keyPositions.every((position) => isUint(position, 0xffff))) throw fail('a key position is out of range')
     if (!isUint(timeoutMs, COMBO_LIMITS.maxMs) || !isUint(requirePriorIdleMs, COMBO_LIMITS.maxMs)) {
-      throw new RuntimeComboError(`a time must be 0 to ${COMBO_LIMITS.maxMs} ms`)
+      throw fail(`a time must be 0 to ${COMBO_LIMITS.maxMs} ms`)
     }
     await this.call({
       case: 'setCombo',
@@ -135,7 +128,7 @@ export class RuntimeComboApi {
   /** An empty name shows the firmware default's name again, where the slot has one. */
   async setComboName(index: number, name: string): Promise<void> {
     if (byteLength(name) > COMBO_LIMITS.nameBytes) {
-      throw new RuntimeComboError(`a name can be at most ${COMBO_LIMITS.nameBytes} bytes`)
+      throw fail(`a name can be at most ${COMBO_LIMITS.nameBytes} bytes`)
     }
     await this.call({ case: 'setComboName', value: { index, name, persist: false } })
   }
@@ -157,7 +150,7 @@ export class RuntimeComboApi {
   }
 
   async setTimeoutMs(timeoutMs: number): Promise<void> {
-    if (!isUint(timeoutMs, COMBO_LIMITS.maxMs) || timeoutMs === 0) throw new RuntimeComboError(`the timeout must be 1 to ${COMBO_LIMITS.maxMs} ms`)
+    if (!isUint(timeoutMs, COMBO_LIMITS.maxMs) || timeoutMs === 0) throw fail(`the timeout must be 1 to ${COMBO_LIMITS.maxMs} ms`)
     await this.call({ case: 'setTimeoutMs', value: { timeoutMs, persist: false } })
   }
 
@@ -166,7 +159,7 @@ export class RuntimeComboApi {
   }
 
   async setRequirePriorIdleMs(requirePriorIdleMs: number): Promise<void> {
-    if (!isUint(requirePriorIdleMs, COMBO_LIMITS.maxMs)) throw new RuntimeComboError(`the idle time must be 0 to ${COMBO_LIMITS.maxMs} ms`)
+    if (!isUint(requirePriorIdleMs, COMBO_LIMITS.maxMs)) throw fail(`the idle time must be 0 to ${COMBO_LIMITS.maxMs} ms`)
     await this.call({ case: 'setRequirePriorIdleMs', value: { requirePriorIdleMs, persist: false } })
   }
 
@@ -181,7 +174,7 @@ export class RuntimeComboApi {
   private async listCombos(maxCombo: number): Promise<Combo[]> {
     if (maxCombo <= COMBO_LIMITS.combosPerList) {
       const response = await this.call({ case: 'listCombos', value: {} })
-      return response?.case === 'listCombos' ? response.value.combos : []
+      return response.case === 'listCombos' ? response.value.combos : []
     }
     const combos: Combo[] = []
     for (let index = 0; index < maxCombo; index++) {
@@ -191,14 +184,4 @@ export class RuntimeComboApi {
     return combos
   }
 
-  private async call(requestType: RequestType, options: { missingOk?: boolean } = {}) {
-    const request = create(combo.RequestSchema, { requestType })
-    const payload = await this.channel.call(toBinary(combo.RequestSchema, request))
-    const { responseType } = fromBinary(combo.ResponseSchema, payload)
-    if (responseType.case === 'error') {
-      if (options.missingOk) return null
-      throw new RuntimeComboError(responseType.value.message)
-    }
-    return responseType
-  }
 }

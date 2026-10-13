@@ -1,6 +1,6 @@
 import type { BindingValue } from '../keymap/params'
-import type { SubsystemChannel } from '../device/session'
-import { CustomSettingsError, type CustomSettingsApi } from './custom-settings'
+import { type SubsystemChannel, SubsystemError } from './channel'
+import type { CustomSettingsApi } from './custom-settings'
 
 /**
  * Owner of the trackball gesture settings in the dax firmware module. It serves no request
@@ -49,12 +49,7 @@ export interface GestureConfig {
   slots: (Gesture | null)[]
 }
 
-export class GestureError extends Error {
-  constructor(message: string) {
-    super(`Gesture settings: ${message}`)
-    this.name = 'GestureError'
-  }
-}
+const fail = (reason: string) => new SubsystemError(DAX_GESTURE_IDENTIFIER, 'Gesture settings: ', reason)
 
 const TUNING_KEYS = {
   strokeSize: 'stroke_size',
@@ -239,7 +234,7 @@ export class DaxGestureApi {
   /** Null frees the slot. A firmware default removed this way stays removed once saved. */
   setSlot(index: number, gesture: Gesture | null): Promise<void> {
     if (gesture && !isValidPattern(gesture.pattern)) {
-      throw new GestureError(`a pattern has 1 to ${MAX_STROKES} strokes and never repeats one in a row`)
+      throw fail(`a pattern has 1 to ${MAX_STROKES} strokes and never repeats one in a row`)
     }
     return this.settings.write(this.owner, `g${index}`, gesture ? encodeGesture(gesture) : Uint8Array.of(SLOT_DELETED))
   }
@@ -254,12 +249,12 @@ export class DaxGestureApi {
 
   private async request(...bytes: number[]): Promise<void> {
     const response = await this.channel.call(Uint8Array.from(bytes))
-    if (response[0] !== 0) throw new GestureError('the keyboard did not accept the request')
+    if (response[0] !== 0) throw fail('the keyboard did not accept the request')
   }
 
   private async number(key: string): Promise<number> {
     const value = await this.settings.read(this.owner, key)
-    if (typeof value !== 'number') throw new CustomSettingsError(`${key} is missing`)
+    if (typeof value !== 'number') throw fail(`${key} is missing`)
     return value
   }
 }

@@ -1,5 +1,6 @@
-import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
+import { create } from '@bufbuild/protobuf'
 import * as rsr from '../gen/cormoran/rsr/custom_pb.js'
+import { oneofCaller, type SubsystemChannel, SubsystemError } from './channel'
 
 export const RSR_IDENTIFIER = 'cormoran_rsr'
 
@@ -14,33 +15,26 @@ export interface RsrBindingTarget {
   binding: RsrBinding
 }
 
-/** The subsystem handler ran and reported a failure of its own. */
-export class RsrError extends Error {
-  constructor(message: string) {
-    super(`Encoder binding request failed: ${message}`)
-    this.name = 'RsrError'
-  }
-}
-
-export type CallPayload = (payload: Uint8Array) => Promise<Uint8Array>
+const PREFIX = 'Encoder binding request failed: '
+const fail = (reason: string) => new SubsystemError(RSR_IDENTIFIER, PREFIX, reason)
 
 /** Every write is persisted to flash by the firmware at once; there is no discard. */
 export class RsrApi {
-  private readonly callPayload: CallPayload
-  constructor(callPayload: CallPayload) {
-    this.callPayload = callPayload
+  private readonly call: ReturnType<typeof oneofCaller<rsr.Request, rsr.Response>>
+  constructor(channel: SubsystemChannel) {
+    this.call = oneofCaller({ channel, subsystem: RSR_IDENTIFIER, prefix: PREFIX, request: rsr.RequestSchema, response: rsr.ResponseSchema })
   }
 
   async getSensors(): Promise<rsr.SensorInfo[]> {
     const response = await this.call({ case: 'getSensors', value: create(rsr.GetSensorsRequestSchema) })
-    if (response.case !== 'getSensors') throw new RsrError(`unexpected response ${response.case}`)
+    if (response.case !== 'getSensors') throw fail(`unexpected response ${response.case}`)
     return response.value.sensors
   }
 
   async getAllLayerBindings(sensorIndex: number): Promise<rsr.LayerBindings[]> {
     const request = create(rsr.GetAllLayerBindingsRequestSchema, { sensorIndex })
     const response = await this.call({ case: 'getAllLayerBindings', value: request })
-    if (response.case !== 'getAllLayerBindings') throw new RsrError(`unexpected response ${response.case}`)
+    if (response.case !== 'getAllLayerBindings') throw fail(`unexpected response ${response.case}`)
     return response.value.bindings
   }
 
@@ -51,16 +45,8 @@ export class RsrApi {
         ? await this.call({ case: 'setLayerCwBinding', value: create(rsr.SetLayerCwBindingRequestSchema, fields) })
         : await this.call({ case: 'setLayerCcwBinding', value: create(rsr.SetLayerCcwBindingRequestSchema, fields) })
     if (response.case !== 'setLayerCwBinding' && response.case !== 'setLayerCcwBinding') {
-      throw new RsrError(`unexpected response ${response.case}`)
+      throw fail(`unexpected response ${response.case}`)
     }
-    if (!response.value.success) throw new RsrError('the keyboard rejected the binding')
-  }
-
-  private async call(requestType: rsr.Request['requestType']): Promise<rsr.Response['responseType']> {
-    const request = create(rsr.RequestSchema, { requestType })
-    const payload = await this.callPayload(toBinary(rsr.RequestSchema, request))
-    const { responseType } = fromBinary(rsr.ResponseSchema, payload)
-    if (responseType.case === 'error') throw new RsrError(responseType.value.message)
-    return responseType
+    if (!response.value.success) throw fail('the keyboard rejected the binding')
   }
 }

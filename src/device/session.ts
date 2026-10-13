@@ -1,13 +1,8 @@
 import { MetaError, RpcClient, type RpcClientOptions } from '../rpc/client'
 import { StudioApi } from '../rpc/studio'
 import type { Transport } from '../rpc/transport'
+import type { SubsystemChannel } from '../subsystems/channel'
 import { RSR_IDENTIFIER, RsrApi } from '../subsystems/rsr'
-
-/** A custom Studio subsystem on this keyboard: opaque payloads in both directions. */
-export interface SubsystemChannel {
-  call(payload: Uint8Array): Promise<Uint8Array>
-  onNotification(listener: (payload: Uint8Array) => void): () => void
-}
 
 export interface DeviceIdentity {
   name: string
@@ -85,7 +80,7 @@ export class DeviceSession {
   /** Null when the firmware was built without the runtime sensor rotate module. */
   get rsr(): RsrApi | null {
     const channel = this.subsystem(RSR_IDENTIFIER)
-    return channel ? new RsrApi(channel.call) : null
+    return channel ? new RsrApi(channel) : null
   }
 
   close(): Promise<void> {

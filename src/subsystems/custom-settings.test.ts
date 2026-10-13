@@ -1,6 +1,6 @@
 import { create, type MessageInitShape, toBinary } from '@bufbuild/protobuf'
 import { describe, expect, it } from 'vitest'
-import type { SubsystemChannel } from '../device/session'
+import type { SubsystemChannel } from './channel'
 import * as settings from '../gen/cormoran/zmk/custom_settings/custom_settings_pb.js'
 import { CustomSettingsApi } from './custom-settings'
 import { createFakeCustomSettings } from './custom-settings-fake'
@@ -69,7 +69,7 @@ describe('CustomSettingsApi reading', () => {
   it('does not take a refusal for a missing setting', async () => {
     const api = answering({ case: 'error', value: { message: 'Failed to process request' } })
     await expect(api.read(OWNER, 'cpi')).rejects.toMatchObject({
-      name: 'CustomSettingsError',
+      name: 'SubsystemError',
       reason: 'Failed to process request',
       message: 'Settings request failed: Failed to process request',
     })
