@@ -100,8 +100,9 @@ const checkStep = (step: MacroStepInit) => {
 /**
  * A macro's steps and the tap time are written to RAM, then persisted by `save` or reverted by
  * `discard`. Creating, renaming and deleting a macro go to flash at once: the firmware erases a
- * deleted or renamed macro's stored record immediately, and its discard leaves a never-stored macro
- * as it is, so a RAM-only create or rename could be neither undone nor trusted to survive.
+ * deleted or renamed macro's stored record immediately, and its discard leaves a macro that was
+ * created at runtime and never stored as it is, so a RAM-only create or rename could be neither
+ * undone nor trusted to survive.
  */
 export class RuntimeMacroApi {
   private readonly call: ReturnType<typeof oneofCaller<macro.Request, macro.Response>>

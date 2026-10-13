@@ -36,7 +36,7 @@ pilot keyboard is dax6 (`wadackel/zmk-config-dax6`).
 - **Combos and macros are RAM until saved, with exceptions the firmware
   forces.** Creating, renaming and deleting a macro, and resetting a combo,
   reach flash at once: the firmware erases a deleted or renamed macro's record
-  immediately, its discard leaves a never-stored macro in place, and a combo
+  immediately, its discard leaves a macro created at runtime and never stored in place, and a combo
   reset stores the keys of every combo but not their bindings. Read the comments on
   `RuntimeMacroApi` and `RuntimeComboApi.resetCombo` before changing a
   `persist` flag.
@@ -173,9 +173,17 @@ Found on hardware; each has a guard or a test, so check here before "simplifying
   256-byte transmit buffer, and the firmware waits forever once it is full, which stops the whole
   keyboard. So the app must turn gesture events off before it lets go of the port, and a firmware
   module must not notify at boot. The store does that on every disconnect (`FEATURE_RELEASE`), and the
-  Gestures screen when it is left; closing the browser tab with the live view on does not, which is a
-  known gap. `dax6` leaves 108 bytes there at every boot (the default macro, raised by
-  `zmk-feature-runtime-macro`).
+  Gestures screen when it is left; closing the browser tab with the live view on does not. On macOS
+  over USB a closed tab does not stop the keyboard: a notification raised while the port is closed is
+  taken by the host and thrown away (one raised with the port closed never arrived when the port
+  was opened again). The buffer fills when the USB link carries nothing at all, as at boot before a
+  host configured it; a sleeping host was not tried. `dax6` leaves 108 bytes there at every boot
+  (the default macro, raised by `zmk-feature-runtime-macro`).
+- A macro from the devicetree has no record in flash until it is saved once, and reports unsaved
+  from boot. A discard puts it back to its devicetree body only with `zmk-dax-modules` at `0379076`
+  or later (`CONFIG_ZMK_DAX_MACRO_DEFAULTS`); older firmware leaves the edit in place and still
+  clears the unsaved flag, and fails the macro-step scenario of the keyboard contract. A macro
+  created at runtime and never stored is left as it is by either.
 - The custom settings registry answers a failure with a sentence and no code. "Setting not found"
   is the only one `CustomSettingsApi.read` takes for a missing setting; the gesture screen walks
   keys until one is missing, so any other refusal read as missing would show fewer sets or gestures

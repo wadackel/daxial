@@ -380,7 +380,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       expect((await api.getGlobalSettings()).tapMs).toBe(settings.tapMs)
     })
 
-    it('reads every listed macro, applies a step added to one at once, and no longer counts it as unsaved after a discard', async ({ skip }) => {
+    it('reads every listed macro, applies a step added to one at once, and takes it back on discard', async ({ skip }) => {
       need(skip, RUNTIME_MACRO_IDENTIFIER)
       const api = macroApi(session)
       const { macros } = await api.listMacros()
@@ -400,19 +400,14 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         expect(edited.encodedSize).toBe(before.encodedSize + 2)
         expect(await summaryOf()).toMatchObject({ hasUnsavedChanges: true })
 
-        // A discard puts a stored macro's steps back and leaves one that was never stored as it is.
-        // The keyboard does not say which this one is: a macro from the firmware's defaults reports
-        // no unsaved changes once anything was discarded, stored or not.
         await api.discard()
+        expect(await api.getMacro(macro.slot)).toEqual(before)
         expect(await summaryOf()).toMatchObject({ hasUnsavedChanges: false })
-        expect([before, edited]).toContainEqual(await api.getMacro(macro.slot))
       } finally {
-        // Cut back by hand, for the macro a discard left as it was.
+        // A firmware without zmk-dax-modules' macro defaults leaves a never-stored macro as edited.
         await api.setStepCount(macro.slot, before.steps.length).catch(() => undefined)
         await api.discard()
       }
-      expect(await api.getMacro(macro.slot)).toEqual(before)
-      expect(await summaryOf()).toMatchObject({ hasUnsavedChanges: false })
     })
   })
 }

@@ -193,11 +193,28 @@ describe('a fake with compile-time default macros', () => {
   const LANG2 = 0x070091
   const declared = [{ name: 'esc_lang2', steps: [{ step: { case: 'keyTapSequence' as const, value: { packedKeys: Uint8Array.of(0x29) } } }, tap(LANG2)] }]
 
-  it('starts with each default in the first slots, already stored', async () => {
+  it('starts with each default in the first slots, not stored yet', async () => {
     const api = connect({ defaults: declared })
-    expect((await api.listMacros()).macros).toMatchObject([{ slot: 0, name: 'esc_lang2', hasUnsavedChanges: false }])
+    expect((await api.listMacros()).macros).toMatchObject([{ slot: 0, name: 'esc_lang2', hasUnsavedChanges: true }])
     expect(await kinds(api, 0)).toEqual(['keyTapSequence', 'tap'])
     expect(await api.createMacro('mine')).toBe(1)
+  })
+
+  it('puts a default that was never stored back to its declared steps on discard', async () => {
+    const api = connect({ defaults: declared })
+    await api.appendStep(0, delay(5))
+    await api.discard()
+    expect(await kinds(api, 0)).toEqual(['keyTapSequence', 'tap'])
+    expect((await api.listMacros()).macros).toMatchObject([{ slot: 0, name: 'esc_lang2', hasUnsavedChanges: false }])
+  })
+
+  it('puts a stored default back to what was stored, not to its declared steps', async () => {
+    const api = connect({ defaults: declared })
+    await api.appendStep(0, delay(5))
+    await api.save()
+    await api.appendStep(0, delay(7))
+    await api.discard()
+    expect(await kinds(api, 0)).toEqual(['keyTapSequence', 'tap', 'delay'])
   })
 
   it('resets a default to its declared steps instead of deleting it', async () => {

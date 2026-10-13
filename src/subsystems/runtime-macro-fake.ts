@@ -48,7 +48,7 @@ interface Stored {
 }
 
 interface Entry extends Stored {
-  /** Written since the last save or discard. */
+  /** Not on flash as it is: written since the last save or discard, or a default that was never saved. */
   dirty: boolean
   /** The record on flash; null for a macro that was never stored. */
   persisted: Stored | null
@@ -173,7 +173,7 @@ export function createFakeRuntimeMacro(options: FakeOptions): FakeSubsystem {
 
   const defaultSteps = new Map((options.defaults ?? []).map(({ name, steps }) => [name, steps.map((each) => create(macro.MacroStepSchema, each))]))
   for (const [name, steps] of defaultSteps) {
-    const failed = createEntry(name, steps.map((each) => clone(macro.MacroStepSchema, each)), true)
+    const failed = createEntry(name, steps.map((each) => clone(macro.MacroStepSchema, each)), false)
     if (failed) throw new Error(`default macro "${name}" does not fit this fake: ${failed}`)
   }
 
@@ -290,9 +290,12 @@ export function createFakeRuntimeMacro(options: FakeOptions): FakeSubsystem {
         savedTapMs = tapMs
         return status('Runtime macro settings saved', live().length + 1)
       case 'discardMacros':
-        // A macro with no record on flash is left as it is, and no longer reported as unsaved.
+        // Without a record on flash, a macro goes back to its devicetree body; one created at
+        // runtime has neither and is left as it is. Both stop being reported as unsaved.
         for (const entry of live()) {
+          const declared = defaultSteps.get(entry.name)
           if (entry.persisted) entry.steps = copy(entry.persisted).steps
+          else if (declared) entry.steps = declared.map((each) => clone(macro.MacroStepSchema, each))
           entry.dirty = false
         }
         tapMs = savedTapMs
