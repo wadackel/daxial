@@ -18,29 +18,21 @@ const loadCpi = (session: DeviceSession) => {
 
 /** The trackball sensor's own resolution, as opposed to the scaling applied to its reports. */
 export function SensorSettings({ store, busy, revision }: Props) {
-  const { data: cpi, refresh } = useDeviceData(store, revision, loadCpi)
+  const { data: cpi, write } = useDeviceData(store, revision, loadCpi)
   if (!cpi) return null
 
   const change = (value: number) =>
-    store.use(async (session) => {
+    write(async (session) => {
       const { api, owner } = connect(session)
-      try {
-        await api.writeNumber(owner, DAX_TRACKBALL_CPI_KEY, value)
-        store.markPending(DAX_TRACKBALL_IDENTIFIER)
-      } finally {
-        await refresh(session)
-      }
+      await api.writeNumber(owner, DAX_TRACKBALL_CPI_KEY, value)
+      store.markPending(DAX_TRACKBALL_IDENTIFIER)
     })
   const reset = () =>
-    store.use(async (session) => {
+    write(async (session) => {
       const { api, owner } = connect(session)
-      try {
-        await api.reset(owner, DAX_TRACKBALL_CPI_KEY)
-        store.clearPending(DAX_TRACKBALL_IDENTIFIER)
-        store.bumpRevision()
-      } finally {
-        await refresh(session)
-      }
+      await api.reset(owner, DAX_TRACKBALL_CPI_KEY)
+      store.clearPending(DAX_TRACKBALL_IDENTIFIER)
+      store.bumpRevision()
     })
 
   const range = cpi.min !== null && cpi.max !== null ? `Between ${cpi.min} and ${cpi.max}` : undefined

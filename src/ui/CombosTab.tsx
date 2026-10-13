@@ -87,7 +87,7 @@ function InheritedMs(props: {
 }
 
 export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
-  const { data, refresh } = useDeviceData(store, revision, comboSlots)
+  const { data, write: writeToKeyboard } = useDeviceData(store, revision, comboSlots)
   const [selected, setSelected] = useState<number | 'timing'>(0)
   // A free slot has nothing on the keyboard to edit yet, so the combo collects here until added.
   const [draft, setDraft] = useState(blankDraft(0))
@@ -146,18 +146,14 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
         })
 
   const write = (change: (combos: RuntimeComboApi) => Promise<void>, pending = true) =>
-    store.use(async (session) => {
-      try {
-        await change(api(session))
-        // A change that is stored at once takes every combo edit made so far with it.
-        if (!pending) {
-          setLoose(null)
-          return store.clearPending(RUNTIME_COMBO_IDENTIFIER)
-        }
-        store.markPending(RUNTIME_COMBO_IDENTIFIER)
-      } finally {
-        await refresh(session)
+    writeToKeyboard(async (session) => {
+      await change(api(session))
+      // A change that is stored at once takes every combo edit made so far with it.
+      if (!pending) {
+        setLoose(null)
+        return store.clearPending(RUNTIME_COMBO_IDENTIFIER)
       }
+      store.markPending(RUNTIME_COMBO_IDENTIFIER)
     })
   const apply = (patch: Partial<ComboConfig>) => {
     const next = { ...config, ...patch }
