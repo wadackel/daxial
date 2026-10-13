@@ -10,11 +10,14 @@ pilot keyboard is dax6 (`wadackel/zmk-config-dax6`).
   (`check_unsaved_changes` and its notification), never the app's guess.
 - **The store remembers only what the firmware cannot tell it**, and each thing
   it remembers is a copy of what the keyboard confirmed:
-  - `pendingParts`: the features edited in this visit. The firmware has no way
-    to say, across features, whether anything is unsaved, so every feature
-    screen marks its own edits. Where the firmware does report it per item, as
-    for a macro (`hasUnsavedChanges`), the screen shows that and uses it to
-    take the mark down early.
+  - `pendingParts` (`pending` in the store's state): the features edited in
+    this visit. The firmware has no way to say, across features, whether
+    anything is unsaved, so every feature screen marks its own edits. A macro's
+    steps are marked per macro (`steps:<slot>`), and "not saved yet" in the
+    list comes from that mark. The firmware's own report for a macro
+    (`hasUnsavedChanges`) is not shown: a macro from the devicetree reports
+    unsaved from boot, edited or not. It only decides which marks come down
+    after a create, rename or delete, which store a macro at once.
   - `savedLayerNames`: the firmware does not count a renamed layer as unsaved
     and a discard does not undo it.
   - `savedKeymap`: the firmware says whether the keymap is unsaved, not which

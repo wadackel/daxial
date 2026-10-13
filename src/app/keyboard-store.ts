@@ -40,6 +40,8 @@ export interface StoreState {
   keyboard: ConnectedKeyboard | null
   /** A feature screen holds RAM-only edits; counts as unsaved alongside `keyboard.unsaved`. */
   pendingFeatures: boolean
+  /** The parts of each feature edited in this visit and not yet saved or discarded, by subsystem identifier. */
+  pending: ReadonlyMap<string, ReadonlySet<string>>
   /**
    * A save or discard went through since connecting. Until then nothing says the keyboard holds no
    * unsaved edits: it may have been left with some, and reports them only for the keymap.
@@ -56,6 +58,7 @@ const DISCONNECTED: StoreState = {
   phase: 'disconnected',
   keyboard: null,
   pendingFeatures: false,
+  pending: new Map(),
   reconciled: false,
   revision: 0,
   busy: false,
@@ -239,7 +242,7 @@ export class KeyboardStore {
    */
   markPending(key: string, part = ''): void {
     this.pendingParts.set(key, (this.pendingParts.get(key) ?? new Set()).add(part))
-    this.update({ pendingFeatures: true })
+    this.update(this.pendingState())
   }
 
   /**
@@ -249,12 +252,17 @@ export class KeyboardStore {
    */
   clearPending(key: string, part?: string): void {
     const parts = this.pendingParts.get(key)
-    if (part !== undefined && parts) {
-      parts.delete(part)
-      if (parts.size > 0) return
+    if (part !== undefined && parts) parts.delete(part)
+    if (part === undefined || !parts || parts.size === 0) this.pendingParts.delete(key)
+    this.update(this.pendingState())
+  }
+
+  /** A copy, sets included: the marks are changed in place, and a screen must see a new value to draw again. */
+  private pendingState(): Pick<StoreState, 'pending' | 'pendingFeatures'> {
+    return {
+      pending: new Map([...this.pendingParts].map(([key, parts]) => [key, new Set(parts)])),
+      pendingFeatures: this.pendingParts.size > 0,
     }
-    this.pendingParts.delete(key)
-    this.update({ pendingFeatures: this.pendingParts.size > 0 })
   }
 
   /** Tells the screens the keyboard was settled by something other than Save or Discard, such as a reset. */
@@ -351,7 +359,7 @@ export class KeyboardStore {
       await settle(FEATURE_CHANGES[identifier])
       this.pendingParts.delete(identifier)
     }
-    this.update({ pendingFeatures: this.pendingParts.size > 0, reconciled: true, revision: this.state.revision + 1 })
+    this.update({ ...this.pendingState(), reconciled: true, revision: this.state.revision + 1 })
   }
 
   private reset(error: string | null): void {

@@ -1149,3 +1149,78 @@ describe('going to an item from the commands', () => {
     expect(await screen.findByRole('heading', { name: 'kl_scroll' })).toBeDefined()
   })
 })
+
+describe('a macro from the firmware defaults, which the keyboard reports as unsaved from boot', () => {
+  afterEach(cleanup)
+
+  async function demoMacros() {
+    const user = userEvent.setup()
+    render(<App store={new KeyboardStore()} connectors={[{ id: 'demo', label: 'Demo', description: 'In memory', open: openDemoKeyboard }]} />)
+    await user.click(screen.getByRole('button', { name: /Demo/ }))
+    await screen.findByRole('heading', { name: 'dax6' })
+    await user.click(screen.getByRole('tab', { name: 'Macros' }))
+    await screen.findByRole('heading', { name: 'Macros · 1 of 8' })
+    return user
+  }
+  const row = (name: string) => within(screen.getByRole('navigation', { name: 'Macros' })).getByRole('button', { name: new RegExp(`^${name}\\s*\\d+ steps?`) })
+  const create = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    await user.click(screen.getByRole('button', { name: '+ New macro' }))
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), `${name}{Enter}`)
+    await screen.findByRole('main', { name: `Macro ${name}` })
+  }
+  const rename = async (user: ReturnType<typeof userEvent.setup>, to: string) => {
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.clear(name)
+    await user.type(name, `${to}{Enter}`)
+    await screen.findByRole('main', { name: `Macro ${to}` })
+  }
+
+  it('is not marked while nobody edited it, and a save with nothing edited leaves nothing unsaved on screen', async () => {
+    const user = await demoMacros()
+    expect(row('esc_lang2').textContent).not.toContain('not saved yet')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('All changes saved')
+    expect(row('esc_lang2').textContent).not.toContain('not saved yet')
+  })
+
+  it('does not keep the header unsaved once the macro that was edited is stored by renaming it', async () => {
+    const user = await demoMacros()
+    await create(user, 'mine')
+    await user.click(screen.getByRole('button', { name: 'Wait' }))
+    await screen.findByText('Unsaved changes')
+    await vi.waitFor(() => expect(row('mine').textContent).toContain('not saved yet'))
+    expect(row('esc_lang2').textContent).not.toContain('not saved yet')
+
+    await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+    await user.click(screen.getByRole('tab', { name: 'Macros' }))
+    await screen.findByRole('heading', { name: 'Macros · 2 of 8' })
+    expect(row('mine').textContent).toContain('not saved yet')
+    // Coming back shows the first macro, not the one that was open.
+    await user.click(row('mine'))
+    await screen.findByRole('main', { name: 'Macro mine' })
+
+    await rename(user, 'mine2')
+    await vi.waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
+    expect(row('mine2').textContent).not.toContain('not saved yet')
+  })
+
+  it('does not keep the header unsaved after a step was removed and the macro renamed', async () => {
+    const user = await demoMacros()
+    await create(user, 'mine')
+    await user.click(screen.getByRole('button', { name: 'Wait' }))
+    await user.click(await within(screen.getByRole('region', { name: 'Step' })).findByRole('button', { name: 'Remove step' }))
+    await screen.findByText('Removed step 1.')
+    expect(row('mine').textContent).toContain('not saved yet')
+    await rename(user, 'mine2')
+    await vi.waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
+  })
+
+  it('is marked once it is edited, until the edit is discarded', async () => {
+    const user = await demoMacros()
+    expect(row('esc_lang2').textContent).not.toContain('not saved yet')
+    await user.click(screen.getByRole('button', { name: 'Wait' }))
+    await vi.waitFor(() => expect(row('esc_lang2').textContent).toContain('not saved yet'))
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await vi.waitFor(() => expect(row('esc_lang2').textContent).not.toContain('not saved yet'))
+  })
+})

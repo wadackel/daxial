@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
+import type { ConnectedKeyboard, KeyboardStore, StoreState } from '../app/keyboard-store'
 import { comboSlots, gestureConfig } from '../app/features'
 import type { DeviceSession } from '../device/session'
 import { bindingKeywords, describeBinding } from '../keymap/describe'
@@ -27,6 +27,7 @@ interface Props {
   busy: boolean
   error: string | null
   pendingFeatures: boolean
+  pending: StoreState['pending']
   reconciled: boolean
   revision: number
 }
@@ -56,7 +57,7 @@ const loadNamed = async (session: DeviceSession) => {
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
 
-export function Workspace({ keyboard, store, busy, error, pendingFeatures, reconciled, revision }: Props) {
+export function Workspace({ keyboard, store, busy, error, pendingFeatures, pending, reconciled, revision }: Props) {
   const [tab, setShownTab] = useState<Tab>('Keymap')
   const [overlay, setOverlay] = useState<Overlay>(null)
   const returnFocus = useRef<(() => HTMLElement | null) | null>(null)
@@ -343,7 +344,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
       {tab === 'Gestures' && <GesturesTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Gestures')} />}
       {tab === 'Combos' && <CombosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Combos')} />}
-      {tab === 'Macros' && <MacrosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Macros')} />}
+      {tab === 'Macros' && <MacrosTab keyboard={keyboard} store={store} busy={busy} revision={revision} pending={pending.get(RUNTIME_MACRO_IDENTIFIER)} jump={jumpTo('Macros')} />}
 
       </div>
       </FieldEpoch>

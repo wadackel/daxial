@@ -202,6 +202,23 @@ describe('KeyboardStore', () => {
     expect(transport.readable.locked).toBe(false)
   })
 
+  it('shows which parts of a feature hold edits, takes one down alone, and forgets them all on disconnect', async () => {
+    const { store } = await connected()
+    const pending = () => [...store.getState().pending].map(([key, parts]) => [key, [...parts]])
+    store.markPending('x', 'a')
+    expect(pending()).toEqual([['x', ['a']]])
+    store.markPending('x', 'b')
+    store.clearPending('x', 'a')
+    expect(pending()).toEqual([['x', ['b']]])
+    expect(store.getState().pendingFeatures).toBe(true)
+    store.clearPending('x', 'b')
+    expect(pending()).toEqual([])
+    expect(store.getState().pendingFeatures).toBe(false)
+    store.markPending('x', 'a')
+    await store.disconnect()
+    expect(pending()).toEqual([])
+  })
+
   it('clears everything on a requested disconnect', async () => {
     const { store } = await connected()
     await store.disconnect()

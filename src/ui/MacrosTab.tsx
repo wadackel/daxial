@@ -31,9 +31,14 @@ interface Props {
   store: KeyboardStore
   busy: boolean
   revision: number
+  /** What of the macros was edited in this visit and is not saved yet: `steps:<slot>` per macro, and the tap time. */
+  pending: ReadonlySet<string> | undefined
   /** The slot of the macro to show. */
   jump?: Jump
 }
+
+type Pending = `steps:${number}` | 'tap time'
+const stepsOf = (slot: number): Pending => `steps:${slot}`
 
 async function loadMacros(session: DeviceSession) {
   const macros = api(session)
@@ -224,7 +229,7 @@ const loadOtherUsers = async (session: DeviceSession) => {
   return { combos, gestures, unread: [combos === undefined ? 'combos' : '', gestures === undefined ? 'gestures' : ''].filter(Boolean) }
 }
 
-export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
+export function MacrosTab({ keyboard, store, busy, revision, pending: unsaved, jump }: Props) {
   const { data, write } = useDeviceData(store, revision, loadMacros)
   const { data: others } = useDeviceData(store, revision, loadOtherUsers)
   const [selected, setSelected] = useState<number | null>(null)
@@ -279,7 +284,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
 
   // The keyboard gives one answer for three limits, so the sentence names all three.
   const outOfRoom = `That would make the macro too long. A macro runs at most ${MACRO_LIMITS.actions} actions, counting every key of a text step, and takes at most ${list.maxMacroBytes} bytes; all macros together take at most ${settings.poolBytesTotal} bytes. Shorten this macro, split it into two, or delete another one.`
-  const run = <T,>(change: (macros: RuntimeMacroApi) => Promise<T>, pending: 'steps' | 'tap time' | null) => {
+  const run = <T,>(change: (macros: RuntimeMacroApi) => Promise<T>, pending: Pending | null) => {
     // The removed step goes back into the list as it was; any change since makes that list stale.
     setRemoved(null)
     return write(async (session) => {
@@ -295,15 +300,21 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
     })
   }
   /** Steps and the tap time stay in RAM until the shared Save. */
-  const edit = (change: (macros: RuntimeMacroApi) => Promise<void>, part: 'steps' | 'tap time' = 'steps') => void run(change, part)
+  const edit = (change: (macros: RuntimeMacroApi) => Promise<void>, part: Pending) => void run(change, part)
   /** Creating, renaming and deleting are stored by the keyboard at once. */
   const storeAtOnce = async (change: (macros: RuntimeMacroApi) => Promise<number | null>) => {
     const next = await run(async (macros) => {
       const slot = await change(macros)
-      // Storing a macro takes its steps with it. If no macro is left with steps in RAM only, the steps
-      // need no save; an edited tap time still does.
+      // Storing a macro takes its steps with it, and a slot can be gone or hold another macro now.
+      // Only the macros edited here are asked about: one from the firmware defaults reports
+      // unsaved from boot, edited or not.
       const left = await macros.listMacros().catch(() => null)
-      if (left?.macros.every((each) => !each.hasUnsavedChanges)) store.clearPending(RUNTIME_MACRO_IDENTIFIER, 'steps')
+      if (left) {
+        for (const each of store.getState().pending.get(RUNTIME_MACRO_IDENTIFIER) ?? []) {
+          if (each === 'tap time') continue
+          if (!left.macros.some((macro) => stepsOf(macro.slot) === each && macro.hasUnsavedChanges)) store.clearPending(RUNTIME_MACRO_IDENTIFIER, each)
+        }
+      }
       return slot
     }, null)
     if (next !== undefined) select(next)
@@ -388,7 +399,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   // The firmware can only overwrite, append and truncate steps, so removing or moving one rewrites everything after it.
   const rewrite = (next: MacroStep[], unchanged: number, editingNext: number | null = null) => {
     setEditing(editingNext)
-    if (slot !== null) edit((macros) => macros.rewriteSteps(slot, next, unchanged))
+    if (slot !== null) edit((macros) => macros.rewriteSteps(slot, next, unchanged), stepsOf(slot))
   }
   const move = (from: number, to: number) => {
     const next = [...steps]
@@ -400,7 +411,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
     if (slot === null) return
     const [before, from] = [steps, slot]
     setEditing(null)
-    void run((macros) => macros.rewriteSteps(from, before.filter((_, each) => each !== index), index).then(() => true), 'steps').then((done) => {
+    void run((macros) => macros.rewriteSteps(from, before.filter((_, each) => each !== index), index).then(() => true), stepsOf(from)).then((done) => {
       if (!done) return
       setRemoved({
         message: `Removed step ${index + 1}.`,
@@ -408,7 +419,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
         undo: () => {
           setSelected(from)
           setEditing(index)
-          edit((macros) => macros.rewriteSteps(from, before, index))
+          edit((macros) => macros.rewriteSteps(from, before, index), stepsOf(from))
         },
       })
     })
@@ -416,7 +427,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const append = (step: MacroStepInit) => {
     if (slot === null) return
     setEditing(steps.length)
-    edit((macros) => macros.appendStep(slot, step))
+    edit((macros) => macros.appendStep(slot, step), stepsOf(slot))
   }
 
   const macro = !timing && slot !== null && summary && detail ? { slot, summary, detail } : null
@@ -432,7 +443,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
               key={each.slot}
               selected={!timing && each.slot === slot}
               onSelect={() => select(each.slot)}
-              detail={`${count(details.get(each.slot)?.steps.length ?? 0, 'step')}${each.hasUnsavedChanges ? ' · not saved yet' : ''}`}
+              detail={`${count(details.get(each.slot)?.steps.length ?? 0, 'step')}${unsaved?.has(stepsOf(each.slot)) ? ' · not saved yet' : ''}`}
             >
               <span className="truncate">{each.name}</span>
             </RailItem>
@@ -631,7 +642,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
             <Inspector
               label="Step"
               title={`Step ${editing + 1} · ${stepWords(step, context).verb}`}
-              subtitle={`${macro.summary.name}${macro.summary.hasUnsavedChanges ? ' · not saved yet' : ''}`}
+              subtitle={`${macro.summary.name}${unsaved?.has(stepsOf(macro.slot)) ? ' · not saved yet' : ''}`}
               footer={
                 <div className="hstack">
                   <button type="button" disabled={busy} onClick={() => removeStep(editing)} className="btn danger">
@@ -640,7 +651,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
                 </div>
               }
             >
-              <StepEditor key={`${macro.slot}:${editing}`} step={step} keyboard={keyboard} layers={layers} busy={busy} onChange={(next) => edit((macros) => macros.setStep(macro.slot, editing, next))} />
+              <StepEditor key={`${macro.slot}:${editing}`} step={step} keyboard={keyboard} layers={layers} busy={busy} onChange={(next) => edit((macros) => macros.setStep(macro.slot, editing, next), stepsOf(macro.slot))} />
             </Inspector>
           ) : (
             <Inspector
