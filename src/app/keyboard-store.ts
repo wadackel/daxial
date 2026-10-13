@@ -97,6 +97,8 @@ export class KeyboardStore {
   /** Bumped by every connect and disconnect, so a connect that was overtaken can tell and back out. */
   private generation = 0
   private queue: Promise<void> = Promise.resolve()
+  /** The error on show came from a read, so the next read may replace it. */
+  private errorFromRead = false
   // The firmware does not count a renamed layer as unsaved and does not undo it on discard, so the
   // names as last known saved are kept here to answer both.
   private savedLayerNames = new Map<number, string>()
@@ -209,7 +211,17 @@ export class KeyboardStore {
     return this.run(async (session) => void (result = await operation(session))).then(() => result)
   }
 
-  /** Resolves once every request queued so far is through. Unlike `use`, it does not touch the error on show. */
+  /**
+   * `use` for a request that only reads: it waits its turn and counts as busy, but leaves the error
+   * on show. A screen reading its data again after a discard must not take down what the discard said.
+   * A read that fails shows its own error, and the next read that works takes that one down.
+   */
+  read<T>(operation: (session: DeviceSession) => Promise<T>): Promise<T | undefined> {
+    let result: T | undefined
+    return this.run(async (session) => void (result = await operation(session)), { keepError: true }).then(() => result)
+  }
+
+  /** Resolves once every request queued so far is through. It does not touch the error on show. */
   settled(): Promise<void> {
     return this.queue
   }
@@ -302,16 +314,20 @@ export class KeyboardStore {
   }
 
   /** Operations run one at a time, each against the state the previous one left. */
-  private run(operation: (session: DeviceSession, keyboard: ConnectedKeyboard) => Promise<void>): Promise<void> {
+  private run(operation: (session: DeviceSession, keyboard: ConnectedKeyboard) => Promise<void>, { keepError = false } = {}): Promise<void> {
     const next = this.queue.then(async () => {
       const { session } = this
       const { keyboard } = this.state
       if (!session || !keyboard) return
-      this.update({ busy: true, error: null })
+      const clears = !keepError || this.errorFromRead
+      this.update(clears ? { busy: true, error: null } : { busy: true })
+      if (clears) this.errorFromRead = false
       try {
         await operation(session, keyboard)
       } catch (error) {
-        if (this.session === session) this.update({ error: message(error) })
+        if (this.session !== session) return
+        this.errorFromRead = keepError
+        this.update({ error: message(error) })
       } finally {
         if (this.session === session) this.update({ busy: false })
       }

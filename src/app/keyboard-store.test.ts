@@ -189,4 +189,24 @@ describe('KeyboardStore', () => {
       vi.useRealTimers()
     }
   })
+
+  it('leaves the error of an earlier write on show while something is only read', async () => {
+    const { store } = await connected()
+    await store.use(async () => {
+      throw new Error('refused')
+    })
+    expect(await store.read(async (session) => session.identity.name)).toBe('dax6')
+    expect(store.getState().error).toBe('refused')
+    await store.read(async () => {
+      throw new Error('unreadable')
+    })
+    expect(store.getState().error).toBe('unreadable')
+    await store.read(async () => undefined)
+    expect(store.getState().error).toBeNull()
+    await store.read(async () => {
+      throw new Error('unreadable')
+    })
+    await store.use(async () => undefined)
+    expect(store.getState().error).toBeNull()
+  })
 })

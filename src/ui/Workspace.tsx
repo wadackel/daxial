@@ -74,7 +74,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     previousTab.current = tab
     if (left !== tab && left !== 'Combos' && left !== 'Gestures') return
     let stale = false
-    void store.use(loadNamed).then((next) => {
+    void store.read(loadNamed).then((next) => {
       if (!stale && next) setNamed(next)
     })
     return () => {
@@ -164,11 +164,16 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       // A field applies on leaving it. What is being typed goes in first, so Save keeps it too; whether
       // there is anything to save is only known once that write is through.
       const field = isTyping(document.activeElement) ? (document.activeElement as HTMLElement) : null
+      const before = store.settled()
       field?.blur()
       field?.focus()
-      void store.settled().then(() => {
-        // A write the keyboard refused must stay on show, not be followed by "saved".
-        if (store.getState().error === null) void store.saveChanges()
+      const queued = store.settled()
+      // Enter applies a field in place, so its write can be on its way with nothing left to queue here.
+      const wrote = queued !== before || store.getState().busy
+      void queued.then(() => {
+        // A write the keyboard refused must stay on show, not be followed by "saved". An error that
+        // was up before is another matter: only a write this key press queued can call the save off.
+        if (!wrote || store.getState().error === null) void store.saveChanges()
       })
     } else if (command && event.shiftKey && key === 'z') {
       event.preventDefault()

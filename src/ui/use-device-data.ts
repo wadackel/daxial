@@ -7,7 +7,7 @@ import type { DeviceSession } from '../device/session'
  * store's revision changes, which is how a shared Save or Discard reaches it.
  *
  * `refresh` reads it again from inside a `store.use` operation. A screen calls it after its own
- * write, in the same operation: a second operation would clear the error the write just raised.
+ * write, in the same operation, so the screen shows what the write left before the keyboard is free.
  */
 export function useDeviceData<T>(
   store: KeyboardStore,
@@ -20,7 +20,7 @@ export function useDeviceData<T>(
 
   useEffect(() => {
     let stale = false
-    void store.use(load).then((next) => {
+    void store.read(load).then((next) => {
       if (!stale && next !== undefined) setData(next)
     })
     return () => {

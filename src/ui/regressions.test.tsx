@@ -883,3 +883,57 @@ describe('what the keyboard is left doing when the app lets go of it', () => {
     await vi.waitFor(() => expect(requests.map(([kind]) => kind)).toContain(0x03))
   })
 })
+
+describe('what an error banner outlives', () => {
+  it('still says why a layer name stayed after Discard', async () => {
+    const user = await connect()
+    await user.click(screen.getByRole('button', { name: 'Rename this layer' }))
+    await user.type(screen.getByRole('textbox', { name: 'Layer name' }), 'Base{Enter}')
+    await screen.findByRole('heading', { name: 'Base' })
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('cannot clear a layer name')
+    // Every screen reads its data again after a discard; none of those reads may take the reason down.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByRole('alert').textContent).toContain('cannot clear a layer name')
+    expect(screen.getByRole('heading', { name: 'Base' })).toBeDefined()
+  })
+
+  it('saves with the shortcut while an earlier refusal is still on show', async () => {
+    const store = new KeyboardStore()
+    const user = userEvent.setup()
+    render(<App store={store} connectors={[fake]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await screen.findByRole('heading', { name: 'dax6' })
+    await user.click(key('Key 1: Q'))
+    await user.keyboard('z')
+    await screen.findByText('Unsaved changes')
+    await store.use(async () => {
+      throw new Error('The keyboard is locked.')
+    })
+    await screen.findByRole('alert')
+    await user.keyboard('{Escape}{Meta>}s{/Meta}')
+    expect(await screen.findByText('All changes saved')).toBeDefined()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('does not save over the refusal of a write that was still on its way when the shortcut was pressed', async () => {
+    const store = new KeyboardStore()
+    const user = userEvent.setup()
+    render(<App store={store} connectors={[fake]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await screen.findByRole('heading', { name: 'dax6' })
+    await user.click(key('Key 1: Q'))
+    await user.keyboard('z')
+    await screen.findByText('Unsaved changes')
+    await store.settled()
+    let refuse = () => {}
+    void store.use(() => new Promise<void>((_, reject) => (refuse = () => reject(new Error('refused')))))
+    await vi.waitFor(() => expect(store.getState().busy).toBe(true))
+    await user.keyboard('{Escape}{Meta>}s{/Meta}')
+    refuse()
+    expect((await screen.findByRole('alert')).textContent).toContain('refused')
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.getByRole('alert').textContent).toContain('refused')
+    expect(screen.getByText('Unsaved changes')).toBeDefined()
+  })
+})
