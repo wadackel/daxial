@@ -200,7 +200,14 @@ export class KeyboardStore {
   /** Takes effect at once, in RAM, like a key binding. */
   setLayerName(layerId: number, name: string): Promise<void> {
     return this.run(async (session, keyboard) => {
-      await session.studio.setLayerName(layerId, name, keyboard.keymap.maxLayerNameLength)
+      try {
+        await session.studio.setLayerName(layerId, name, keyboard.keymap.maxLayerNameLength)
+      } catch (error) {
+        // The keyboard may have taken the name and only its answer was lost: show what it has.
+        const read = await session.studio.getKeymap().catch(() => null)
+        if (read) await this.patchKeymap(session, read)
+        throw error
+      }
       await this.patchKeymap(session, await session.studio.getKeymap())
     })
   }

@@ -149,6 +149,31 @@ describe('KeyboardStore', () => {
     expect(store.getState().error).toContain('cannot clear a layer name')
   })
 
+  it('shows the name the keyboard has when the answer to a rename is lost', async () => {
+    const inner = createFakeKeyboard(seed())
+    // The fake follows the answer to a rename with a notification that there are unsaved changes.
+    let lost = 0
+    const readable = inner.readable.pipeThrough(
+      new TransformStream<Uint8Array, Uint8Array>({ transform: (chunk, controller) => void (lost > 0 ? lost-- : controller.enqueue(chunk)) }),
+    )
+    const store = new KeyboardStore()
+    await store.connect(async () => ({ ...inner, readable }))
+    const keyboard = () => store.getState().keyboard!
+    const { id } = keyboard().keymap.layers[2]
+    vi.useFakeTimers()
+    try {
+      lost = 2
+      const renaming = store.setLayerName(id, 'Symbols')
+      await vi.advanceTimersByTimeAsync(5000)
+      await renaming
+    } finally {
+      vi.useRealTimers()
+    }
+    expect(store.getState().error).toContain('No response')
+    expect(keyboard().keymap.layers[2].name).toBe('Symbols')
+    expect(keyboard().unsaved).toBe(true)
+  })
+
   it('refuses a layer name the firmware would not answer for', async () => {
     const { store, keyboard } = await connected()
     const { id } = keyboard().keymap.layers[2]
