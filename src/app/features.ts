@@ -78,14 +78,15 @@ export const FEATURE_CHANGES: Record<string, FeatureChanges> = {
 }
 
 /**
- * What a feature must stop doing before the app lets go of the port. Sent to every keyboard that has
- * the feature, whatever the screens last did: only the keyboard knows whether it is still reporting,
- * and both requests are harmless when there is nothing to stop.
+ * Sent before the app lets go of the port, to every keyboard that has the feature, whatever the
+ * screens last did: only the keyboard knows whether it is still reporting, and both requests are
+ * harmless when there is nothing to stop.
  */
 export const FEATURE_RELEASE: Record<string, (session: DeviceSession) => Promise<unknown>> = {
   [DAX_GESTURE_IDENTIFIER]: async (session) => {
     const gestures = gestureApi(session)
-    await gestures.setEvents(false)
-    await gestures.cancelCapture()
+    // Each on its own: a refused first request must not keep the second from being sent.
+    await gestures.setEvents(false).catch(() => undefined)
+    await gestures.cancelCapture().catch(() => undefined)
   },
 }

@@ -68,7 +68,12 @@ const RELEASE_MS = 1500
 const release = async (session: DeviceSession, subsystems: readonly string[]) => {
   const stopping = (async () => {
     for (const identifier of subsystems) {
-      if (Object.hasOwn(FEATURE_RELEASE, identifier)) await FEATURE_RELEASE[identifier](session).catch(() => undefined)
+      if (!Object.hasOwn(FEATURE_RELEASE, identifier)) continue
+      try {
+        await FEATURE_RELEASE[identifier](session)
+      } catch {
+        // The port is closed next either way.
+      }
     }
   })()
   let timer: ReturnType<typeof setTimeout> | undefined

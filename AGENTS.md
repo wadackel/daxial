@@ -143,8 +143,8 @@ Found on hardware; each has a guard or a test, so check here before "simplifying
   keyboard. So the app must turn gesture events off before it lets go of the port, and a firmware
   module must not notify at boot. The store does that on every disconnect (`FEATURE_RELEASE`), and the
   Gestures screen when it is left; closing the browser tab with the live view on does not, which is a
-  known gap. `dax6` leaves 108 bytes
-  there at every boot (the default macro, raised by `zmk-feature-runtime-macro`).
+  known gap. `dax6` leaves 108 bytes there at every boot (the default macro, raised by
+  `zmk-feature-runtime-macro`).
 - A settings reset reassigns behavior local ids. Never store a behavior id outside the keyboard;
   read it from the connected keyboard each time.
 - With both halves on USB there are two `usbmodem` ports; only the central answers Studio RPC.
