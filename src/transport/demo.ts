@@ -9,5 +9,5 @@ import { createFakeKeyboard } from './fake-keyboard'
 export async function openDemoKeyboard(): Promise<Transport> {
   const { default: snapshot } = await import('../../fixtures/dax6.snapshot.json')
   const model = fromSnapshot(snapshot as DeviceSnapshot)
-  return createFakeKeyboard(model, defaultFakeSubsystems(model, { macroDefaults: dax6MacroDefaults(model.behaviors) }))
+  return { ...createFakeKeyboard(model, defaultFakeSubsystems(model, { macroDefaults: dax6MacroDefaults(model.behaviors) })), simulated: true }
 }

@@ -245,6 +245,11 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
           <h1 className="text-[15px] font-bold" title={`Serial number ${keyboard.identity.serialNumber}`}>
             {keyboard.identity.name}
           </h1>
+          {keyboard.simulated && (
+            <span className="mark" role="note" aria-label="Demo" title="A simulated keyboard. Changes are lost on reload.">
+              Demo
+            </span>
+          )}
         </div>
         <div
           role="tablist"

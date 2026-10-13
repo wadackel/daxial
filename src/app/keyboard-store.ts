@@ -9,6 +9,8 @@ import { RUNTIME_MACRO_IDENTIFIER, RuntimeMacroApi } from '../subsystems/runtime
 import { FEATURE_CHANGES, FEATURE_RELEASE } from './features'
 
 export interface ConnectedKeyboard extends KeyboardModel {
+  /** No hardware is behind it: the keyboard lives in this page and a reload loses it. */
+  simulated: boolean
   /** Identifiers of the custom subsystems this firmware carries; a feature screen exists per identifier. */
   subsystems: string[]
   /** Edits held in RAM that a power cycle would lose. */
@@ -117,7 +119,8 @@ export class KeyboardStore {
     this.update({ phase: 'connecting', error: null })
     let session: DeviceSession | null = null
     try {
-      session = await DeviceSession.open(await open())
+      const transport = await open()
+      session = await DeviceSession.open(transport)
       const opened = session
       opened.client.onNotification(({ subsystem }) => {
         if (subsystem.case !== 'keymap' || this.session !== opened) return
@@ -137,7 +140,7 @@ export class KeyboardStore {
       if (generation !== this.generation) return void (await opened.close())
       this.session = opened
       this.savedLayerNames = namesOf(model.keymap)
-      this.update({ phase: 'connected', keyboard: { ...model, unsaved, savedKeymap: unsaved ? null : model.keymap, macros, subsystems: opened.subsystemIdentifiers } })
+      this.update({ phase: 'connected', keyboard: { ...model, simulated: transport.simulated === true, unsaved, savedKeymap: unsaved ? null : model.keymap, macros, subsystems: opened.subsystemIdentifiers } })
     } catch (error) {
       await session?.close()
       if (generation === this.generation) this.reset(error instanceof ConnectCancelled ? null : message(error))

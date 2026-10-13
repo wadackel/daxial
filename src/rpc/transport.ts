@@ -4,6 +4,8 @@
  */
 export interface Transport {
   readonly label: string
+  /** The keyboard exists only in this page: no hardware is behind it, and a reload loses it. */
+  readonly simulated?: boolean
   readonly readable: ReadableStream<Uint8Array>
   readonly writable: WritableStream<Uint8Array>
   close(): Promise<void>

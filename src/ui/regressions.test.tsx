@@ -794,6 +794,24 @@ describe('what each screen puts where', () => {
     expect(screen.getByRole('button', { name: 'Step 2: Tap Lang2' })).toBeDefined()
   })
 
+  it('marks the demo keyboard as a demo next to its name, and no other keyboard', async () => {
+    const user = userEvent.setup()
+    const demo: Connector = { id: 'demo', label: 'Demo keyboard', description: 'In memory', open: openDemoKeyboard }
+    const view = render(<App store={new KeyboardStore()} connectors={[demo]} />)
+    await user.click(screen.getByRole('button', { name: /Demo keyboard/ }))
+    const heading = await screen.findByRole('heading', { name: 'dax6' })
+    const mark = screen.getByRole('note', { name: 'Demo', description: 'A simulated keyboard. Changes are lost on reload.' })
+    expect(mark.textContent).toBe('Demo')
+    expect(heading.parentElement!.contains(mark)).toBe(true)
+    expect(heading.contains(mark)).toBe(false)
+    view.unmount()
+
+    render(<App store={new KeyboardStore()} connectors={[fake]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await screen.findByRole('heading', { name: 'dax6' })
+    expect(screen.queryByRole('note')).toBeNull()
+  })
+
   it('counts a step of another macro among what plays a macro, and keeps that macro from being deleted', async () => {
     const user = await connect('Macros')
     for (const name of ['held', 'inner', 'outer']) {

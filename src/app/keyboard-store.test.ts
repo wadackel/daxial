@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { ConnectCancelled } from '../rpc/transport'
+import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { KeyboardStore } from './keyboard-store'
 
@@ -30,6 +31,18 @@ describe('KeyboardStore', () => {
     expect(phases).toEqual(['connecting', 'connected'])
     expect(store.getState().keyboard).toMatchObject({ identity: { name: 'dax6' }, unsaved: false })
     expect(store.getState().keyboard!.encoders).toHaveLength(2)
+  })
+
+  it('says a keyboard that exists only in this page is simulated', async () => {
+    const store = new KeyboardStore()
+    await store.connect(openDemoKeyboard)
+    expect(store.getState().keyboard).toMatchObject({ identity: { name: 'dax6' }, simulated: true })
+  })
+
+  it('does not call a keyboard simulated unless its transport says so', async () => {
+    const store = new KeyboardStore()
+    await store.connect(async () => createFakeKeyboard(seed()))
+    expect(store.getState().keyboard!.simulated).toBe(false)
   })
 
   it('returns to disconnected with the reason when the transport cannot be opened', async () => {
