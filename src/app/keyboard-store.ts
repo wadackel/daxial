@@ -5,8 +5,8 @@ import { BehaviorBindingSchema, type Keymap, KeymapSchema } from '../gen/keymap_
 import type { BindingValue } from '../keymap/params'
 import { ConnectCancelled, type Transport } from '../rpc/transport'
 import type { RsrBindingTarget } from '../subsystems/rsr'
-import { RUNTIME_MACRO_IDENTIFIER, RuntimeMacroApi } from '../subsystems/runtime-macro'
-import { FEATURE_CHANGES, FEATURE_RELEASE } from './features'
+import { RUNTIME_MACRO_IDENTIFIER } from '../subsystems/runtime-macro'
+import { FEATURE_CHANGES, FEATURE_RELEASE, forgetReads, macroApi } from './features'
 
 export interface ConnectedKeyboard extends KeyboardModel {
   /** No hardware is behind it: the keyboard lives in this page and a reload loses it. */
@@ -30,9 +30,8 @@ export interface MacroName {
 }
 
 const loadMacroNames = async (session: DeviceSession): Promise<MacroName[]> => {
-  const channel = session.subsystem(RUNTIME_MACRO_IDENTIFIER)
-  if (!channel) return []
-  const { macros } = await new RuntimeMacroApi(channel).listMacros()
+  if (!session.subsystem(RUNTIME_MACRO_IDENTIFIER)) return []
+  const { macros } = await macroApi(session).listMacros()
   return macros.map(({ slot, name }) => ({ slot, name }))
 }
 
@@ -226,7 +225,7 @@ export class KeyboardStore {
    */
   read<T>(operation: (session: DeviceSession) => Promise<T>): Promise<T | undefined> {
     let result: T | undefined
-    return this.run(async (session) => void (result = await operation(session)), { keepError: true }).then(() => result)
+    return this.run(async (session) => void (result = await operation(session)), { readOnly: true }).then(() => result)
   }
 
   /** Resolves once every request queued so far is through. It does not touch the error on show. */
@@ -322,19 +321,21 @@ export class KeyboardStore {
   }
 
   /** Operations run one at a time, each against the state the previous one left. */
-  private run(operation: (session: DeviceSession, keyboard: ConnectedKeyboard) => Promise<void>, { keepError = false } = {}): Promise<void> {
+  private run(operation: (session: DeviceSession, keyboard: ConnectedKeyboard) => Promise<void>, { readOnly = false } = {}): Promise<void> {
     const next = this.queue.then(async () => {
       const { session } = this
       const { keyboard } = this.state
       if (!session || !keyboard) return
-      const clears = !keepError || this.errorFromRead
+      // What the screens read before a write says nothing about the keyboard after it.
+      if (!readOnly) forgetReads(session)
+      const clears = !readOnly || this.errorFromRead
       this.update(clears ? { busy: true, error: null } : { busy: true })
       if (clears) this.errorFromRead = false
       try {
         await operation(session, keyboard)
       } catch (error) {
         if (this.session !== session) return
-        this.errorFromRead = keepError
+        this.errorFromRead = readOnly
         this.update({ error: message(error) })
       } finally {
         if (this.session === session) this.update({ busy: false })

@@ -39,6 +39,33 @@ export const macroApi = (session: DeviceSession) => {
   return new RuntimeMacroApi(channel)
 }
 
+/** What was read over a connection since the last write to that keyboard. */
+const reads = new WeakMap<DeviceSession, Map<string, Promise<unknown>>>()
+
+/**
+ * A read that several screens need. Asked for again before anything was written to the keyboard, it
+ * answers with what was read then. Every write goes through `KeyboardStore`, which forgets the lot.
+ */
+export const sharedRead =
+  <T>(key: string, load: (session: DeviceSession) => Promise<T>) =>
+  (session: DeviceSession): Promise<T> => {
+    const kept = reads.get(session) ?? new Map<string, Promise<unknown>>()
+    reads.set(session, kept)
+    const known = kept.get(key) as Promise<T> | undefined
+    if (known) return known
+    const reading = load(session)
+    kept.set(key, reading)
+    // A failure is the caller's to report, each time: the next one to ask reads again.
+    reading.catch(() => void (kept.get(key) === reading && kept.delete(key)))
+    return reading
+  }
+
+/** Nothing read before a write can be trusted after it. */
+export const forgetReads = (session: DeviceSession): void => void reads.delete(session)
+
+export const comboSlots = sharedRead('combo-slots', (session) => comboApi(session).listSlots())
+export const gestureConfig = sharedRead('gestures', (session) => gestureApi(session).load())
+
 interface FeatureChanges {
   save(session: DeviceSession): Promise<unknown>
   discard(session: DeviceSession): Promise<unknown>
