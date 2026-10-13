@@ -6,8 +6,24 @@ pilot keyboard is dax6 (`wadackel/zmk-config-dax6`).
 ## Rules that are easy to break
 
 - **The keyboard is the source of truth.** `KeyboardStore` shows only what the
-  keyboard confirmed. Do not keep a second copy of "unsaved" state in the app;
-  ask the firmware (`check_unsaved_changes`) or use its notification.
+  keyboard confirmed. Whether the keymap is unsaved is the firmware's answer
+  (`check_unsaved_changes` and its notification), never the app's guess.
+- **The store remembers only what the firmware cannot tell it**, and each thing
+  it remembers is a copy of what the keyboard confirmed:
+  - `pendingParts`: the features edited in this visit. The firmware has no way
+    to say, across features, whether anything is unsaved, so every feature
+    screen marks its own edits. Where the firmware does report it per item, as
+    for a macro (`hasUnsavedChanges`), the screen shows that and uses it to
+    take the mark down early.
+  - `savedLayerNames`: the firmware does not count a renamed layer as unsaved
+    and a discard does not undo it.
+  - `savedKeymap`: the firmware says whether the keymap is unsaved, not which
+    keys. It is null while that is unknown, which is when a keyboard was found
+    with unsaved edits.
+  - `reconciled`: until a save or a discard went through, nothing says the
+    keyboard holds no unsaved edits, so the app does not claim "All changes
+    saved".
+  Before adding another, check that the firmware really cannot answer.
 - **Keymap edits are RAM until saved; encoder bindings hit flash on write.**
   The two must stay visibly different in the UI (immediate apply + Save/Discard
   versus a draft with an explicit "Write to keyboard").
@@ -56,8 +72,8 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
 - **Keyboard use**: screen shortcuts are window listeners that stand down while a text box has
   focus or a dialog is open, so they work when nothing has focus. A single letter or digit is a
   shortcut only under those conditions. Add a new shortcut to `ShortcutsDialog.tsx` as well.
-- **The keymap never marks which keys are unsaved.** The keyboard only says whether anything is
-  unsaved, and the app keeps no second copy of the saved state to compare against.
+- **A key is marked unsaved when it differs from `savedKeymap`**, the keymap as last known saved.
+  While that is null no key is marked: the keyboard only says whether anything is unsaved.
 - **Two sentences say when a change lasts**, word for word, wherever a screen says it: "Applies at
   once. Save keeps it after a restart." for edits that wait for Save, and "Stored for good as soon
   as it is written. Discard does not undo it." for the ones the keyboard stores itself.
