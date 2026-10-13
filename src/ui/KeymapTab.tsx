@@ -449,7 +449,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
           )}
           {/* Always a line high, so the keyboard stays where it is from one layer to the next. */}
           {!renaming && (
-            <p className="help mt-0.5 min-h-[1lh]">
+            <p className="help mt-0.5 min-h-[1lh] leading-[1.5]">
               {reachedFrom.length > 0 ? (
                 <>
                   Reached from:{' '}
@@ -555,6 +555,17 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                     setAll({ behaviorId: transparent.id, param1: 0, param2: 0 }),
                   )}
                 {none && quickButton('Nothing', 'Does nothing on this layer', '✕', 'X', () => setAll({ behaviorId: none.id, param1: 0, param2: 0 }))}
+                {leadsTo.map((id) => (
+                  <button key={id} type="button" className="act" disabled={busy} onClick={() => goToLayer(id, null)}>
+                    <span className="glyph" aria-hidden="true">
+                      →
+                    </span>
+                    <span>
+                      Go to {labelOf(id)}
+                      <small>Shows the layer this key leads to</small>
+                    </span>
+                  </button>
+                ))}
               </Section>
               <Section title="Or choose">
               <BindingEditor
@@ -566,15 +577,6 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                 disabled={busy}
                 onChange={(next) => void store.setKeyBinding(layer.id, single, next)}
               />
-              {leadsTo.length > 0 && (
-                <div className="hstack flex-wrap">
-                  {leadsTo.map((id) => (
-                    <button key={id} type="button" className="btn sm" onClick={() => goToLayer(id, null)}>
-                      Go to {labelOf(id)}
-                    </button>
-                  ))}
-                </div>
-              )}
               </Section>
               {elsewhere.length > 0 && (
                 <Section title="On other layers">
@@ -623,6 +625,17 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                     setAll({ behaviorId: transparent.id, param1: 0, param2: 0 }),
                   )}
                 {none && quickButton('Nothing', 'Does nothing on this layer', '✕', 'X', () => setAll({ behaviorId: none.id, param1: 0, param2: 0 }))}
+                {leadsTo.map((id) => (
+                  <button key={id} type="button" className="act" disabled={busy} onClick={() => goToLayer(id, null)}>
+                    <span className="glyph" aria-hidden="true">
+                      →
+                    </span>
+                    <span>
+                      Go to {labelOf(id)}
+                      <small>Shows the layer this key leads to</small>
+                    </span>
+                  </button>
+                ))}
               </Section>
               <Section title="Or move what they have">
                 <div className="hstack flex-wrap">

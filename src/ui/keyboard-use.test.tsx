@@ -357,7 +357,7 @@ describe('driving the keymap from the keyboard', () => {
   it('offers to go to the layer a key holds, and shows that layer with no key selected', async () => {
     const user = await connect()
     await user.click(keys().getByRole('button', { name: 'Key 42: Enter, Layer 3' }))
-    await user.click(screen.getByRole('button', { name: 'Go to Layer 3' }))
+    await user.click(screen.getByRole('button', { name: /^Go to Layer 3/ }))
     expect(screen.getByRole('button', { name: 'Layer 3' }).getAttribute('aria-current')).toBe('true')
     expect(keys().queryAllByRole('button', { pressed: true })).toHaveLength(0)
     expect(screen.queryByText('Press the key you want here')).toBeNull()
@@ -385,7 +385,7 @@ describe('driving the keymap from the keyboard', () => {
     expect(screen.getByRole('button', { name: 'Layer 0' }).getAttribute('aria-current')).toBe('true')
     expect(pressed()).toEqual(['Key 42: Enter, Layer 3'])
     expect(screen.queryByText('Press the key you want here')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Go to Layer 3' })).toBeDefined()
+    expect(screen.getByRole('button', { name: /^Go to Layer 3/ })).toBeDefined()
 
     // The focus is on the key, where the arrows and Enter act; a key pressed now is not assigned.
     await waitFor(() => expect(document.activeElement).toBe(keys().getByRole('button', { name: 'Key 42: Enter, Layer 3' })))
