@@ -391,10 +391,10 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
 
         // A discard puts a stored macro's steps back and leaves one that was never stored as it is.
         // The keyboard does not say which this one is: a macro from the firmware's defaults reports
-        // no unsaved changes once anything was discarded, stored or not. Found on a dax6.
+        // no unsaved changes once anything was discarded, stored or not.
         await api.discard()
         expect(await summaryOf()).toMatchObject({ hasUnsavedChanges: false })
-        expect([before.steps.length, before.steps.length + 1]).toContain((await api.getMacro(macro.slot)).steps.length)
+        expect([before, edited]).toContainEqual(await api.getMacro(macro.slot))
       } finally {
         // Cut back by hand, for the macro a discard left as it was.
         await api.setStepCount(macro.slot, before.steps.length).catch(() => undefined)
