@@ -63,7 +63,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
   const [live, setLive] = useState(false)
   const [seen, setSeen] = useState<{ pattern: GestureDirection[]; firedSlot: number | null } | null>(null)
   /** The gesture being redrawn on the trackball, and what has been drawn so far. */
-  const [capture, setCapture] = useState<{ index: number; gesture: Gesture; drawn: GestureDirection[] } | null>(null)
+  const [capture, setCapture] = useState<{ index: number; drawn: GestureDirection[] } | null>(null)
   const [removed, setRemoved] = useState<Removed | null>(null)
   const write = (operation: (api: DaxGestureApi) => Promise<void>) => {
     // Whatever changes next may take the slot the removed gesture had: putting it back is off the table.
@@ -92,8 +92,10 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
         setCapture((current) => current && { ...current, drawn: event.pattern })
         break
       case 'captureDone':
-        if (capture && isValidPattern(event.pattern)) {
-          void write((api) => api.setSlot(capture.index, { ...capture.gesture, pattern: event.pattern }))
+        // The shape goes onto the gesture as it is now: it may have been edited, or removed, while it was drawn.
+        const current = capture ? config?.slots[capture.index] : null
+        if (capture && current && isValidPattern(event.pattern)) {
+          void write((api) => api.setSlot(capture.index, { ...current, pattern: event.pattern }))
         }
         setCapture(null)
         break
@@ -183,8 +185,8 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
     setSeen(null)
     void store.use((session) => connect(session).setEvents(on))
   }
-  const beginCapture = (index: number, gesture: Gesture) => {
-    setCapture({ index, gesture, drawn: [] })
+  const beginCapture = (index: number) => {
+    setCapture({ index, drawn: [] })
     void store.use((session) => connect(session).beginCapture())
   }
   const firedGesture = seen?.firedSlot === null || seen?.firedSlot === undefined ? null : config.slots[seen.firedSlot]
@@ -392,6 +394,11 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                     onClick={() => {
                       const gone = selected
                       setSlotIndex(null)
+                      // A shape still being drawn would land on whatever gesture takes this slot next.
+                      if (capture?.index === gone.index) {
+                        setCapture(null)
+                        void store.use((session) => connect(session).cancelCapture())
+                      }
                       void write((api) => api.setSlot(gone.index, null)).then((done) => {
                         if (!done) return
                         setRemoved({
@@ -466,7 +473,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                   </button>
                 </>
               ) : (
-                <button type="button" className="btn" disabled={busy || capture !== null} onClick={() => beginCapture(selected.index, selected.gesture)}>
+                <button type="button" className="btn" disabled={busy || capture !== null} onClick={() => beginCapture(selected.index)}>
                   Draw it on the trackball
                 </button>
               )}

@@ -6,7 +6,7 @@ import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
-import { DAX_GESTURE_IDENTIFIER } from '../subsystems/dax-gesture'
+import { DAX_GESTURE_IDENTIFIER, packPattern } from '../subsystems/dax-gesture'
 import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
 import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
@@ -832,6 +832,8 @@ describe('what the keyboard is left doing when the app lets go of it', () => {
   /** The gesture subsystem with every request noted, and a capture that waits for `finish` as on hardware. */
   async function gestures() {
     const requests: number[][] = []
+    let finish = () => {}
+    const u32 = (value: number) => [value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff, (value >>> 24) & 0xff]
     const model = fromSnapshot(snapshot as DeviceSnapshot)
     const subsystems = defaultFakeSubsystems(model).map((each): FakeSubsystem => {
       if (each.identifier !== DAX_GESTURE_IDENTIFIER) return each
@@ -839,7 +841,9 @@ describe('what the keyboard is left doing when the app lets go of it', () => {
         identifier: each.identifier,
         handle: (payload, notify) => {
           requests.push([...payload])
-          return payload[0] === 0x02 ? Uint8Array.of(0) : each.handle(payload, notify)
+          if (payload[0] !== 0x02) return each.handle(payload, notify)
+          finish = () => notify(Uint8Array.from([0x04, ...u32(packPattern(['up', 'right']))]))
+          return Uint8Array.of(0)
         },
       }
     })
@@ -847,7 +851,7 @@ describe('what the keyboard is left doing when the app lets go of it', () => {
     render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(model, subsystems) }]} />)
     await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
     await user.click(await screen.findByRole('tab', { name: 'Gestures' }))
-    return { user, requests }
+    return { user, requests, finish: () => finish() }
   }
 
   const beginCapture = async (user: ReturnType<typeof userEvent.setup>) => {
@@ -881,6 +885,27 @@ describe('what the keyboard is left doing when the app lets go of it', () => {
     await user.click(screen.getByRole('button', { name: 'Disconnect' }))
     await screen.findByRole('button', { name: /Fake keyboard/ })
     await vi.waitFor(() => expect(requests.map(([kind]) => kind)).toContain(0x03))
+  })
+
+  it('keeps what the gesture was given to do while its shape was being drawn', async () => {
+    const { user, finish } = await gestures()
+    await beginCapture(user)
+    const editor = within(screen.getByRole('region', { name: 'Gesture' }))
+    await user.selectOptions(editor.getByRole('combobox', { name: 'Behavior' }), 'Bootloader')
+    await screen.findByRole('button', { name: /^Gesture ←: Boot/ })
+    finish()
+    expect((await screen.findByRole('button', { name: /^Gesture ↑ →: / })).getAttribute('aria-label')).toBe('Gesture ↑ →: Boot')
+  })
+
+  it('does not bring back a gesture that was removed while its shape was being drawn', async () => {
+    const { user, requests, finish } = await gestures()
+    await beginCapture(user)
+    await user.click(within(screen.getByRole('region', { name: 'Gesture' })).getByRole('button', { name: 'Remove gesture' }))
+    await screen.findByText('This set has no gestures yet.')
+    await vi.waitFor(() => expect(requests.map(([kind]) => kind)).toContain(0x03))
+    finish()
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(screen.queryAllByRole('button', { name: /^Gesture / })).toHaveLength(0)
   })
 })
 
