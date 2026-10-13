@@ -17,6 +17,7 @@ export type SettingValue = number | boolean | string | Uint8Array
 export interface NumberSetting {
   key: string
   value: number
+  /** Null when the value is the default: the keyboard names the default only while the value is away from it. */
   defaultValue: number | null
   min: number | null
   max: number | null

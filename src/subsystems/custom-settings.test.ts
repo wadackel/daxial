@@ -17,15 +17,18 @@ function connect() {
 }
 
 describe('CustomSettingsApi against the fake', () => {
-  it('reads a number with its default and range', async () => {
-    expect(await connect().getNumber(OWNER, 'cpi')).toEqual({
+  it('reads a number with its range, and with its default once the value is away from it', async () => {
+    const api = connect()
+    expect(await api.getNumber(OWNER, 'cpi')).toEqual({
       key: 'cpi',
       value: 1400,
-      defaultValue: 1400,
+      defaultValue: null,
       min: 608,
       max: 4826,
       unsaved: false,
     })
+    await api.writeNumber(OWNER, 'cpi', 800)
+    expect(await api.getNumber(OWNER, 'cpi')).toMatchObject({ value: 800, defaultValue: 1400 })
   })
 
   it('writes to RAM, reports it unsaved, and reverts on discard', async () => {

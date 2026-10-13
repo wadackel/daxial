@@ -266,14 +266,25 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       expect(cpi).toMatchObject({ unsaved: false, min: expect.any(Number), max: expect.any(Number) })
       expect(cpi.value).toBeGreaterThanOrEqual(cpi.min!)
       expect(cpi.value).toBeLessThanOrEqual(cpi.max!)
+      // The keyboard names the default only while the value is away from it.
+      expect(cpi.defaultValue).not.toBe(cpi.value)
       const next = cpi.value === cpi.min ? cpi.max! : cpi.min!
       try {
         await api.writeNumber(owner, DAX_TRACKBALL_CPI_KEY, next)
-        expect(await api.getNumber(owner, DAX_TRACKBALL_CPI_KEY)).toMatchObject({ value: next, unsaved: true })
+        const fallback = cpi.defaultValue ?? cpi.value
+        expect(await api.getNumber(owner, DAX_TRACKBALL_CPI_KEY)).toMatchObject({
+          value: next,
+          unsaved: true,
+          defaultValue: next === fallback ? null : fallback,
+        })
       } finally {
         await api.discard(owner)
       }
-      expect(await api.getNumber(owner, DAX_TRACKBALL_CPI_KEY)).toMatchObject({ value: cpi.value, unsaved: false })
+      expect(await api.getNumber(owner, DAX_TRACKBALL_CPI_KEY)).toMatchObject({
+        value: cpi.value,
+        unsaved: false,
+        defaultValue: cpi.defaultValue,
+      })
     })
 
     it('applies gesture edits at once and puts the defaults back on discard', async ({ skip }) => {

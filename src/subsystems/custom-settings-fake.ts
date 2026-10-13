@@ -98,7 +98,7 @@ export function createFakeCustomSettings(seed: FakeSetting[], indexOf: (owner: s
           key: entry.key,
           value: wire(entry.live),
           hasUnsavedValue: !same(entry.live, stored(entry)),
-          defaultValue: type.value.requireDefault ? wire(entry.defaultValue) : undefined,
+          defaultValue: type.value.requireDefault && !same(entry.live, entry.defaultValue) ? wire(entry.defaultValue) : undefined,
           meta: type.value.requireMeta
             ? { confidentiality: settings.SettingConfidentiality.RPC_PUBLIC, constraints: range(entry) }
             : undefined,
