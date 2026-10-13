@@ -5,7 +5,7 @@ import { isModifierCode, keyParameterFromEvent } from '../keys/from-event'
 import { describeBinding } from '../keymap/describe'
 import { type BindingValue, paramEditors } from '../keymap/params'
 import { BindingEditor } from './BindingEditor'
-import { describeContext, layerLabels } from './context'
+import { describeContext, type Jump, layerLabels } from './context'
 import { neighborKey, placeBlock } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { Inspector, Kbd, Rail, RailGroup, RailItem, Section, SelectField, TextField, ScreenHead } from './kit'
@@ -24,6 +24,8 @@ interface Props {
   clipboard: Map<number, BindingValue> | null
   onCopy(bindings: Map<number, BindingValue>): void
   onExport(): void
+  /** A key of the layer on show to select, asked for by a command. */
+  jump?: Jump
 }
 
 const ARROWS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const
@@ -40,7 +42,7 @@ export function KeymapTab(props: Props) {
   return <KeymapScreen {...props} layer={layer} />
 }
 
-function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, clipboard, onCopy, onExport }: Props & { layer: Layer }) {
+function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, clipboard, onCopy, onExport, jump }: Props & { layer: Layer }) {
   const layers = layerLabels(keyboard)
   const [selected, setSelected] = useState<number[]>([])
   /** Waiting for the key to assign: since a click on a key, or since Enter. */
@@ -71,6 +73,15 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     setShownLayer(layer.id)
     setListening(false)
     setRenaming(false)
+  }
+  // Selected as after Esc, not as after a click: nobody is about to press the key to assign.
+  const [jumped, setJumped] = useState(0)
+  if (jump && jump.nonce !== jumped) {
+    setJumped(jump.nonce)
+    setSelected([jump.id])
+    setListening(false)
+    setUnknownKey(false)
+    setLeftOut(0)
   }
   // A dialog over the screen ends the wait for a key: what is typed there is not for the key.
   if (suspended && listening) setListening(false)
@@ -247,7 +258,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     } else if (event.key === 'Enter' && selected.length > 0 && !busy && onKeyboard(event.target)) {
       // The focused key would also act on Enter.
       event.preventDefault()
-      // An Enter still held from a button that moved the focus to a key asked for no wait.
+      // An Enter still held from a button or a command that moved the focus to a key asked for no wait.
       if (!event.repeat) startListening()
     } else if ((event.key === 'Backspace' || event.key === 'Delete') && selected.length > 0 && transparent && !busy) {
       event.preventDefault()

@@ -1,5 +1,5 @@
 import type { GetBehaviorDetailsResponse } from '../gen/behaviors_pb.js'
-import { keycodeLabel } from '../keys/keycodes'
+import { baseKeycode, keycodeLabel, MODIFIERS, splitModifiers } from '../keys/keycodes'
 import { humanize } from './names'
 import { accepts, type BindingValue, type ParamDescriptor, type ParamEditor, paramEditors } from './params'
 import { decodeTwoAxis, type TwoAxisKind, twoAxisKind } from './two-axis'
@@ -92,6 +92,27 @@ export function describeBinding(binding: BindingValue, context: DescribeContext)
   const short = SHORT_NAMES[name] ?? humanize(name)
   if (first !== null) return { primary: first, secondary: short, tone: usesLayer ? 'layer' : 'action' }
   return { primary: short, tone: 'action' }
+}
+
+/**
+ * Fuller words for a binding than a legend has room for, to search by and never to show: "PrtSc" is
+ * found as "printscreen", "⇧PgUp" as "page up" and "left shift", a hold-tap also by its behavior.
+ */
+export function bindingKeywords(binding: BindingValue, context: DescribeContext): string {
+  const behavior = context.behaviors.get(binding.behaviorId)
+  if (!behavior) return ''
+  const params = { layerIds: context.layers.map((layer) => layer.id) }
+  const editors = paramEditors(behavior, binding, params)
+  const keyWords = (editor: ParamEditor, value: number) => {
+    if (editor.kind !== 'described') return []
+    if (editor.descriptors.find((descriptor) => accepts(descriptor, value, params))?.valueType.case !== 'hidUsage') return []
+    const { mods } = splitModifiers(value)
+    return [...(baseKeycode(value)?.names ?? []), ...MODIFIERS.filter((modifier) => mods & modifier.bit).map((modifier) => modifier.name)]
+  }
+  return [humanize(behavior.displayName), ...keyWords(editors.param1, binding.param1), ...keyWords(editors.param2, binding.param2)]
+    .join(' ')
+    .replaceAll('_', ' ')
+    .toLowerCase()
 }
 
 /** A binding as words in a list or a heading: what kind, then what. "Hold Layer 7", "Scroll ↑120", "Nothing". */

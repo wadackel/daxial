@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
@@ -43,6 +43,78 @@ describe('the commands', () => {
     rerender(<CommandPalette commands={[command('discard', 'Discard changes'), command('disconnect', 'Disconnect')]} onClose={() => undefined} />)
     await user.keyboard('{Enter}')
     expect(ran).toEqual(['disconnect'])
+  })
+})
+
+describe('finding a key through the commands', () => {
+  const search = async (user: ReturnType<typeof userEvent.setup>, text: string) => {
+    await user.keyboard('{Meta>}k{/Meta}')
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), text)
+  }
+  const options = () => screen.queryAllByRole('option').map((option) => option.textContent)
+
+  it('lists no key until something is typed', async () => {
+    const user = await connect()
+    await user.keyboard('{Meta>}k{/Meta}')
+    expect(options().length).toBeGreaterThan(0)
+    expect(options().filter((text) => text?.includes('Key on '))).toEqual([])
+  })
+
+  it('lists a key by its legend, with its layer, after the commands', async () => {
+    const user = await connect()
+    await search(user, 'shift')
+    // Both halves of a hold-tap, as the keymap shows them.
+    expect(options()).toContain('Space, ShiftKey on Layer 0')
+    await user.clear(screen.getByRole('searchbox', { name: 'Search commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'layer')
+    const listed = options()
+    const firstKey = listed.findIndex((text) => text?.includes('Key on '))
+    expect(firstKey).toBeGreaterThan(0)
+    expect(listed.slice(firstKey).every((text) => text?.includes('Key on '))).toBe(true)
+    // Layer by layer, and by key position within one.
+    expect(listed[firstKey]).toBe('TabKey on Layer 0')
+    expect(listed.indexOf('QKey on Layer 0')).toBeLessThan(listed.indexOf('~Key on Layer 2'))
+  })
+
+  it('finds a key by its full name where the legend is short', async () => {
+    const user = await connect()
+    await search(user, 'backspace')
+    expect(options()).toContain('BkspKey on Layer 0')
+    // The words that are searched are not shown.
+    expect(screen.getByRole('listbox').textContent?.toLowerCase()).not.toContain('backspace')
+  })
+
+  it('leaves out a key that falls through', async () => {
+    const user = await connect()
+    await search(user, '▽')
+    expect(options()).toEqual([])
+    expect(screen.getByText('Nothing matches “▽”.')).toBeDefined()
+  })
+
+  it('goes to the layer of the key with the key selected, and does not wait for a key', async () => {
+    const user = await connect()
+    await search(user, 'f7{Enter}')
+    expect(screen.queryByRole('dialog', { name: 'Commands' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Layer 4' }).getAttribute('aria-current')).toBe('true')
+    expect(pressed()).toEqual(['Key 2: F7'])
+    expect(document.activeElement).toBe(keys().getByRole('button', { name: 'Key 2: F7' }))
+    expect(screen.queryByText('Press the key you want here')).toBeNull()
+    // The Enter that chose it, held long enough to repeat, does not ask for a key either.
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter', code: 'Enter', repeat: true })
+    expect(screen.queryByText('Press the key you want here')).toBeNull()
+    expect(pressed()).toEqual(['Key 2: F7'])
+    await user.keyboard('z')
+    expect(keys().getByRole('button', { name: 'Key 2: F7' })).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+
+    // From another screen, and to another key of the layer already on show.
+    await user.keyboard('{Meta>}]{/Meta}')
+    await search(user, 'f8{Enter}')
+    expect(screen.getByRole('tab', { name: 'Keymap' }).getAttribute('aria-selected')).toBe('true')
+    expect(pressed()).toEqual(['Key 3: F8'])
+    await search(user, 'f9{Enter}')
+    expect(pressed()).toEqual(['Key 4: F9'])
+    expect(screen.queryByText('Press the key you want here')).toBeNull()
   })
 })
 

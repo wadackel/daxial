@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { KEYCODES, withModifiers } from '../keys/keycodes'
-import { describeBinding } from './describe'
+import { bindingKeywords, describeBinding } from './describe'
 import { normalizeBinding, paramEditors } from './params'
 import { decodeTwoAxis, encodeTwoAxis } from './two-axis'
 
@@ -79,6 +79,18 @@ describe('two-axis parameters', () => {
 
   it('encodes back to the same unsigned parameter', () => {
     for (const param of [120, 65416, 7864320, 4287102976]) expect(encodeTwoAxis(decodeTwoAxis(param))).toBe(param)
+  })
+})
+
+describe('bindingKeywords', () => {
+  it('gives the full names of the keys a binding sends, its modifiers and its behavior, in words', () => {
+    expect(bindingKeywords(binding('Key Press', key('PSCRN')), context)).toContain('printscreen')
+    expect(bindingKeywords(binding('Key Press', withModifiers(key('PG_UP'), 0x02)), context)).toMatch(/page up.*left shift/)
+    const holdTap = bindingKeywords(binding('Mod-Tap', key('LSHFT'), key('SPACE')), context)
+    expect(holdTap).toContain('mod-tap')
+    expect(holdTap).toContain('left shift')
+    expect(holdTap).toContain('space')
+    expect(bindingKeywords({ behaviorId: 9999, param1: 0, param2: 0 }, context)).toBe('')
   })
 })
 

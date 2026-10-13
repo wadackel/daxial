@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import { comboApi, gestureApi } from '../app/features'
 import type { DeviceSession } from '../device/session'
+import { bindingKeywords, describeBinding } from '../keymap/describe'
 import type { BindingValue } from '../keymap/params'
 import { DAX_GESTURE_IDENTIFIER } from '../subsystems/dax-gesture'
 import { RIP_IDENTIFIER } from '../subsystems/rip'
@@ -9,7 +10,7 @@ import { isEmptyCombo, RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-co
 import { RUNTIME_MACRO_IDENTIFIER } from '../subsystems/runtime-macro'
 import { CombosTab } from './CombosTab'
 import { type Command, CommandPalette } from './CommandPalette'
-import { type Jump, layerLabels } from './context'
+import { describeContext, type Jump, layerLabels } from './context'
 import { type EncoderEdit, EncodersTab } from './EncodersTab'
 import { FieldEpoch } from './field-epoch'
 import { GesturesTab } from './GesturesTab'
@@ -58,7 +59,7 @@ const isTyping = (target: EventTarget | null) =>
 export function Workspace({ keyboard, store, busy, error, pendingFeatures, reconciled, revision }: Props) {
   const [tab, setShownTab] = useState<Tab>('Keymap')
   const [overlay, setOverlay] = useState<Overlay>(null)
-  const returnFocus = useRef<HTMLElement | null>(null)
+  const returnFocus = useRef<(() => HTMLElement | null) | null>(null)
   const keyDown = useRef(false)
   const layers = layerLabels(keyboard)
   const [keymapLayer, setKeymapLayer] = useState(layers[0]?.id ?? 0)
@@ -110,12 +111,15 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
 
   // A dialog takes the focus; closing it gives the focus back to where it was.
   const openOverlay = (next: Exclude<Overlay, null>) => {
-    if (overlay === null) returnFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    if (overlay === null) {
+      const from = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      returnFocus.current = () => from
+    }
     setOverlay(next)
   }
   useEffect(() => {
     if (overlay !== null) return
-    const restore = () => returnFocus.current?.focus()
+    const restore = () => returnFocus.current?.()?.focus({ preventScroll: true })
     // An Enter that closed the dialog is still down: refocusing now would let the rest of that
     // key press reach the button and open the dialog again. Wait for the key to come up.
     if (!keyDown.current) return restore()
@@ -207,6 +211,30 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     }
   }, [])
 
+  // Every key that does something, by what it does. Only while the commands are open: it reads every binding.
+  const keyCommands = (): Command[] => {
+    const context = describeContext(keyboard)
+    return keyboard.keymap.layers.flatMap((layer, index) =>
+      layer.bindings.flatMap((binding, position) => {
+        const { primary, secondary, tone } = describeBinding(binding, context)
+        if (tone === 'transparent' || tone === 'none' || tone === 'unknown') return []
+        return {
+          id: `key-${layer.id}-${position}`,
+          group: 'Keys',
+          label: [primary, secondary].filter(Boolean).join(', '),
+          detail: `Key on ${layers[index].label}`,
+          keywords: bindingKeywords(binding, context),
+          searchOnly: true,
+          run: () => {
+            setKeymapLayer(layer.id)
+            show('Keymap', position)
+            // The focus goes with the selection, not back to where it was.
+            returnFocus.current = () => document.querySelector<HTMLElement>(`[data-key="${position}"]`)
+          },
+        }
+      }),
+    )
+  }
   const commands: Command[] = [
     ...tabs.map((name) => ({ id: `screen-${name}`, group: 'Go to', label: name, detail: 'Screen', run: () => setTab(name) })),
     ...layers.map((layer, position) => ({
@@ -232,6 +260,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     { id: 'export', group: 'Do', label: 'Export keymap image', detail: 'Every layer as one PNG', run: () => openOverlay('export') },
     { id: 'shortcuts', group: 'Do', label: 'Keyboard shortcuts', shortcut: '?', run: () => openOverlay('shortcuts') },
     { id: 'disconnect', group: 'Do', label: 'Disconnect', run: disconnect },
+    ...(overlay === 'commands' ? keyCommands() : []),
   ]
 
   return (
@@ -306,7 +335,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       )}
 
       {tab === 'Keymap' && (
-        <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} clipboard={keyClipboard} onCopy={setKeyClipboard} onExport={() => openOverlay('export')} />
+        <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} clipboard={keyClipboard} onCopy={setKeyClipboard} onExport={() => openOverlay('export')} jump={jumpTo('Keymap')} />
       )}
       {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} edit={encoderEdit} onEdit={setEncoderEdit} />}
       {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}

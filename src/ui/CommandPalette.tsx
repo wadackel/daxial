@@ -6,6 +6,10 @@ export interface Command {
   group: string
   label: string
   detail?: string
+  /** More words to find it by, which are not shown. */
+  keywords?: string
+  /** Listed only once something is typed: there are too many of its kind to browse. */
+  searchOnly?: boolean
   shortcut?: string
   run(): void
 }
@@ -23,7 +27,8 @@ export function CommandPalette({ commands, onClose }: Props) {
   const matches = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean)
     return commands.filter((command) => {
-      const text = `${command.group} ${command.label} ${command.detail ?? ''}`.toLowerCase()
+      if (command.searchOnly && words.length === 0) return false
+      const text = `${command.group} ${command.label} ${command.detail ?? ''} ${command.keywords ?? ''}`.toLowerCase()
       return words.every((word) => text.includes(word))
     })
   }, [commands, query])
@@ -48,7 +53,7 @@ export function CommandPalette({ commands, onClose }: Props) {
           type="search"
           autoFocus
           value={query}
-          placeholder="Go to a screen or a layer, or do something"
+          placeholder="Go to a screen, a layer or a key, or do something"
           aria-label="Search commands"
           aria-activedescendant={matches[active] ? `command-${matches[active].id}` : undefined}
           onChange={(event) => {
