@@ -1,7 +1,7 @@
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import { describe, expect, it } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
-import type { SubsystemChannel } from '../device/session'
+import type { SubsystemChannel } from './channel'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import * as wire from '../gen/cormoran/zmk/custom_settings/custom_settings_pb.js'
 import { CustomSettingsApi } from './custom-settings'

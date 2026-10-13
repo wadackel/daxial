@@ -15,7 +15,8 @@
     "preview": "vite preview",
     "prepare": "buf generate",
     "bridge": "tsx dev/bridge.ts",
-    "identify": "tsx dev/identify.ts"
+    "identify": "tsx dev/identify.ts",
+    "check:proto": "tsx dev/check-proto.ts"
   },
   "dependencies": {
     "@bufbuild/protobuf": "^2.16.0",

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { SubsystemChannel } from '../device/session'
+import type { SubsystemChannel } from './channel'
 import { type ComboConfig, ComboSource, RuntimeComboApi, SlowReleaseOverride } from './runtime-combo'
 import { createFakeRuntimeCombo, dax6ComboDefaults } from './runtime-combo-fake'
 

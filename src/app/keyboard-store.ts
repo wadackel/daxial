@@ -122,11 +122,9 @@ export class KeyboardStore {
       const transport = await open()
       session = await DeviceSession.open(transport)
       const opened = session
-      opened.client.onNotification(({ subsystem }) => {
-        if (subsystem.case !== 'keymap' || this.session !== opened) return
-        const { notificationType } = subsystem.value
-        if (notificationType.case !== 'unsavedChangesStatusChanged' || !this.state.keyboard) return
-        this.patchKeyboard({ unsaved: notificationType.value || this.namesDiffer(this.state.keyboard.keymap) })
+      opened.studio.onUnsavedChanged((unsaved) => {
+        if (this.session !== opened || !this.state.keyboard) return
+        this.patchKeyboard({ unsaved: unsaved || this.namesDiffer(this.state.keyboard.keymap) })
       })
       opened.client.onClose(() => {
         if (this.session !== opened) return
@@ -200,7 +198,14 @@ export class KeyboardStore {
   /** Takes effect at once, in RAM, like a key binding. */
   setLayerName(layerId: number, name: string): Promise<void> {
     return this.run(async (session, keyboard) => {
-      await session.studio.setLayerName(layerId, name, keyboard.keymap.maxLayerNameLength)
+      try {
+        await session.studio.setLayerName(layerId, name, keyboard.keymap.maxLayerNameLength)
+      } catch (error) {
+        // The keyboard may have taken the name and only its answer was lost: show what it has.
+        const read = await session.studio.getKeymap().catch(() => null)
+        if (read) await this.patchKeymap(session, read)
+        throw error
+      }
       await this.patchKeymap(session, await session.studio.getKeymap())
     })
   }

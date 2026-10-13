@@ -1,6 +1,6 @@
-import { create, fromBinary, type MessageInitShape, toBinary } from '@bufbuild/protobuf'
-import type { SubsystemChannel } from '../device/session'
+import type { MessageInitShape } from '@bufbuild/protobuf'
 import * as macro from '../gen/cormoran/runtime_macro/runtime_macro_pb.js'
+import { oneofCaller, type SubsystemChannel, SubsystemError } from './channel'
 
 export const RUNTIME_MACRO_IDENTIFIER = 'cormoran__runtime_macro'
 
@@ -35,18 +35,15 @@ export interface MacroList {
   maxNameLength: number
 }
 
-export class RuntimeMacroError extends Error {
-  constructor(message: string) {
-    super(`Macro request failed: ${message}`)
-    this.name = 'RuntimeMacroError'
-  }
-}
+const PREFIX = 'Macro request failed: '
+const fail = (reason: string) => new SubsystemError(RUNTIME_MACRO_IDENTIFIER, PREFIX, reason)
 
 /**
  * The firmware refuses a macro with too many actions, one with too many bytes, and one the shared
  * pool has no room for with the same sentence, so the three cannot be told apart.
  */
-export const isMacroOutOfRoom = (error: unknown): boolean => error instanceof RuntimeMacroError && error.message.includes('Macro pool full')
+export const isMacroOutOfRoom = (error: unknown): boolean =>
+  error instanceof SubsystemError && error.subsystem === RUNTIME_MACRO_IDENTIFIER && error.reason.includes('Macro pool full')
 
 const KEY_TAP_SHIFT = 0x80
 
@@ -89,18 +86,16 @@ export function unpackKeyTaps(packed: Uint8Array): string | null {
 const byteLength = (text: string) => new TextEncoder().encode(text).length
 
 const checkName = (name: string) => {
-  if (name === '') throw new RuntimeMacroError('a macro needs a name')
-  if (byteLength(name) > MACRO_LIMITS.nameBytes) throw new RuntimeMacroError(`a name can be at most ${MACRO_LIMITS.nameBytes} bytes`)
+  if (name === '') throw fail('a macro needs a name')
+  if (byteLength(name) > MACRO_LIMITS.nameBytes) throw fail(`a name can be at most ${MACRO_LIMITS.nameBytes} bytes`)
 }
 
 const checkStep = (step: MacroStepInit) => {
   const kind = step.step
   if (kind?.case === 'keyTapSequence' && (kind.value.packedKeys?.length ?? 0) > MACRO_LIMITS.packedKeys) {
-    throw new RuntimeMacroError(`a key sequence holds at most ${MACRO_LIMITS.packedKeys} keys; split it into two steps`)
+    throw fail(`a key sequence holds at most ${MACRO_LIMITS.packedKeys} keys; split it into two steps`)
   }
 }
-
-type RequestType = NonNullable<MessageInitShape<typeof macro.RequestSchema>['requestType']>
 
 /**
  * A macro's steps and the tap time are written to RAM, then persisted by `save` or reverted by
@@ -109,28 +104,28 @@ type RequestType = NonNullable<MessageInitShape<typeof macro.RequestSchema>['req
  * as it is, so a RAM-only create or rename could be neither undone nor trusted to survive.
  */
 export class RuntimeMacroApi {
-  private readonly channel: SubsystemChannel
+  private readonly call: ReturnType<typeof oneofCaller<macro.Request, macro.Response>>
   constructor(channel: SubsystemChannel) {
-    this.channel = channel
+    this.call = oneofCaller({ channel, subsystem: RUNTIME_MACRO_IDENTIFIER, prefix: PREFIX, request: macro.RequestSchema, response: macro.ResponseSchema })
   }
 
   async listMacros(): Promise<MacroList> {
     const response = await this.call({ case: 'listMacros', value: {} })
-    if (response.case !== 'listMacros') throw new RuntimeMacroError('the keyboard sent no macro list')
+    if (response.case !== 'listMacros') throw fail('the keyboard sent no macro list')
     const { macros, maxMacroBytes, maxNameLength } = response.value
     return { macros, maxMacroBytes, maxNameLength }
   }
 
   async getMacro(slot: number): Promise<MacroDetail> {
     const response = await this.call({ case: 'getMacro', value: { slot } })
-    if (response.case !== 'getMacro' || !response.value.macro) throw new RuntimeMacroError('the keyboard sent no macro')
+    if (response.case !== 'getMacro' || !response.value.macro) throw fail('the keyboard sent no macro')
     return response.value.macro
   }
 
   async getGlobalSettings(): Promise<MacroGlobalSettings> {
     const response = await this.call({ case: 'getMacroGlobalSettings', value: {} })
     if (response.case !== 'getMacroGlobalSettings' || !response.value.settings) {
-      throw new RuntimeMacroError('the keyboard sent no global settings')
+      throw fail('the keyboard sent no global settings')
     }
     return response.value.settings
   }
@@ -176,7 +171,7 @@ export class RuntimeMacroApi {
 
   /** Cuts the macro to its first `stepCount` steps, or pads it with zero delays. */
   async setStepCount(slot: number, stepCount: number): Promise<void> {
-    if (stepCount > MACRO_LIMITS.steps) throw new RuntimeMacroError(`a macro holds at most ${MACRO_LIMITS.steps} steps`)
+    if (stepCount > MACRO_LIMITS.steps) throw fail(`a macro holds at most ${MACRO_LIMITS.steps} steps`)
     await this.call({ case: 'setMacroStepCount', value: { slot, stepCount, persist: false } })
   }
 
@@ -194,7 +189,7 @@ export class RuntimeMacroApi {
 
   async setTapMs(tapMs: number): Promise<void> {
     if (!Number.isInteger(tapMs) || tapMs < 0 || tapMs > MACRO_LIMITS.maxTapMs) {
-      throw new RuntimeMacroError(`the tap time must be 0 to ${MACRO_LIMITS.maxTapMs} ms`)
+      throw fail(`the tap time must be 0 to ${MACRO_LIMITS.maxTapMs} ms`)
     }
     await this.call({ case: 'setTapMs', value: { tapMs, persist: false } })
   }
@@ -209,15 +204,8 @@ export class RuntimeMacroApi {
 
   private async slotOf(name: string): Promise<number> {
     const found = (await this.listMacros()).macros.find((each) => each.name === name)
-    if (!found) throw new RuntimeMacroError(`the keyboard does not list "${name}"`)
+    if (!found) throw fail(`the keyboard does not list "${name}"`)
     return found.slot
   }
 
-  private async call(requestType: RequestType) {
-    const request = create(macro.RequestSchema, { requestType })
-    const payload = await this.channel.call(toBinary(macro.RequestSchema, request))
-    const { responseType } = fromBinary(macro.ResponseSchema, payload)
-    if (responseType.case === 'error') throw new RuntimeMacroError(responseType.value.message)
-    return responseType
-  }
 }

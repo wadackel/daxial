@@ -48,11 +48,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
 
     beforeAll(async () => {
       session = await DeviceSession.open(await open())
-      session.client.onNotification(({ subsystem }) => {
-        if (subsystem.case === 'keymap' && subsystem.value.notificationType.case === 'unsavedChangesStatusChanged') {
-          unsavedNotifications.push(subsystem.value.notificationType.value)
-        }
-      })
+      session.studio.onUnsavedChanged((unsaved) => unsavedNotifications.push(unsaved))
       // An earlier visit, or one that was cut short, may have left edits in RAM or events turned on.
       await releaseFeatures()
       await session.studio.discardChanges()

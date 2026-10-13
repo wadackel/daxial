@@ -1,6 +1,6 @@
-import { create, fromBinary, type MessageInitShape, toBinary } from '@bufbuild/protobuf'
-import type { SubsystemChannel } from '../device/session'
+import { fromBinary, type MessageInitShape } from '@bufbuild/protobuf'
 import * as rip from '../gen/cormoran/rip/custom_pb.js'
+import { oneofCaller, refusedAsNull, type SubsystemChannel, SubsystemError } from './channel'
 
 export const RIP_IDENTIFIER = 'cormoran_rip'
 
@@ -24,12 +24,7 @@ export interface ProcessorSettings {
 
 export type ProcessorSetting = keyof ProcessorSettings
 
-export class RipError extends Error {
-  constructor(message: string) {
-    super(`Trackball settings request failed: ${message}`)
-    this.name = 'RipError'
-  }
-}
+const PREFIX = 'Trackball settings request failed: '
 
 type RequestType = NonNullable<MessageInitShape<typeof rip.RequestSchema>['requestType']>
 const { MEMORY } = rip.WriteMode
@@ -64,8 +59,10 @@ const LIST_TIMEOUT_MS = 3000
 
 export class RipApi {
   private readonly channel: SubsystemChannel
+  private readonly call: ReturnType<typeof oneofCaller<rip.Request, rip.Response>>
   constructor(channel: SubsystemChannel) {
     this.channel = channel
+    this.call = oneofCaller({ channel, subsystem: RIP_IDENTIFIER, prefix: PREFIX, request: rip.RequestSchema, response: rip.ResponseSchema })
   }
 
   /**
@@ -95,7 +92,7 @@ export class RipApi {
       clearTimeout(timer)
       unsubscribe()
     }
-    if (received.size < count) throw new RipError(`the keyboard listed ${received.size} of ${count} processors`)
+    if (received.size < count) throw new SubsystemError(RIP_IDENTIFIER, PREFIX, `the keyboard listed ${received.size} of ${count} processors`)
     return [...received.values()].sort((left, right) => left.id - right.id)
   }
 
@@ -105,7 +102,7 @@ export class RipApi {
 
   private async countProcessors(): Promise<number> {
     for (let id = 0; id < MAX_PROCESSORS; id++) {
-      const response = await this.call({ case: 'getInputProcessor', value: { id } }, { missingOk: true })
+      const response = await refusedAsNull(this.call({ case: 'getInputProcessor', value: { id } }))
       if (response?.case !== 'getInputProcessor') return id
     }
     return MAX_PROCESSORS
@@ -128,14 +125,4 @@ export class RipApi {
     await this.call({ case: 'discardAllSettings', value: {} })
   }
 
-  private async call(requestType: RequestType, options: { missingOk?: boolean } = {}) {
-    const request = create(rip.RequestSchema, { requestType })
-    const payload = await this.channel.call(toBinary(rip.RequestSchema, request))
-    const { responseType } = fromBinary(rip.ResponseSchema, payload)
-    if (responseType.case === 'error') {
-      if (options.missingOk) return null
-      throw new RipError(responseType.value.message)
-    }
-    return responseType
-  }
 }
