@@ -518,7 +518,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
                 hint={
                   list.macros.length >= settings.maxEntries
                     ? `Renaming needs one free macro, and all ${settings.maxEntries} are in use. Delete one first.`
-                    : 'Stored for good as soon as it is written. Discard does not undo it. Renaming makes it a new macro. The keys that play it are moved to it, which Save keeps and Discard undoes; choose it again on the combos, gestures and encoder turns that run it.'
+                    : 'Stored for good as soon as it is written. Discard does not undo it. Renaming makes it a new macro. The keys that play it are moved to it, which Save keeps and Discard undoes; choose it again on the combos, gestures, encoder turns and other macros that run it.'
                 }
                 check={(typed) =>
                   typed.trim() === ''
