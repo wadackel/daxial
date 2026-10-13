@@ -6,8 +6,8 @@ import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
-import { fromBinary } from '@bufbuild/protobuf'
-import { type Request as ComboRequest, RequestSchema as ComboRequestSchema } from '../gen/cormoran/runtime_combo/runtime_combo_pb.js'
+import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
+import { type Request as ComboRequest, RequestSchema as ComboRequestSchema, ResponseSchema as ComboResponseSchema } from '../gen/cormoran/runtime_combo/runtime_combo_pb.js'
 import { DAX_GESTURE_IDENTIFIER, packPattern } from '../subsystems/dax-gesture'
 import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
 import { RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
@@ -1007,7 +1007,7 @@ describe('what an error banner outlives', () => {
 
 describe('duplicating a combo', () => {
   /** The Combos screen, with every request that would change a combo noted. */
-  async function combos(maxCombos?: number) {
+  async function combos(maxCombos?: number, refuseNames = false) {
     const writes: ComboRequest['requestType'][] = []
     const model = fromSnapshot(snapshot as DeviceSnapshot)
     const subsystems = defaultFakeSubsystems(model).map((each): FakeSubsystem => {
@@ -1019,6 +1019,9 @@ describe('duplicating a combo', () => {
         handle: (payload, notify) => {
           const { requestType } = fromBinary(ComboRequestSchema, payload)
           if (!/^(get|list)/.test(requestType.case ?? '')) writes.push(requestType)
+          if (refuseNames && requestType.case === 'setComboName') {
+            return toBinary(ComboResponseSchema, create(ComboResponseSchema, { responseType: { case: 'error', value: { message: 'no room for a name' } } }))
+          }
           return combo.handle(payload, notify)
         },
       }
@@ -1114,5 +1117,19 @@ describe('duplicating a combo', () => {
     await user.click(editor().getByRole('button', { name: 'Duplicate' }))
     expect(screen.getByRole('heading', { name: 'to_device' })).toBeDefined()
     expect(writes).toEqual([])
+  })
+
+  it('counts the copy as unsaved and ends the draft when the keyboard takes the combo but not its name', async () => {
+    const { user } = await combos(undefined, true)
+    await user.click(editor().getByRole('button', { name: 'Duplicate' }))
+    await screen.findByRole('heading', { name: 'New combo' })
+    await user.click(key('Key 29: B'))
+    await user.click(key('Key 28: V'))
+    await user.click(editor().getByRole('button', { name: 'Add combo' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('no room for a name')
+    expect(screen.getByText('Unsaved changes')).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Combos · 5 of 8' })).toBeDefined()
+    await user.click(screen.getByRole('button', { name: '+ New combo' }))
+    expect(editor().getByText('No keys yet')).toBeDefined()
   })
 })

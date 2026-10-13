@@ -334,17 +334,21 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                       type="button"
                       className="btn primary"
                       disabled={busy || chosen < COMBO_LIMITS.minKeyPositions}
-                      onClick={() =>
+                      onClick={() => {
+                        let added = false
                         void write(async (combos) => {
                           await combos.setCombo(slot, config)
+                          added = true
+                          // It is on the keyboard from here on: a name refused next must not leave it uncounted as unsaved.
+                          store.markPending(RUNTIME_COMBO_IDENTIFIER)
                           if (drafted.name) await combos.setComboName(slot, drafted.name)
                         }).then(() => {
                           // A combo the keyboard refused is still a draft to correct.
-                          if (store.getState().error !== null) return
+                          if (!added) return
                           setDraft(blankDraft(slot))
                           focusSelected()
                         })
-                      }
+                      }}
                     >
                       Add combo
                     </button>
