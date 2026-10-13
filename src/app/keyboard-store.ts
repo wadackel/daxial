@@ -214,7 +214,7 @@ export class KeyboardStore {
   /**
    * `use` for a request that only reads: it waits its turn and counts as busy, but leaves the error
    * on show. A screen reading its data again after a discard must not take down what the discard said.
-   * A read that fails shows its own error, and the next read that works takes that one down.
+   * A read that fails shows its own error, which the next read takes down as it starts.
    */
   read<T>(operation: (session: DeviceSession) => Promise<T>): Promise<T | undefined> {
     let result: T | undefined
@@ -347,6 +347,7 @@ export class KeyboardStore {
 
   private reset(error: string | null): void {
     this.pendingParts.clear()
+    this.errorFromRead = false
     this.update({ ...DISCONNECTED, error })
   }
 

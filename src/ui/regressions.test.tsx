@@ -936,4 +936,24 @@ describe('what an error banner outlives', () => {
     expect(screen.getByRole('alert').textContent).toContain('refused')
     expect(screen.getByText('Unsaved changes')).toBeDefined()
   })
+
+  it('saves with the shortcut while an earlier refusal is on show and something is being read', async () => {
+    const store = new KeyboardStore()
+    const user = userEvent.setup()
+    render(<App store={store} connectors={[fake]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await screen.findByRole('heading', { name: 'dax6' })
+    await user.click(key('Key 1: Q'))
+    await user.keyboard('z')
+    await screen.findByText('Unsaved changes')
+    await store.use(async () => {
+      throw new Error('The keyboard is locked.')
+    })
+    let finish = () => {}
+    void store.read(() => new Promise<void>((resolve) => (finish = resolve)))
+    await vi.waitFor(() => expect(store.getState().busy).toBe(true))
+    await user.keyboard('{Escape}{Meta>}s{/Meta}')
+    finish()
+    expect(await screen.findByText('All changes saved')).toBeDefined()
+  })
 })

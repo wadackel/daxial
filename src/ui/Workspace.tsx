@@ -164,16 +164,18 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       // A field applies on leaving it. What is being typed goes in first, so Save keeps it too; whether
       // there is anything to save is only known once that write is through.
       const field = isTyping(document.activeElement) ? (document.activeElement as HTMLElement) : null
+      const shown = store.getState().error
       const before = store.settled()
       field?.blur()
       field?.focus()
       const queued = store.settled()
-      // Enter applies a field in place, so its write can be on its way with nothing left to queue here.
-      const wrote = queued !== before || store.getState().busy
       void queued.then(() => {
         // A write the keyboard refused must stay on show, not be followed by "saved". An error that
-        // was up before is another matter: only a write this key press queued can call the save off.
-        if (!wrote || store.getState().error === null) void store.saveChanges()
+        // was already up is another matter. A write queued just now, or one still on its way (Enter
+        // applies a field in place), cleared the error as it started, so a refusal shows as a change.
+        const { error } = store.getState()
+        const refused = error !== null && (queued !== before || error !== shown)
+        if (!refused) void store.saveChanges()
       })
     } else if (command && event.shiftKey && key === 'z') {
       event.preventDefault()
