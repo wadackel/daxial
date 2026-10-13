@@ -369,33 +369,39 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       expect((await api.getGlobalSettings()).tapMs).toBe(settings.tapMs)
     })
 
-    it('reads every listed macro, and reverts a step added to a stored one on discard', async ({ skip }) => {
+    it('reads every listed macro, applies a step added to one at once, and no longer counts it as unsaved after a discard', async ({ skip }) => {
       need(skip, RUNTIME_MACRO_IDENTIFIER)
       const api = macroApi(session)
       const { macros } = await api.listMacros()
       for (const summary of macros) {
         expect(await api.getMacro(summary.slot)).toMatchObject({ slot: summary.slot, name: summary.name, encodedSize: summary.encodedSize })
       }
-      // Discard leaves a macro that was never stored as it is, so only a stored one can be edited and put back.
-      const stored = macros.find((summary) => !summary.hasUnsavedChanges)
-      if (!stored) return skip()
-      const before = await api.getMacro(stored.slot)
-      const summaryOf = async () => (await api.listMacros()).macros.find((summary) => summary.slot === stored.slot)
+      const [macro] = macros
+      // A keyboard with no macro at all has nothing to edit without creating one for good.
+      if (!macro) return skip()
+      const before = await api.getMacro(macro.slot)
+      const summaryOf = async () => (await api.listMacros()).macros.find((summary) => summary.slot === macro.slot)
       try {
-        await api.appendStep(stored.slot, { step: { case: 'delay', value: { delayMs: 100 } } })
-        const edited = await api.getMacro(stored.slot)
+        await api.appendStep(macro.slot, { step: { case: 'delay', value: { delayMs: 100 } } })
+        const edited = await api.getMacro(macro.slot)
         expect(edited.steps).toHaveLength(before.steps.length + 1)
         // An opcode and a one-byte varint.
         expect(edited.encodedSize).toBe(before.encodedSize + 2)
         expect(await summaryOf()).toMatchObject({ hasUnsavedChanges: true })
+
+        // A discard puts a stored macro's steps back and leaves one that was never stored as it is.
+        // The keyboard does not say which this one is: a macro from the firmware's defaults reports
+        // no unsaved changes once anything was discarded, stored or not. Found on a dax6.
         await api.discard()
-        expect(await api.getMacro(stored.slot)).toEqual(before)
         expect(await summaryOf()).toMatchObject({ hasUnsavedChanges: false })
+        expect([before.steps.length, before.steps.length + 1]).toContain((await api.getMacro(macro.slot)).steps.length)
       } finally {
-        // Only after the discard was judged: if the macro was not stored after all, a discard leaves the step in place.
-        await api.setStepCount(stored.slot, before.steps.length).catch(() => undefined)
+        // Cut back by hand, for the macro a discard left as it was.
+        await api.setStepCount(macro.slot, before.steps.length).catch(() => undefined)
         await api.discard()
       }
+      expect(await api.getMacro(macro.slot)).toEqual(before)
+      expect(await summaryOf()).toMatchObject({ hasUnsavedChanges: false })
     })
   })
 }
