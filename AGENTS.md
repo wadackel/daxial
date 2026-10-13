@@ -24,6 +24,12 @@ pilot keyboard is dax6 (`wadackel/zmk-config-dax6`).
     keyboard holds no unsaved edits, so the app does not claim "All changes
     saved".
   Before adding another, check that the firmware really cannot answer.
+- **Every write to the keyboard goes through `KeyboardStore`** (`use`, or one of its own
+  operations), and a request that changes nothing goes through `read`. What several screens read,
+  such as the combos and the gestures (`sharedRead` in `src/app/features.ts`), is read once and
+  kept until the next write; the store forgets it when a write starts. A write that bypassed the
+  store would leave the screens showing what was read before it, and a read sent through `use`
+  makes every screen read again.
 - **Keymap edits are RAM until saved; encoder bindings hit flash on write.**
   The two must stay visibly different in the UI (immediate apply + Save/Discard
   versus a draft with an explicit "Write to keyboard").
