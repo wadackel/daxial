@@ -115,6 +115,21 @@ export function bindingKeywords(binding: BindingValue, context: DescribeContext)
     .toLowerCase()
 }
 
+/** The layers a binding's parameters name, each once. */
+export function layersOf(binding: BindingValue, context: DescribeContext): number[] {
+  const behavior = context.behaviors.get(binding.behaviorId)
+  if (!behavior) return []
+  const params = { layerIds: context.layers.map((layer) => layer.id) }
+  const editors = paramEditors(behavior, binding, params)
+  const named = (['param1', 'param2'] as const).flatMap((slot) => {
+    const editor = editors[slot]
+    if (editor.kind !== 'described') return []
+    const match = editor.descriptors.find((descriptor) => accepts(descriptor, binding[slot], params))
+    return match?.valueType.case === 'layerId' ? [binding[slot]] : []
+  })
+  return [...new Set(named)]
+}
+
 /** A binding as words in a list or a heading: what kind, then what. "Hold Layer 7", "Scroll ↑120", "Nothing". */
 export function bindingPhrase(binding: BindingValue, context: DescribeContext): string {
   return phraseOf(describeBinding(binding, context))

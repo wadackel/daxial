@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { Layer } from '../gen/keymap_pb.js'
 import { isModifierCode, keyParameterFromEvent } from '../keys/from-event'
-import { describeBinding } from '../keymap/describe'
+import { describeBinding, layersOf } from '../keymap/describe'
 import { type BindingValue, paramEditors } from '../keymap/params'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, layerLabels } from './context'
@@ -178,11 +178,17 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     setListening(false)
     setRenaming(true)
   }
-  const goToLayer = (layerId: number, position: number) => {
+  /** Shows a layer with one key selected, or with none: the layer as a whole. */
+  const goToLayer = (layerId: number, position: number | null) => {
+    setSelected(position === null ? [] : [position])
+    setLeftOut(0)
+    setListening(false)
     onLayerChange(layerId)
-    // The row that was chosen names the layer now on show, so it goes away; the focus goes to the key rather than nowhere.
+    // What was chosen goes away with the layer it was on; the focus goes to the key, or to the layer's name, rather than nowhere.
     requestAnimationFrame(() => {
-      if (document.activeElement === document.body) screen.current?.querySelector<HTMLElement>(`[data-key="${position}"]`)?.focus({ preventScroll: true })
+      if (document.activeElement !== document.body) return
+      const target = position === null ? '.rail .row.on' : `[data-key="${position}"]`
+      screen.current?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true })
     })
   }
   const copyFromLayer = (sourceId: number) => {
@@ -336,6 +342,23 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
           const there = other.bindings[single]
           return other.id === layer.id || !there ? [] : [{ id: other.id, label: layers[index].label, ...describeBinding(there, context) }]
         })
+  const labelOf = (layerId: number) => layers.find((each) => each.id === layerId)?.label ?? ''
+  // A key that toggles the layer it sits on leads nowhere else.
+  const leadsTo = binding ? layersOf(binding, context).filter((id) => id !== layer.id) : []
+  const reachedFrom = keyboard.keymap.layers.flatMap((other) =>
+    other.id === layer.id
+      ? []
+      : other.bindings.flatMap((there, position) => {
+          const named = layersOf(there, context)
+          if (!named.includes(layer.id)) return []
+          const { primary, secondary } = describeBinding(there, context)
+          // The layer's own name says nothing here: every key in this list leads to it.
+          const targets = named.map(labelOf)
+          const legend = [primary, secondary].filter((part) => part && !targets.includes(part)).join(' ') || 'Key'
+          return [{ layerId: other.id, label: labelOf(other.id), position, legend }]
+        }),
+  )
+  const isBase = keyboard.keymap.layers[0]?.id === layer.id
   const quickButton = (label: string, hint: string, glyph: string, shortcut: string, onClick: () => void, disabled = false) => (
     <button type="button" className="act" disabled={busy || disabled} onClick={onClick}>
       <span className="glyph" aria-hidden="true">
@@ -423,6 +446,26 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
             >
               Click a key and press the one you want, or drag across several to change them together.
             </ScreenHead>
+          )}
+          {/* Always a line high, so the keyboard stays where it is from one layer to the next. */}
+          {!renaming && (
+            <p className="help mt-0.5 min-h-[1lh]">
+              {reachedFrom.length > 0 ? (
+                <>
+                  Reached from:{' '}
+                  {reachedFrom.map((from, index) => (
+                    <span key={`${from.layerId}:${from.position}`}>
+                      {index > 0 && ', '}
+                      <button type="button" className="jump" onClick={() => goToLayer(from.layerId, from.position)}>
+                        <span className="mono">{from.legend}</span> on {from.label}
+                      </button>
+                    </span>
+                  ))}
+                </>
+              ) : (
+                !isBase && 'No key leads here.'
+              )}
+            </p>
           )}
         </div>
         <KeyboardView
@@ -523,6 +566,15 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                 disabled={busy}
                 onChange={(next) => void store.setKeyBinding(layer.id, single, next)}
               />
+              {leadsTo.length > 0 && (
+                <div className="hstack flex-wrap">
+                  {leadsTo.map((id) => (
+                    <button key={id} type="button" className="btn sm" onClick={() => goToLayer(id, null)}>
+                      Go to {labelOf(id)}
+                    </button>
+                  ))}
+                </div>
+              )}
               </Section>
               {elsewhere.length > 0 && (
                 <Section title="On other layers">

@@ -354,6 +354,59 @@ describe('driving the keymap from the keyboard', () => {
     expect(pressed()[0]).toMatch(/^Key 2: /)
   })
 
+  it('offers to go to the layer a key holds, and shows that layer with no key selected', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 42: Enter, Layer 3' }))
+    await user.click(screen.getByRole('button', { name: 'Go to Layer 3' }))
+    expect(screen.getByRole('button', { name: 'Layer 3' }).getAttribute('aria-current')).toBe('true')
+    expect(keys().queryAllByRole('button', { pressed: true })).toHaveLength(0)
+    expect(screen.queryByText('Press the key you want here')).toBeNull()
+    expect(screen.queryByRole('button', { name: /^Go to / })).toBeNull()
+
+    // The button is gone with the selection; the focus is on the layer it named, not nowhere.
+    await waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Layer 3' })))
+  })
+
+  it('offers no layer to go to for a key that uses none', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    expect(screen.getByRole('region', { name: 'Or choose' })).toBeDefined()
+    expect(screen.queryByRole('button', { name: /^Go to / })).toBeNull()
+    await user.click(keys().getByRole('button', { name: 'Key 40: Space, Shift' }))
+    expect(screen.queryByRole('button', { name: /^Go to / })).toBeNull()
+  })
+
+  it('lists under a layer\'s heading the keys that lead to it, and goes to one with that key selected and no wait for a key', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('{Escape}{Escape}3')
+    expect(screen.getByText(/^Reached from:/).textContent).toBe('Reached from: Enter on Layer 0')
+    await user.click(screen.getByRole('button', { name: 'Enter on Layer 0' }))
+    expect(screen.getByRole('button', { name: 'Layer 0' }).getAttribute('aria-current')).toBe('true')
+    expect(pressed()).toEqual(['Key 42: Enter, Layer 3'])
+    expect(screen.queryByText('Press the key you want here')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Go to Layer 3' })).toBeDefined()
+
+    // The focus is on the key, where the arrows and Enter act; a key pressed now is not assigned.
+    await waitFor(() => expect(document.activeElement).toBe(keys().getByRole('button', { name: 'Key 42: Enter, Layer 3' })))
+    await user.keyboard('z')
+    expect(keys().getByRole('button', { name: 'Key 42: Enter, Layer 3' })).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+
+    // A key that only holds a layer is called by what it does, not by the layer it leads to.
+    await user.keyboard('{Escape}7')
+    expect(screen.getByText(/^Reached from:/).textContent).toBe('Reached from: Hold on Layer 4')
+  })
+
+  it('says nothing of the kind on the base layer, and says so on a layer no key leads to', async () => {
+    const user = await connect()
+    expect(screen.queryByText(/^Reached from:/)).toBeNull()
+    expect(screen.queryByText('No key leads here.')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Layer 1' }))
+    expect(screen.getByText('No key leads here.')).toBeDefined()
+    expect(screen.queryByText(/^Reached from:/)).toBeNull()
+  })
+
   it('opens the keymap image from the commands and from the keymap, and closes it on Escape', async () => {
     // jsdom has no canvas to draw on; the picture itself is checked where it is laid out.
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)

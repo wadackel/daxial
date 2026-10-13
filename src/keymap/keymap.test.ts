@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { KEYCODES, withModifiers } from '../keys/keycodes'
-import { bindingKeywords, describeBinding } from './describe'
+import { bindingKeywords, describeBinding, layersOf } from './describe'
 import { normalizeBinding, paramEditors } from './params'
 import { decodeTwoAxis, encodeTwoAxis } from './two-axis'
 
@@ -114,6 +114,14 @@ describe('describeBinding', () => {
 
   it('shows a layer action with a short behavior name', () => {
     expect(describeIt('Momentary Layer', layerIds[3])).toEqual({ primary: 'Layer 3', secondary: 'Hold', tone: 'layer' })
+  })
+
+  it('names the layers a binding uses, each once, and none for a binding that uses no layer', () => {
+    expect(layersOf(binding('Layer-Tap', layerIds[3], key('ENTER')), context)).toEqual([layerIds[3]])
+    expect(layersOf(binding('Momentary Layer', layerIds[7]), context)).toEqual([layerIds[7]])
+    expect(layersOf(binding('Key Press', key('A')), context)).toEqual([])
+    expect(layersOf(binding('Mod-Tap', key('LSHFT'), key('Z')), context)).toEqual([])
+    expect(layersOf(binding('Transparent'), context)).toEqual([])
   })
 
   it('names a constant parameter and marks transparent and empty keys', () => {
