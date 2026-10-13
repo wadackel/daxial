@@ -119,7 +119,7 @@ To check something that needs a hand on the keyboard (gesture recognition, drawi
 
 | Path | Source | Update with |
 |---|---|---|
-| `proto/` | See `proto/README.md` for upstream commits | Copy from the firmware workspace, update the table |
+| `proto/` | See `proto/README.md` for upstream commits | Copy from the firmware workspace, update the table. `pnpm check:proto <firmware workspace>` says what differs |
 | `src/gen/` | `proto/` | `pnpm generate` (not committed) |
 | `src/keys/keycodes.gen.json` | ZMK `keys.h`, evaluated by the C compiler | `pnpm exec tsx dev/generate-keycodes.ts <zmk checkout> src/keys/keycodes.gen.json` |
 | `fixtures/*.snapshot.json` | A connected keyboard | `pnpm snapshot <file>` |

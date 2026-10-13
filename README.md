@@ -43,6 +43,7 @@ are drafted in the app and stored the moment they are written.
 | `pnpm test:device` | The same contract against the keyboard on USB (read and RAM-only steps) |
 | `DAXIAL_FLASH_WRITES=1 pnpm test:device` | Also the steps that write to flash; each restores what it changed |
 | `pnpm verify:device` | Walk every feature subsystem on the keyboard on USB: read, one RAM-only change, read back, discard |
+| `pnpm check:proto <firmware workspace>` | Compare the vendored protobuf definitions with the ones a firmware workspace is built from |
 | `pnpm identify` | Print the connected keyboard's name and the custom subsystems its firmware carries |
 | `pnpm snapshot fixtures/<name>.snapshot.json` | Record a connected keyboard's state as the fake keyboard's seed |
 | `pnpm exec tsx dev/watch-gestures.ts [seconds] [captures]` | Print the gestures the keyboard recognizes for a while, then record drawn patterns, for checking with a hand on the trackball |

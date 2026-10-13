@@ -16,6 +16,7 @@
     "prepare": "buf generate",
     "bridge": "tsx dev/bridge.ts",
     "identify": "tsx dev/identify.ts",
+    "check:proto": "tsx dev/check-proto.ts",
     "verify:device": "tsx dev/verify-features.ts"
   },
   "dependencies": {

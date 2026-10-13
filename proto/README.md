@@ -15,4 +15,8 @@ pilot firmware (dax6) is built against; update the copy and this table together.
 `*.options` files are nanopb size limits. The app does not compile them, but
 they are the firmware-side maximums a request must stay within.
 
+After the firmware's module revisions change, run `pnpm check:proto <firmware workspace>` (the
+zmk-config checkout, after `west update`). It compares every file here with the one the firmware is
+built from, and the commits above with what is checked out there.
+
 Regenerate TypeScript with `pnpm generate`.
