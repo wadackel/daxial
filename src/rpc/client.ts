@@ -41,6 +41,14 @@ export class TimeoutError extends Error {
   }
 }
 
+/** Something came back while the request waited, but not an answer this app can read. */
+export class UnreadableResponseError extends Error {
+  constructor() {
+    super('The keyboard answered with something this app cannot read. The firmware and the app may be out of step.')
+    this.name = 'UnreadableResponseError'
+  }
+}
+
 export class ClosedError extends Error {
   constructor(cause?: unknown) {
     super('The connection to the keyboard is closed', { cause })
@@ -50,6 +58,8 @@ export class ClosedError extends Error {
 
 interface Pending {
   id: number
+  /** A frame that could not be read arrived while this request waited. */
+  unreadable: boolean
   resolve(response: RequestResponse): void
   reject(error: Error): void
 }
@@ -117,8 +127,9 @@ export class RpcClient {
 
     const response = await new Promise<RequestResponse>((resolve, reject) => {
       const timer = setTimeout(() => {
+        const unreadable = this.pending?.unreadable
         this.pending = null
-        reject(new TimeoutError(this.timeoutMs))
+        reject(unreadable ? new UnreadableResponseError() : new TimeoutError(this.timeoutMs))
       }, this.timeoutMs)
       const settle = () => {
         clearTimeout(timer)
@@ -126,6 +137,7 @@ export class RpcClient {
       }
       this.pending = {
         id,
+        unreadable: false,
         resolve: (value) => {
           settle()
           resolve(value)
@@ -167,13 +179,24 @@ export class RpcClient {
     try {
       type = fromBinary(ResponseSchema, frame).type
     } catch {
-      return
+      return this.unreadable(frame)
     }
+    // A oneof member this app does not know decodes without an error, to nothing.
+    if (type.case === undefined) return this.unreadable(frame)
     if (type.case === 'notification') {
       for (const listener of this.notificationListeners) isolate(() => listener(type.value))
     } else if (type.case === 'requestResponse' && this.pending?.id === type.value.requestId) {
       this.pending.resolve(type.value)
     }
+  }
+
+  /**
+   * The waiting request is not failed here: the frame may have been a notification or what an
+   * earlier session left in the pipe, and the real answer may still follow.
+   */
+  private unreadable(frame: Uint8Array): void {
+    console.warn(`The keyboard sent a frame of ${frame.length} bytes that is not a Studio response.`)
+    if (this.pending) this.pending.unreadable = true
   }
 
   /**

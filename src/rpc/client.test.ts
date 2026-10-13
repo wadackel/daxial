@@ -4,7 +4,7 @@ import * as core from '../gen/core_pb.js'
 import * as keymap from '../gen/keymap_pb.js'
 import { ErrorConditions, ResponseSchema as MetaResponseSchema } from '../gen/meta_pb.js'
 import * as studio from '../gen/studio_pb.js'
-import { ClosedError, MetaError, type RequestBody, RpcClient, TimeoutError } from './client'
+import { ClosedError, MetaError, type RequestBody, RpcClient, TimeoutError, UnreadableResponseError } from './client'
 import { encodeFrame, FrameDecoder } from './framing'
 import type { Transport } from './transport'
 
@@ -38,9 +38,16 @@ function scriptedTransport() {
     notify(subsystem: studio.Notification['subsystem']) {
       send({ case: 'notification', value: create(studio.NotificationSchema, { subsystem }) })
     },
+    /** A frame whose payload is not a Studio response. */
+    sendRaw: (payload: Uint8Array) => output.enqueue(encodeFrame(payload)),
     end: () => output.close(),
   }
 }
+
+/** A varint that never ends: the decoder throws on it. */
+const GARBAGE = Uint8Array.of(0xff, 0xff, 0xff)
+/** Decodes without an error, to a response that is neither an answer nor a notification. */
+const EMPTY = new Uint8Array()
 
 const lockStateRequest: RequestBody = {
   case: 'core',
@@ -98,6 +105,55 @@ describe('RpcClient', () => {
     expect(response.case === 'core' && response.value.responseType.value).toBe(
       core.LockState.ZMK_STUDIO_CORE_LOCK_STATE_UNLOCKED,
     )
+  })
+
+  describe('a frame it cannot read', () => {
+    let warn: ReturnType<typeof vi.spyOn>
+    beforeEach(() => void (warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)))
+    afterEach(() => warn.mockRestore())
+
+    it.each([
+      ['does not decode', GARBAGE],
+      ['decodes to nothing', EMPTY],
+    ])('that %s is named as the cause when the request then times out', async (_, payload) => {
+      const device = scriptedTransport()
+      const client = new RpcClient(device.transport, { timeoutMs: 100 })
+      const call = client.call(lockStateRequest)
+      const result = expect(call).rejects.toBeInstanceOf(UnreadableResponseError)
+      await flush()
+      device.sendRaw(payload)
+      await vi.advanceTimersByTimeAsync(100)
+      await result
+      expect(warn).toHaveBeenCalledTimes(1)
+    })
+
+    it('does not fail a request whose answer follows it, nor mark the next request', async () => {
+      const device = scriptedTransport()
+      const client = new RpcClient(device.transport, { timeoutMs: 100 })
+      const call = client.call(lockStateRequest)
+      await flush()
+      device.sendRaw(GARBAGE)
+      device.respond(device.requests[0].requestId, lockState(core.LockState.ZMK_STUDIO_CORE_LOCK_STATE_UNLOCKED))
+      await expect(call).resolves.toMatchObject({ case: 'core' })
+
+      const next = client.call(lockStateRequest)
+      const nextResult = expect(next).rejects.toBeInstanceOf(TimeoutError)
+      await vi.advanceTimersByTimeAsync(100)
+      await nextResult
+      expect(warn).toHaveBeenCalledTimes(1)
+    })
+
+    it('that arrives while nothing is asked is not blamed on the next request', async () => {
+      const device = scriptedTransport()
+      const client = new RpcClient(device.transport, { timeoutMs: 100 })
+      device.sendRaw(GARBAGE)
+      await flush()
+      const call = client.call(lockStateRequest)
+      const result = expect(call).rejects.toBeInstanceOf(TimeoutError)
+      await vi.advanceTimersByTimeAsync(100)
+      await result
+      expect(warn).toHaveBeenCalledTimes(1)
+    })
   })
 
   it('reports a firmware-level refusal as MetaError, including the zero-valued GENERIC', async () => {
