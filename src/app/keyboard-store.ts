@@ -6,7 +6,7 @@ import type { BindingValue } from '../keymap/params'
 import { ConnectCancelled, type Transport } from '../rpc/transport'
 import type { RsrBindingTarget } from '../subsystems/rsr'
 import { RUNTIME_MACRO_IDENTIFIER, RuntimeMacroApi } from '../subsystems/runtime-macro'
-import { FEATURE_CHANGES } from './features'
+import { FEATURE_CHANGES, FEATURE_RELEASE } from './features'
 
 export interface ConnectedKeyboard extends KeyboardModel {
   /** Identifiers of the custom subsystems this firmware carries; a feature screen exists per identifier. */
@@ -59,6 +59,21 @@ const DISCONNECTED: StoreState = {
   revision: 0,
   busy: false,
   error: null,
+}
+
+/** A keyboard that has stopped answering must not hold a disconnect for the client's whole timeout. */
+const RELEASE_MS = 1500
+
+/** Best effort: a keyboard that is already gone, or refuses, is disconnected all the same. */
+const release = async (session: DeviceSession, subsystems: readonly string[]) => {
+  const stopping = (async () => {
+    for (const identifier of subsystems) {
+      if (Object.hasOwn(FEATURE_RELEASE, identifier)) await FEATURE_RELEASE[identifier](session).catch(() => undefined)
+    }
+  })()
+  let timer: ReturnType<typeof setTimeout> | undefined
+  await Promise.race([stopping, new Promise<void>((resolve) => (timer = setTimeout(resolve, RELEASE_MS)))])
+  clearTimeout(timer)
 }
 
 const namesOf = (keymap: Keymap) => new Map(keymap.layers.map((layer) => [layer.id, layer.name]))
@@ -125,9 +140,12 @@ export class KeyboardStore {
   async disconnect(): Promise<void> {
     this.generation++
     const { session } = this
+    const subsystems = this.state.keyboard?.subsystems ?? []
     this.session = null
     this.reset(null)
-    await session?.close()
+    if (!session) return
+    await release(session, subsystems)
+    await session.close()
   }
 
   /** The macros screen reads the list anyway and hands it over, so the other screens show current names. */

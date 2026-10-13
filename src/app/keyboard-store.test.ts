@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { ConnectCancelled } from '../rpc/transport'
@@ -167,5 +167,26 @@ describe('KeyboardStore', () => {
     const { store } = await connected()
     await store.disconnect()
     expect(store.getState()).toMatchObject({ phase: 'disconnected', keyboard: null, busy: false, error: null, pendingFeatures: false })
+  })
+
+  it('does not wait out a keyboard that stopped answering before it disconnects', async () => {
+    const inner = createFakeKeyboard(seed())
+    let silent = false
+    const forward = inner.writable.getWriter()
+    const transport = { ...inner, writable: new WritableStream<Uint8Array>({ write: async (chunk) => void (silent || (await forward.write(chunk))) }) }
+    const store = new KeyboardStore()
+    await store.connect(async () => transport)
+    silent = true
+    vi.useFakeTimers()
+    try {
+      let done = false
+      const disconnecting = store.disconnect().then(() => (done = true))
+      expect(store.getState().phase).toBe('disconnected')
+      await vi.advanceTimersByTimeAsync(1600)
+      expect(done).toBe(true)
+      await disconnecting
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

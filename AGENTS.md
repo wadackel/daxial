@@ -141,8 +141,9 @@ Found on hardware; each has a guard or a test, so check here before "simplifying
 - Studio notifications raised while no program holds the serial port open pile up in the firmware's
   256-byte transmit buffer, and the firmware waits forever once it is full, which stops the whole
   keyboard. So the app must turn gesture events off before it lets go of the port, and a firmware
-  module must not notify at boot. The Gestures screen turns them off when it unmounts; closing the
-  browser tab with the live view on does not, which is a known gap. `dax6` leaves 108 bytes
+  module must not notify at boot. The store does that on every disconnect (`FEATURE_RELEASE`), and the
+  Gestures screen when it is left; closing the browser tab with the live view on does not, which is a
+  known gap. `dax6` leaves 108 bytes
   there at every boot (the default macro, raised by `zmk-feature-runtime-macro`).
 - A settings reset reassigns behavior local ids. Never store a behavior id outside the keyboard;
   read it from the connected keyboard each time.

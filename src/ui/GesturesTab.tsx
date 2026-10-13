@@ -127,6 +127,18 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
     return () => void store.use((session) => connect(session).setEvents(false))
   }, [live, store])
 
+  // A capture left waiting would hold the pointer still until the keyboard gives up on it.
+  const captureWaits = useRef(false)
+  useEffect(() => {
+    captureWaits.current = capture !== null
+  }, [capture])
+  useEffect(
+    () => () => {
+      if (captureWaits.current) void store.use((session) => connect(session).cancelCapture())
+    },
+    [store],
+  )
+
   if (!config) return <p className="p-6 text-sm text-fg-muted">Reading gesture settings…</p>
   if (config.profiles.length === 0) {
     return <p className="p-6 text-sm text-fg-muted">This firmware declares no gesture sets.</p>

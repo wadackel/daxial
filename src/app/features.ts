@@ -76,3 +76,16 @@ export const FEATURE_CHANGES: Record<string, FeatureChanges> = {
     discard: (session) => macroApi(session).discard(),
   },
 }
+
+/**
+ * What a feature must stop doing before the app lets go of the port. Sent to every keyboard that has
+ * the feature, whatever the screens last did: only the keyboard knows whether it is still reporting,
+ * and both requests are harmless when there is nothing to stop.
+ */
+export const FEATURE_RELEASE: Record<string, (session: DeviceSession) => Promise<unknown>> = {
+  [DAX_GESTURE_IDENTIFIER]: async (session) => {
+    const gestures = gestureApi(session)
+    await gestures.setEvents(false)
+    await gestures.cancelCapture()
+  },
+}

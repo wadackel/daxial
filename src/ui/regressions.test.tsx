@@ -6,7 +6,8 @@ import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
-import { defaultFakeSubsystems } from '../subsystems/fakes'
+import { DAX_GESTURE_IDENTIFIER } from '../subsystems/dax-gesture'
+import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
 import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
@@ -824,5 +825,61 @@ describe('what each screen puts where', () => {
     await vi.waitFor(() => expect(name).toHaveProperty('value', 'first'))
     expect(screen.queryByRole('alert')).toBeNull()
     expect(screen.getByRole('main', { name: 'Macro first' })).toBeDefined()
+  })
+})
+
+describe('what the keyboard is left doing when the app lets go of it', () => {
+  /** The gesture subsystem with every request noted, and a capture that waits for `finish` as on hardware. */
+  async function gestures() {
+    const requests: number[][] = []
+    const model = fromSnapshot(snapshot as DeviceSnapshot)
+    const subsystems = defaultFakeSubsystems(model).map((each): FakeSubsystem => {
+      if (each.identifier !== DAX_GESTURE_IDENTIFIER) return each
+      return {
+        identifier: each.identifier,
+        handle: (payload, notify) => {
+          requests.push([...payload])
+          return payload[0] === 0x02 ? Uint8Array.of(0) : each.handle(payload, notify)
+        },
+      }
+    })
+    const user = userEvent.setup()
+    render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(model, subsystems) }]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await user.click(await screen.findByRole('tab', { name: 'Gestures' }))
+    return { user, requests }
+  }
+
+  const beginCapture = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(within(await screen.findByRole('navigation', { name: 'Gesture sets' })).getByRole('button', { name: /^Android/ }))
+    await user.click(screen.getByRole('button', { name: /^Gesture ←: / }))
+    const editor = within(screen.getByRole('region', { name: 'Gesture' }))
+    await user.click(editor.getByRole('button', { name: 'Draw it on the trackball' }))
+    await editor.findByText(/Draw now, then pause/)
+  }
+
+  it('turns the gesture events off before it disconnects with the live view on', async () => {
+    const { user, requests } = await gestures()
+    await user.click(await screen.findByRole('button', { name: 'Live view' }))
+    await user.click(screen.getByRole('checkbox', { name: 'Show what the keyboard recognizes' }))
+    await vi.waitFor(() => expect(requests).toContainEqual([0x01, 1]))
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }))
+    await screen.findByRole('button', { name: /Fake keyboard/ })
+    await vi.waitFor(() => expect(requests).toContainEqual([0x01, 0]))
+  })
+
+  it('ends a capture that is still waiting when the screen is left', async () => {
+    const { user, requests } = await gestures()
+    await beginCapture(user)
+    await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+    await vi.waitFor(() => expect(requests.map(([kind]) => kind)).toEqual([0x02, 0x03]))
+  })
+
+  it('ends a capture that is still waiting before it disconnects', async () => {
+    const { user, requests } = await gestures()
+    await beginCapture(user)
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }))
+    await screen.findByRole('button', { name: /Fake keyboard/ })
+    await vi.waitFor(() => expect(requests.map(([kind]) => kind)).toContain(0x03))
   })
 })
