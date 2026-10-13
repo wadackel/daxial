@@ -1,7 +1,9 @@
+import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import { describe, expect, it } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { SubsystemChannel } from '../device/session'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import * as wire from '../gen/cormoran/zmk/custom_settings/custom_settings_pb.js'
 import { CustomSettingsApi } from './custom-settings'
 import { createFakeCustomSettings } from './custom-settings-fake'
 import { DaxGestureApi, decodeGesture, encodeGesture, type Gesture, type GestureEvent, isValidPattern } from './dax-gesture'
@@ -9,13 +11,23 @@ import { createFakeDaxGesture, dax6GestureSettings } from './dax-gesture-fake'
 
 const OWNER = 5
 
-function connect() {
+const REFUSAL = toBinary(
+  wire.ResponseSchema,
+  create(wire.ResponseSchema, { responseType: { case: 'error', value: { message: 'Failed to process request' } } }),
+)
+
+/** `refusedKey` names a setting the keyboard will not read out, as distinct from one it does not have. */
+function connect(refusedKey?: string) {
   const { behaviors } = fromSnapshot(snapshot as DeviceSnapshot)
   const settings = createFakeCustomSettings(dax6GestureSettings(behaviors), () => OWNER)
   const gesture = createFakeDaxGesture(['down', 'left'])
   const listeners = new Set<(payload: Uint8Array) => void>()
   const settingsChannel: SubsystemChannel = {
-    call: async (payload) => settings.handle(payload, () => undefined),
+    call: async (payload) => {
+      const { requestType } = fromBinary(wire.RequestSchema, payload)
+      if (requestType.case === 'getSetting' && requestType.value.setting?.key === refusedKey) return REFUSAL
+      return settings.handle(payload, () => undefined)
+    },
     onNotification: () => () => undefined,
   }
   const gestureChannel: SubsystemChannel = {
@@ -72,6 +84,11 @@ describe('DaxGestureApi against the fake', () => {
     expect(config.slots.filter(Boolean)).toHaveLength(9)
     expect(config.slots[0]).toMatchObject({ profile: 0, pattern: ['left'] })
     expect(config.slots[9]).toBeNull()
+  })
+
+  it('fails to load when the keyboard refuses a setting, and does not show fewer sets or gestures', async () => {
+    await expect(connect('p0/name').load()).rejects.toThrow('Failed to process request')
+    await expect(connect('g3').load()).rejects.toThrow('Failed to process request')
   })
 
   it('applies edits at once and reverts them, defaults included, on discard', async () => {

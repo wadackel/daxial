@@ -5,10 +5,16 @@ import * as settings from '../gen/cormoran/zmk/custom_settings/custom_settings_p
 /** The registry other firmware modules store their plain values in. */
 export const CUSTOM_SETTINGS_IDENTIFIER = 'cormoran_custom_settings'
 
+/** What the firmware answers for a key its owner never registered. It sends no code, only the sentence. */
+const SETTING_NOT_FOUND = 'Setting not found'
+
 export class CustomSettingsError extends Error {
-  constructor(message: string) {
-    super(`Settings request failed: ${message}`)
+  /** One sentence naming the failure: the firmware's own, word for word, when it was the one to answer. */
+  readonly reason: string
+  constructor(reason: string) {
+    super(`Settings request failed: ${reason}`)
     this.name = 'CustomSettingsError'
+    this.reason = reason
   }
 }
 
@@ -59,12 +65,15 @@ export class CustomSettingsApi {
     this.channel = channel
   }
 
-  /** Null when the owner has no setting under that key. */
+  /**
+   * Null when the owner has no setting under that key, and only then: a caller that walks keys
+   * until one is missing would take any other refusal for the end of the list.
+   */
   async read(ownerIndex: number, key: string): Promise<SettingValue | null> {
     try {
-      return unwrap((await this.getSetting(ownerIndex, key, false))?.value)
+      return unwrap((await this.getSetting(ownerIndex, key, false)).value)
     } catch (error) {
-      if (error instanceof CustomSettingsError) return null
+      if (error instanceof CustomSettingsError && error.reason === SETTING_NOT_FOUND) return null
       throw error
     }
   }
@@ -78,8 +87,8 @@ export class CustomSettingsApi {
 
   async getNumber(ownerIndex: number, key: string): Promise<NumberSetting> {
     const found = await this.getSetting(ownerIndex, key, true)
-    const value = int32(found?.value)
-    if (!found || value === null) throw new CustomSettingsError(`${key} is not a number setting`)
+    const value = int32(found.value)
+    if (value === null) throw new CustomSettingsError(`${key} is not a number setting`)
     const range = found.meta?.constraints.find((constraint) => constraint.constraintType.case === 'range')
     const bounds = range?.constraintType.case === 'range' ? range.constraintType.value : undefined
     return {
@@ -109,10 +118,12 @@ export class CustomSettingsApi {
     await this.call({ case: 'resetSettings', value: { scope: { customSubsystemIndex: ownerIndex, key } } })
   }
 
-  private async getSetting(ownerIndex: number, key: string, details: boolean): Promise<settings.Setting | undefined> {
+  private async getSetting(ownerIndex: number, key: string, details: boolean): Promise<settings.Setting> {
     const setting = { customSubsystemIndex: ownerIndex, key }
     const response = await this.call({ case: 'getSetting', value: { setting, requireMeta: details, requireDefault: details } })
-    return response.case === 'getSetting' ? response.value.setting : undefined
+    if (response.case !== 'getSetting') throw new CustomSettingsError(`unexpected response ${response.case}`)
+    if (!response.value.setting) throw new CustomSettingsError('the keyboard sent no setting')
+    return response.value.setting
   }
 
   private async call(requestType: RequestType): Promise<settings.Response['responseType']> {

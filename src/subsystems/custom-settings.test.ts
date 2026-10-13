@@ -1,5 +1,7 @@
+import { create, type MessageInitShape, toBinary } from '@bufbuild/protobuf'
 import { describe, expect, it } from 'vitest'
 import type { SubsystemChannel } from '../device/session'
+import * as settings from '../gen/cormoran/zmk/custom_settings/custom_settings_pb.js'
 import { CustomSettingsApi } from './custom-settings'
 import { createFakeCustomSettings } from './custom-settings-fake'
 
@@ -50,5 +52,31 @@ describe('CustomSettingsApi against the fake', () => {
     await expect(api.writeNumber(OWNER, 'cpi', 100)).rejects.toThrow('Invalid setting value')
     await expect(api.getNumber(OWNER, 'nope')).rejects.toThrow('Setting not found')
     await expect(api.getNumber(OWNER + 1, 'cpi')).rejects.toThrow('Setting not found')
+  })
+
+  it('reads a setting the owner does not have as none', async () => {
+    expect(await connect().read(OWNER, 'nope')).toBeNull()
+  })
+})
+
+/** A keyboard that gives the same answer to every request. */
+function answering(responseType: MessageInitShape<typeof settings.ResponseSchema>['responseType']) {
+  const payload = toBinary(settings.ResponseSchema, create(settings.ResponseSchema, { responseType }))
+  return new CustomSettingsApi({ call: async () => payload, onNotification: () => () => undefined })
+}
+
+describe('CustomSettingsApi reading', () => {
+  it('does not take a refusal for a missing setting', async () => {
+    const api = answering({ case: 'error', value: { message: 'Failed to process request' } })
+    await expect(api.read(OWNER, 'cpi')).rejects.toThrow('Failed to process request')
+  })
+
+  it.each([
+    ['an answer to something else', { case: 'status', value: { affectedCount: 1 } }, 'unexpected response status'],
+    ['an answer with no setting in it', { case: 'getSetting', value: {} }, 'the keyboard sent no setting'],
+  ] as const)('does not take %s for a missing setting', async (_, responseType, reason) => {
+    const api = answering(responseType)
+    await expect(api.read(OWNER, 'cpi')).rejects.toThrow(reason)
+    await expect(api.getNumber(OWNER, 'cpi')).rejects.toThrow(reason)
   })
 })

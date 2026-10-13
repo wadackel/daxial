@@ -145,6 +145,10 @@ Found on hardware; each has a guard or a test, so check here before "simplifying
   Gestures screen when it is left; closing the browser tab with the live view on does not, which is a
   known gap. `dax6` leaves 108 bytes there at every boot (the default macro, raised by
   `zmk-feature-runtime-macro`).
+- The custom settings registry answers a failure with a sentence and no code. "Setting not found"
+  is the only one `CustomSettingsApi.read` takes for a missing setting; the gesture screen walks
+  keys until one is missing, so any other refusal read as missing would show fewer sets or gestures
+  instead of an error.
 - A settings reset reassigns behavior local ids. Never store a behavior id outside the keyboard;
   read it from the connected keyboard each time.
 - With both halves on USB there are two `usbmodem` ports; only the central answers Studio RPC.
