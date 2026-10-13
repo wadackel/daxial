@@ -86,7 +86,10 @@ Run all three; each sees something the others cannot.
    contract (`test/keyboard-scenarios.ts`) against the fake keyboard.
 2. `pnpm test:device` — the same contract against the keyboard on USB. Add
    `DAXIAL_FLASH_WRITES=1` for the steps that write flash. The serial port
-   must be free (no browser tab connected, bridge not in use).
+   must be free (no browser tab connected, bridge not in use). The steps for a
+   feature the keyboard does not carry are skipped; name the subsystems it
+   should carry in `DAXIAL_REQUIRE_SUBSYSTEMS` (comma separated) to have them
+   fail instead. Keep hands off the trackball: one step captures a gesture.
 3. The UI in a browser. Headless browsers cannot pass the Web Serial chooser,
    so use one of:
    - `pnpm dev`, open `/`, "Open the demo keyboard" (fake keyboard).
@@ -101,7 +104,10 @@ Run all three; each sees something the others cannot.
 
 When a change alters what the fake keyboard must do, change
 `test/keyboard-scenarios.ts` first and make both the fake and the hardware run
-pass; a fake that drifts from the firmware hides bugs.
+pass; a fake that drifts from the firmware hides bugs. The contract covers what
+can be changed in RAM and discarded. What a feature writes to flash at once (a
+combo reset, creating, renaming or deleting a macro) is checked against the
+fake only.
 
 After editing the dax6 keymap or firmware, refresh the seed:
 `pnpm snapshot fixtures/dax6.snapshot.json`.
@@ -135,7 +141,7 @@ Found on hardware; each has a guard or a test, so check here before "simplifying
   no answer at all (`StudioApi.setLayerName`, `KeyboardStore`).
 - The dax gesture module keeps its devicetree defaults out of flash: it writes them into unset
   slots in memory after boot and again after a discard, from a work item. A read straight after a
-  discard can see the slots empty for a moment (`dev/verify-features.ts` waits).
+  discard can see the slots empty for a moment (`loadGestures` in `test/keyboard-scenarios.ts` waits).
 - Layer bitmasks in the runtime input processor, the combos and the gesture profiles count layer
   positions in keymap order, not layer ids.
 - Studio notifications raised while no program holds the serial port open pile up in the firmware's

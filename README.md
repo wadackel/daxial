@@ -40,9 +40,9 @@ are drafted in the app and stored the moment they are written.
 | `pnpm bridge` | Relay the keyboard's serial port to `ws://127.0.0.1:8787` so a headless browser can drive real hardware |
 | `pnpm typecheck`, `pnpm lint` | Type check and lint |
 | `pnpm test` | Unit tests, including the app's keyboard contract against the fake keyboard |
-| `pnpm test:device` | The same contract against the keyboard on USB (read and RAM-only steps) |
+| `pnpm test:device` | The same contract against the keyboard on USB: the keymap and every feature subsystem, by reading, changing RAM, reading back and discarding |
 | `DAXIAL_FLASH_WRITES=1 pnpm test:device` | Also the steps that write to flash; each restores what it changed |
-| `pnpm verify:device` | Walk every feature subsystem on the keyboard on USB: read, one RAM-only change, read back, discard |
+| `DAXIAL_REQUIRE_SUBSYSTEMS=<identifiers> pnpm test:device` | Fail, instead of skipping, the steps for a subsystem the keyboard should carry but does not (comma separated, as `pnpm identify` prints them) |
 | `pnpm identify` | Print the connected keyboard's name and the custom subsystems its firmware carries |
 | `pnpm snapshot fixtures/<name>.snapshot.json` | Record a connected keyboard's state as the fake keyboard's seed |
 | `pnpm exec tsx dev/watch-gestures.ts [seconds] [captures]` | Print the gestures the keyboard recognizes for a while, then record drawn patterns, for checking with a hand on the trackball |
