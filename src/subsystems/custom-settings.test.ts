@@ -68,7 +68,16 @@ function answering(responseType: MessageInitShape<typeof settings.ResponseSchema
 describe('CustomSettingsApi reading', () => {
   it('does not take a refusal for a missing setting', async () => {
     const api = answering({ case: 'error', value: { message: 'Failed to process request' } })
-    await expect(api.read(OWNER, 'cpi')).rejects.toThrow('Failed to process request')
+    await expect(api.read(OWNER, 'cpi')).rejects.toMatchObject({
+      name: 'CustomSettingsError',
+      reason: 'Failed to process request',
+      message: 'Settings request failed: Failed to process request',
+    })
+  })
+
+  it('does not take a setting whose value it cannot read for a missing setting', async () => {
+    const api = answering({ case: 'getSetting', value: { setting: { key: 'cpi' } } })
+    await expect(api.read(OWNER, 'cpi')).rejects.toThrow('cpi has a value of a kind this app does not know')
   })
 
   it.each([

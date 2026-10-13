@@ -25,7 +25,7 @@ function connect(refusedKey?: string) {
   const settingsChannel: SubsystemChannel = {
     call: async (payload) => {
       const { requestType } = fromBinary(wire.RequestSchema, payload)
-      if (requestType.case === 'getSetting' && requestType.value.setting?.key === refusedKey) return REFUSAL
+      if (refusedKey !== undefined && requestType.case === 'getSetting' && requestType.value.setting?.key === refusedKey) return REFUSAL
       return settings.handle(payload, () => undefined)
     },
     onNotification: () => () => undefined,

@@ -71,7 +71,9 @@ export class CustomSettingsApi {
    */
   async read(ownerIndex: number, key: string): Promise<SettingValue | null> {
     try {
-      return unwrap((await this.getSetting(ownerIndex, key, false)).value)
+      const value = unwrap((await this.getSetting(ownerIndex, key, false)).value)
+      if (value === null) throw new CustomSettingsError(`${key} has a value of a kind this app does not know`)
+      return value
     } catch (error) {
       if (error instanceof CustomSettingsError && error.reason === SETTING_NOT_FOUND) return null
       throw error
