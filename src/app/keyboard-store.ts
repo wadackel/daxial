@@ -122,11 +122,9 @@ export class KeyboardStore {
       const transport = await open()
       session = await DeviceSession.open(transport)
       const opened = session
-      opened.client.onNotification(({ subsystem }) => {
-        if (subsystem.case !== 'keymap' || this.session !== opened) return
-        const { notificationType } = subsystem.value
-        if (notificationType.case !== 'unsavedChangesStatusChanged' || !this.state.keyboard) return
-        this.patchKeyboard({ unsaved: notificationType.value || this.namesDiffer(this.state.keyboard.keymap) })
+      opened.studio.onUnsavedChanged((unsaved) => {
+        if (this.session !== opened || !this.state.keyboard) return
+        this.patchKeyboard({ unsaved: unsaved || this.namesDiffer(this.state.keyboard.keymap) })
       })
       opened.client.onClose(() => {
         if (this.session !== opened) return

@@ -111,6 +111,15 @@ export class StudioApi {
     }
   }
 
+  /** The keymap went from saved to unsaved or back. The firmware does not count a renamed layer. */
+  onUnsavedChanged(listener: (unsaved: boolean) => void): () => void {
+    return this.client.onNotification(({ subsystem }) => {
+      if (subsystem.case !== 'keymap') return
+      const { notificationType } = subsystem.value
+      if (notificationType.case === 'unsavedChangesStatusChanged') listener(notificationType.value)
+    })
+  }
+
   async discardChanges(): Promise<boolean> {
     return pick(await this.keymap({ case: 'discardChanges', value: true }), 'discardChanges')
   }

@@ -24,11 +24,7 @@ export function describeKeyboard(name: string, { open, flashWrites }: ScenarioOp
 
     beforeAll(async () => {
       session = await DeviceSession.open(await open())
-      session.client.onNotification(({ subsystem }) => {
-        if (subsystem.case === 'keymap' && subsystem.value.notificationType.case === 'unsavedChangesStatusChanged') {
-          unsavedNotifications.push(subsystem.value.notificationType.value)
-        }
-      })
+      session.studio.onUnsavedChanged((unsaved) => unsavedNotifications.push(unsaved))
       await session.studio.discardChanges()
       model = await loadKeyboard(session)
     })
