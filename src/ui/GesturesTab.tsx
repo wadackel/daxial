@@ -91,14 +91,15 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
       case 'captureStroke':
         setCapture((current) => current && { ...current, drawn: event.pattern })
         break
-      case 'captureDone':
+      case 'captureDone': {
         // The shape goes onto the gesture as it is now: it may have been edited, or removed, while it was drawn.
-        const current = capture ? config?.slots[capture.index] : null
-        if (capture && current && isValidPattern(event.pattern)) {
-          void write((api) => api.setSlot(capture.index, { ...current, pattern: event.pattern }))
+        const gesture = capture ? config?.slots[capture.index] : null
+        if (capture && gesture && isValidPattern(event.pattern)) {
+          void write((api) => api.setSlot(capture.index, { ...gesture, pattern: event.pattern }))
         }
         setCapture(null)
         break
+      }
     }
   })
 
