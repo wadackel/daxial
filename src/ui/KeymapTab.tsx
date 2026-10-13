@@ -167,6 +167,13 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     setListening(false)
     setRenaming(true)
   }
+  const goToLayer = (layerId: number, position: number) => {
+    onLayerChange(layerId)
+    // The row that was chosen names the layer now on show, so it goes away; the focus goes to the key rather than nowhere.
+    requestAnimationFrame(() => {
+      if (document.activeElement === document.body) screen.current?.querySelector<HTMLElement>(`[data-key="${position}"]`)?.focus({ preventScroll: true })
+    })
+  }
   const copyFromLayer = (sourceId: number) => {
     const source = keyboard.keymap.layers.find((candidate) => candidate.id === sourceId)
     if (!source) return
@@ -240,7 +247,8 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     } else if (event.key === 'Enter' && selected.length > 0 && !busy && onKeyboard(event.target)) {
       // The focused key would also act on Enter.
       event.preventDefault()
-      startListening()
+      // An Enter still held from a button that moved the focus to a key asked for no wait.
+      if (!event.repeat) startListening()
     } else if ((event.key === 'Backspace' || event.key === 'Delete') && selected.length > 0 && transparent && !busy) {
       event.preventDefault()
       setAll({ behaviorId: transparent.id, param1: 0, param2: 0 })
@@ -310,6 +318,13 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   const single = selected.length === 1 ? selected[0] : null
   const binding = single === null ? undefined : layer.bindings[single]
   const description = binding ? describeBinding(binding, context) : null
+  const elsewhere =
+    single === null
+      ? []
+      : keyboard.keymap.layers.flatMap((other, index) => {
+          const there = other.bindings[single]
+          return other.id === layer.id || !there ? [] : [{ id: other.id, label: layers[index].label, ...describeBinding(there, context) }]
+        })
   const quickButton = (label: string, hint: string, glyph: string, shortcut: string, onClick: () => void, disabled = false) => (
     <button type="button" className="act" disabled={busy || disabled} onClick={onClick}>
       <span className="glyph" aria-hidden="true">
@@ -498,6 +513,30 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                 onChange={(next) => void store.setKeyBinding(layer.id, single, next)}
               />
               </Section>
+              {elsewhere.length > 0 && (
+                <Section title="On other layers">
+                  <span className="help">Choose a layer to go there with this key still selected.</span>
+                  <div className="group">
+                    {elsewhere.map((other) => (
+                      <button key={other.id} type="button" className="row" onClick={() => goToLayer(other.id, single)}>
+                        <span className="min-w-0 truncate">{other.label}</span>
+                        <span className="meta min-w-0 truncate">
+                          {other.tone === 'transparent' ? (
+                            'Falls through'
+                          ) : other.primary || other.secondary ? (
+                            <>
+                              <span className="mono text-fg">{other.primary}</span>
+                              {other.secondary && <small> {other.secondary}</small>}
+                            </>
+                          ) : (
+                            'Nothing'
+                          )}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </Section>
+              )}
             </>
           }
         </Inspector>

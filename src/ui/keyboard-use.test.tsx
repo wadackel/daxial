@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
@@ -224,6 +224,50 @@ describe('driving the keymap from the keyboard', () => {
     await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'layer 5{Enter}')
     expect(screen.queryByRole('dialog', { name: 'Commands' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Layer 5' }).getAttribute('aria-current')).toBe('true')
+  })
+
+  it('lists what the selected key does on every other layer, and nothing of the kind for several keys', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    const rows = within(screen.getByRole('region', { name: 'On other layers' })).getAllByRole('button')
+    expect(rows.map((row) => row.textContent)).toEqual([
+      'Layer 1Falls through',
+      'Layer 2~',
+      'Layer 3/',
+      'Layer 4⌘$',
+      'Layer 5Falls through',
+      'Layer 6Falls through',
+      'Layer 7Falls through',
+      'Layer 8Falls through',
+      'Layer 9Falls through',
+    ])
+
+    await user.keyboard('{Shift>}')
+    await user.click(keys().getByRole('button', { name: 'Key 2: W' }))
+    await user.keyboard('{/Shift}')
+    expect(screen.getByRole('heading', { name: '2 keys selected' })).toBeDefined()
+    expect(screen.queryByRole('region', { name: 'On other layers' })).toBeNull()
+  })
+
+  it('goes to another layer from that list with the key still selected, and does not wait for a key there', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    const others = () => within(screen.getByRole('region', { name: 'On other layers' }))
+    await user.click(others().getByRole('button', { name: /^Layer 3/ }))
+    expect(screen.getByRole('button', { name: 'Layer 3' }).getAttribute('aria-current')).toBe('true')
+    expect(pressed()).toEqual(['Key 1: /'])
+    expect(screen.queryByText('Press the key you want here')).toBeNull()
+    expect(others().getByRole('button', { name: /^Layer 0/ }).textContent).toBe('Layer 0Q')
+    expect(others().queryByRole('button', { name: /^Layer 3/ })).toBeNull()
+
+    // The row that was chosen is gone; the focus is on the key, where the arrows and Enter act.
+    await waitFor(() => expect(document.activeElement).toBe(keys().getByRole('button', { name: 'Key 1: /' })))
+    await user.keyboard('z')
+    expect(keys().getByRole('button', { name: 'Key 1: /' })).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+    await user.keyboard('{ArrowRight}')
+    expect(pressed()).toHaveLength(1)
+    expect(pressed()[0]).toMatch(/^Key 2: /)
   })
 
   it('opens the keymap image from the commands and from the keymap, and closes it on Escape', async () => {
