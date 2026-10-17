@@ -1,10 +1,10 @@
 import { create, fromBinary, type MessageInitShape, toBinary } from '@bufbuild/protobuf'
-import * as combo from '../gen/cormoran/runtime_combo/runtime_combo_pb.js'
+import * as combo from '../gen/dax/combo/combo_pb.js'
 import type { BindingValue } from '../keymap/params'
 import type { FakeSubsystem } from './fake'
 import { RUNTIME_COMBO_IDENTIFIER } from './runtime-combo'
 
-/** One child of a `cormoran,runtime-combo-defaults` devicetree node. */
+/** One child of a `dax,runtime-combo-defaults` devicetree node. */
 export interface FakeComboDefault {
   slot: number
   name: string
@@ -12,28 +12,33 @@ export interface FakeComboDefault {
   /** Positions in keymap order, as the devicetree `layers` property lists them. */
   layers: number[]
   behavior: BindingValue
+  /** 0 or absent follows the global setting. */
+  requirePriorIdleMs?: number
 }
 
-/** The four combos dax6 declares, bound to whatever ids the seeded keyboard gives the two layer behaviors. */
+/** The five combos dax6 declares, bound to whatever ids the seeded keyboard gives their behaviors. */
 export function dax6ComboDefaults(behaviors: { id: number; displayName: string }[]): FakeComboDefault[] {
   const idOf = (displayName: string) => behaviors.find((behavior) => behavior.displayName === displayName)?.id
   const momentary = idOf('Momentary Layer')
   const toggle = idOf('Toggle Layer')
-  const declared: (Omit<FakeComboDefault, 'behavior' | 'layers'> & { behaviorId: number | undefined; layer: number })[] = [
-    { slot: 0, name: 'to_device', keyPositions: [0, 29], behaviorId: momentary, layer: 7 },
-    { slot: 1, name: 'kl_scroll', keyPositions: [20, 21], behaviorId: momentary, layer: 6 },
-    { slot: 2, name: 'to_device_left', keyPositions: [0, 12, 24], behaviorId: toggle, layer: 7 },
-    { slot: 3, name: 'to_device_right', keyPositions: [11, 23, 37], behaviorId: toggle, layer: 7 },
+  const keyPress = idOf('Key Press')
+  const TAB = 0x07002b
+  const declared: (Omit<FakeComboDefault, 'behavior' | 'layers'> & { behaviorId: number | undefined; param1: number })[] = [
+    { slot: 0, name: 'to_device', keyPositions: [0, 29], behaviorId: momentary, param1: 7 },
+    { slot: 1, name: 'kl_scroll', keyPositions: [20, 21], behaviorId: momentary, param1: 6 },
+    { slot: 2, name: 'to_device_left', keyPositions: [0, 12, 24], behaviorId: toggle, param1: 7 },
+    { slot: 3, name: 'to_device_right', keyPositions: [11, 23, 37], behaviorId: toggle, param1: 7 },
+    { slot: 4, name: 'er_tab', keyPositions: [3, 4], behaviorId: keyPress, param1: TAB, requirePriorIdleMs: 150 },
   ]
-  return declared.flatMap(({ behaviorId, layer, ...rest }) =>
-    behaviorId === undefined ? [] : [{ ...rest, layers: [0, 1], behavior: { behaviorId, param1: layer, param2: 0 } }],
+  return declared.flatMap(({ behaviorId, param1, ...rest }) =>
+    behaviorId === undefined ? [] : [{ ...rest, layers: [0, 1], behavior: { behaviorId, param1, param2: 0 } }],
   )
 }
 
 interface FakeOptions {
   behaviorIds: Iterable<number>
   defaults?: FakeComboDefault[]
-  /** CONFIG_ZMK_RUNTIME_COMBO_MAX_COMBOS. */
+  /** CONFIG_ZMK_DAX_COMBO_MAX_COMBOS. */
   maxCombos?: number
 }
 
@@ -105,7 +110,7 @@ export function createFakeRuntimeCombo(options: FakeOptions): FakeSubsystem {
     keyPositions: each.keyPositions,
     layerMask: each.layers.reduce((mask, layer) => mask + 2 ** layer, 0),
     timeoutMs: 0,
-    requirePriorIdleMs: 0,
+    requirePriorIdleMs: each.requirePriorIdleMs ?? 0,
     slowReleaseOverride: combo.SlowReleaseOverride.INHERIT,
   })
 

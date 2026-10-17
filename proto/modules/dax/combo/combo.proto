@@ -1,6 +1,8 @@
+// Adapted from cormoran/zmk-feature-runtime-combo
+// (proto/cormoran/runtime_combo/runtime_combo.proto at d9490e7) under the dax.combo package.
 syntax = "proto3";
 
-package cormoran.runtime_combo;
+package dax.combo;
 
 message BehaviorBinding {
     uint32 behavior_id = 1;

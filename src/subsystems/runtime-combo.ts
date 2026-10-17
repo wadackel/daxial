@@ -1,8 +1,8 @@
-import * as combo from '../gen/cormoran/runtime_combo/runtime_combo_pb.js'
+import * as combo from '../gen/dax/combo/combo_pb.js'
 import type { BindingValue } from '../keymap/params'
 import { oneofCaller, refusedAsNull, type SubsystemChannel, SubsystemError } from './channel'
 
-export const RUNTIME_COMBO_IDENTIFIER = 'cormoran__runtime_combo'
+export const RUNTIME_COMBO_IDENTIFIER = 'dax_combo'
 
 export type Combo = combo.Combo
 export type ComboGlobalSettings = combo.GlobalSettings

@@ -8,7 +8,7 @@ pilot firmware (dax6) is built against; update the copy and this table together.
 | `zmk-studio/` | `cormoran/zmk-studio-messages` (`proto/zmk/`) | `89b81d2e587fce807b668dff2a6967a40beef421` |
 | `modules/cormoran/rsr/` | `cormoran/zmk-behavior-runtime-sensor-rotate` (`proto/cormoran/rsr/`) | `8b1125ed676c1f5e14145d217984f33d0ebdcef4` |
 | `modules/cormoran/rip/` | `cormoran/zmk-module-runtime-input-processor` (`proto/cormoran/rip/`) | `decf628d7ce5ed95b520c650824c28ea9de649c1` |
-| `modules/cormoran/runtime_combo/` | `cormoran/zmk-feature-runtime-combo` (`proto/cormoran/runtime_combo/`) | `d9490e7b5d41c516221d131241009e81740efcee` |
+| `modules/dax/combo/` | `wadackel/zmk-dax-modules` (`proto/dax/combo/`) | `15941514dddd32590bfda4c57295f9199a58ac76` |
 | `modules/cormoran/runtime_macro/` | `cormoran/zmk-feature-runtime-macro` (`proto/cormoran/runtime_macro/`) | `38530962eb7061b60efcb98e84585cfb1f0cb6de` |
 | `modules/cormoran/zmk/custom_settings/` | `cormoran/zmk-feature-custom-settings` (`proto/cormoran/zmk/custom_settings/`, without the split relay messages) | `c6a7fef3a3be3d3ace5de9a4b0628c6418cd1f3f` |
 

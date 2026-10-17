@@ -14,7 +14,7 @@ const SOURCES = [
   { vendored: 'zmk-studio', repository: 'modules/msgs/zmk-studio-messages', path: 'proto/zmk' },
   { vendored: 'modules/cormoran/rsr', repository: 'zmk-behavior-runtime-sensor-rotate', path: 'proto/cormoran/rsr' },
   { vendored: 'modules/cormoran/rip', repository: 'zmk-module-runtime-input-processor', path: 'proto/cormoran/rip' },
-  { vendored: 'modules/cormoran/runtime_combo', repository: 'zmk-feature-runtime-combo', path: 'proto/cormoran/runtime_combo' },
+  { vendored: 'modules/dax/combo', repository: 'zmk-dax-modules', path: 'proto/dax/combo' },
   { vendored: 'modules/cormoran/runtime_macro', repository: 'zmk-feature-runtime-macro', path: 'proto/cormoran/runtime_macro' },
   { vendored: 'modules/cormoran/zmk/custom_settings', repository: 'zmk-feature-custom-settings', path: 'proto/cormoran/zmk/custom_settings' },
 ] as const

@@ -316,8 +316,8 @@ describe('App', () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Combos' }))
     const rail = await screen.findByRole('navigation', { name: 'Combos' })
-    // Four combos, the row that starts a new one, and the shared timing.
-    expect(within(rail).getAllByRole('button')).toHaveLength(6)
+    // Five combos, the row that starts a new one, and the shared timing.
+    expect(within(rail).getAllByRole('button')).toHaveLength(7)
     expect(within(rail).getByRole('button', { name: /^to_device\s*Tab \+ B · Hold Layer 7$/ })).toBeDefined()
     expect(within(rail).getByRole('button', { name: '+ New combo' })).toBeDefined()
 

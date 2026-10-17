@@ -7,7 +7,7 @@ import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
-import { type Request as ComboRequest, RequestSchema as ComboRequestSchema, ResponseSchema as ComboResponseSchema } from '../gen/cormoran/runtime_combo/runtime_combo_pb.js'
+import { type Request as ComboRequest, RequestSchema as ComboRequestSchema, ResponseSchema as ComboResponseSchema } from '../gen/dax/combo/combo_pb.js'
 import { DAX_GESTURE_IDENTIFIER, packPattern } from '../subsystems/dax-gesture'
 import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
 import { RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
@@ -154,7 +154,7 @@ describe('found by exploratory testing', () => {
     await user.click(screen.getByRole('button', { name: 'Delete' }))
     await user.click(screen.getByRole('button', { name: 'Delete for good' }))
     await vi.waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
-    expect(screen.getByText('Combos · 4 of 8')).toBeDefined()
+    expect(screen.getByText('Combos · 5 of 8')).toBeDefined()
   })
 
   it('has nothing left to save once a macro with new steps is stored by renaming it', async () => {
@@ -1055,7 +1055,7 @@ describe('duplicating a combo', () => {
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: '+ New combo' })))
 
     expect(writes).toEqual([])
-    expect(screen.getByText('Combos · 4 of 8')).toBeDefined()
+    expect(screen.getByText('Combos · 5 of 8')).toBeDefined()
     expect(screen.queryByText('Unsaved changes')).toBeNull()
 
     await user.click(editor().getByRole('button', { name: 'Start over' }))
@@ -1086,7 +1086,7 @@ describe('duplicating a combo', () => {
 
     await screen.findByRole('button', { name: /^to_device copy\s*Tab \+ V · Hold Layer 7$/ })
     expect(screen.getByRole('button', { name: /^to_device\s*Tab \+ B · Hold Layer 7$/ })).toBeDefined()
-    expect(screen.getByText('Combos · 5 of 8')).toBeDefined()
+    expect(screen.getByText('Combos · 6 of 8')).toBeDefined()
     await screen.findByText('Added by you')
     expect(editor().getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'to_device copy')
     expect(behavior()).toBe(copied)
@@ -1096,7 +1096,7 @@ describe('duplicating a combo', () => {
 
     expect(writes.map((each) => each.case)).toEqual(['setCombo', 'setComboName'])
     expect(writes[0].value).toMatchObject({
-      index: 4,
+      index: 5,
       keyPositions: [0, 28],
       behavior: source?.behavior,
       layerMask: 3,
@@ -1106,7 +1106,7 @@ describe('duplicating a combo', () => {
       requirePriorIdleMs: 0,
       slowReleaseOverride: source?.slowReleaseOverride,
     })
-    expect(writes[1].value).toMatchObject({ index: 4, name: 'to_device copy', persist: false })
+    expect(writes[1].value).toMatchObject({ index: 5, name: 'to_device copy', persist: false })
   })
 
   it('cannot duplicate when every combo exists, and says why', async () => {
@@ -1128,7 +1128,7 @@ describe('duplicating a combo', () => {
     await user.click(editor().getByRole('button', { name: 'Add combo' }))
     expect((await screen.findByRole('alert')).textContent).toContain('no room for a name')
     expect(screen.getByText('Unsaved changes')).toBeDefined()
-    expect(screen.getByRole('heading', { name: 'Combos · 5 of 8' })).toBeDefined()
+    expect(screen.getByRole('heading', { name: 'Combos · 6 of 8' })).toBeDefined()
     await user.click(screen.getByRole('button', { name: '+ New combo' }))
     expect(editor().getByText('No keys yet')).toBeDefined()
   })

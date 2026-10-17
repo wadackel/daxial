@@ -34,15 +34,17 @@ describe('RuntimeComboApi against the fake', () => {
     const { settings, slots } = await connect().listSlots()
     expect(settings).toMatchObject({ timeoutMs: 50, slowRelease: false, requirePriorIdleMs: 0, maxCombo: 8 })
     expect(slots).toHaveLength(8)
-    expect(slots.slice(0, 4).map((slot) => [slot?.name, slot?.keyPositions, slot?.source])).toEqual([
+    expect(slots.slice(0, 5).map((slot) => [slot?.name, slot?.keyPositions, slot?.source])).toEqual([
       ['to_device', [0, 29], ComboSource.DEFAULT],
       ['kl_scroll', [20, 21], ComboSource.DEFAULT],
       ['to_device_left', [0, 12, 24], ComboSource.DEFAULT],
       ['to_device_right', [11, 23, 37], ComboSource.DEFAULT],
+      ['er_tab', [3, 4], ComboSource.DEFAULT],
     ])
     expect(slots[0]).toMatchObject({ enabled: true, layerMask: 0b11, timeoutMs: 0, behavior: { behaviorId: 13, param1: 7 } })
     expect(slots[2]?.behavior).toMatchObject({ behaviorId: 17, param1: 7 })
-    expect(slots.slice(4)).toEqual([null, null, null, null])
+    expect(slots[4]).toMatchObject({ requirePriorIdleMs: 150, behavior: { behaviorId: 7, param1: 0x07002b } })
+    expect(slots.slice(5)).toEqual([null, null, null])
   })
 
   it('reads slot by slot when the firmware holds more combos than one list response', async () => {
@@ -71,22 +73,22 @@ describe('RuntimeComboApi against the fake', () => {
 
   it('adds a combo in a free slot and keeps it across a discard once saved', async () => {
     const api = connect()
-    await api.setCombo(5, config({ slowReleaseOverride: SlowReleaseOverride.ON, requirePriorIdleMs: 120 }))
-    await api.setComboName(5, 'jk')
+    await api.setCombo(6, config({ slowReleaseOverride: SlowReleaseOverride.ON, requirePriorIdleMs: 120 }))
+    await api.setComboName(6, 'jk')
     await api.save()
-    await api.setCombo(5, config({ keyPositions: [3, 4] }))
+    await api.setCombo(6, config({ keyPositions: [3, 4] }))
     await api.discard()
 
     const { slots } = await api.listSlots()
-    expect(slots[5]).toMatchObject({
+    expect(slots[6]).toMatchObject({
       name: 'jk',
       keyPositions: [1, 2],
       source: ComboSource.RUNTIME,
       slowReleaseOverride: SlowReleaseOverride.ON,
       requirePriorIdleMs: 120,
     })
-    // The firmware's arrays grew to cover slot 5, so slot 4 is now listed, with nothing in it.
-    expect(slots[4]).toMatchObject({ keyPositions: [], source: ComboSource.EMPTY })
+    // The firmware's arrays grew to cover slot 6, so slot 5 is now listed, with nothing in it.
+    expect(slots[5]).toMatchObject({ keyPositions: [], source: ComboSource.EMPTY })
   })
 
   it('turns a combo off on delete, keeping the slot, and brings the default back on reset', async () => {
@@ -100,11 +102,11 @@ describe('RuntimeComboApi against the fake', () => {
 
   it('stores a reset at once, along with the combo edits still in RAM', async () => {
     const api = connect()
-    await api.setCombo(4, config())
+    await api.setCombo(5, config())
     await api.setCombo(0, config({ keyPositions: [5, 6] }))
-    await api.resetCombo(4)
+    await api.resetCombo(5)
     await api.discard()
-    expect(await api.getCombo(4)).toMatchObject({ keyPositions: [], source: ComboSource.EMPTY })
+    expect(await api.getCombo(5)).toMatchObject({ keyPositions: [], source: ComboSource.EMPTY })
     expect(await api.getCombo(0)).toMatchObject({ keyPositions: [5, 6], source: ComboSource.OVERRIDDEN })
   })
 
@@ -120,13 +122,13 @@ describe('RuntimeComboApi against the fake', () => {
 
   it('refuses what the firmware could not decode before sending it', async () => {
     const api = connect()
-    await expect(api.setCombo(4, config({ keyPositions: [1] }))).rejects.toThrow('2 to 16 keys')
-    await expect(api.setCombo(4, config({ keyPositions: Array.from({ length: 17 }, (_, key) => key) }))).rejects.toThrow('2 to 16 keys')
-    await expect(api.setCombo(4, config({ keyPositions: [1, 1] }))).rejects.toThrow('listed twice')
-    await expect(api.setCombo(4, config({ timeoutMs: 70000 }))).rejects.toThrow('0 to 65535')
-    await expect(api.setComboName(4, 'x'.repeat(64))).rejects.toThrow('at most 63 bytes')
+    await expect(api.setCombo(5, config({ keyPositions: [1] }))).rejects.toThrow('2 to 16 keys')
+    await expect(api.setCombo(5, config({ keyPositions: Array.from({ length: 17 }, (_, key) => key) }))).rejects.toThrow('2 to 16 keys')
+    await expect(api.setCombo(5, config({ keyPositions: [1, 1] }))).rejects.toThrow('listed twice')
+    await expect(api.setCombo(5, config({ timeoutMs: 70000 }))).rejects.toThrow('0 to 65535')
+    await expect(api.setComboName(5, 'x'.repeat(64))).rejects.toThrow('at most 63 bytes')
     await expect(api.setTimeoutMs(0)).rejects.toThrow('1 to 65535')
-    expect(await api.getCombo(4)).toBeNull()
+    expect(await api.getCombo(5)).toBeNull()
   })
 
   it('reports what the firmware refuses', async () => {
