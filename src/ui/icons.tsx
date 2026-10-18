@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Cable, Check, Circle, CircleDot, CircleQuestionMark, Clock, Combine, Eye, HardDriveDownload, Keyboard, Layers, List, ListVideo, type LucideIcon, Mouse, MousePointer2, MousePointerClick, Play, RefreshCcw, RotateCcw, RotateCw, Search, SlidersHorizontal, Spline, Sun, Type, Undo2, Unplug, Usb, Volume2 } from 'lucide-react'
+import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Cable, Check, Circle, CircleDot, CircleQuestionMark, Clock, Combine, Eye, GripVertical, HardDriveDownload, Keyboard, Layers, List, ListVideo, type LucideIcon, Mouse, MousePointer2, MousePointerClick, Play, RefreshCcw, RotateCcw, RotateCw, Search, SlidersHorizontal, Spline, Sun, Type, Undo2, Unplug, Usb, Volume2 } from 'lucide-react'
 
 /**
  * The app's icons, each with the app's size and stroke. They are decorative: an icon carries no text,
@@ -46,6 +46,7 @@ export const PressIcon = (props: IconProps) => <Glyph icon={ArrowDownToLine} {..
 export const ReleaseIcon = (props: IconProps) => <Glyph icon={ArrowUpFromLine} {...props} />
 export const TypeIcon = (props: IconProps) => <Glyph icon={Type} {...props} />
 export const KeysIcon = (props: IconProps) => <Glyph icon={Keyboard} {...props} />
+export const GripIcon = (props: IconProps) => <Glyph icon={GripVertical} {...props} />
 
 /** A knob seen from the side with a turning arrow under it. Lucide has none, and a dial with a hand reads as a clock. */
 export function EncoderIcon({ size = 16, className }: IconProps) {

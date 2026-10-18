@@ -21,8 +21,9 @@ import {
 } from '../subsystems/runtime-macro'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
-import { ClockIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
+import { ClockIcon, GripIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
 import { ConfirmButton, EmptyNote, Inspector, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
+import { dropIndex, movedIndex } from './reorder'
 import { walkItems } from './walk'
 import { tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
@@ -257,6 +258,28 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
   // Where the focus goes once the steps are read back after a move.
   const focusAfterMove = useRef<string | null>(null)
   const stepList = useRef<HTMLOListElement>(null)
+  /**
+   * A step being dragged by its handle. Once dropped, the rows keep where the drag left them until the
+   * steps are read back, so they do not jump back to the old order while the keyboard rewrites them.
+   */
+  const [drag, setDrag] = useState<{
+    phase: 'moving' | 'dropped'
+    from: number
+    to: number
+    startY: number
+    dy: number
+    height: number
+    midpoints: number[]
+    data?: typeof data
+  } | null>(null)
+  if (drag?.phase === 'dropped' && drag.data !== data) setDrag(null)
+  const endDrag = () => setDrag((current) => (current?.phase === 'moving' ? null : current))
+  useEffect(() => {
+    if (drag?.phase !== 'moving') return
+    const escape = (event: KeyboardEvent) => event.key === 'Escape' && endDrag()
+    window.addEventListener('keydown', escape)
+    return () => window.removeEventListener('keydown', escape)
+  }, [drag?.phase])
   const listed = data?.list.macros
   useEffect(() => {
     if (listed) store.noteMacros(listed.map(({ slot, name }) => ({ slot, name })))
@@ -412,11 +435,20 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
     setEditing(editingNext)
     if (slot !== null) edit((macros) => macros.rewriteSteps(slot, next, unchanged), stepsOf(slot))
   }
-  const move = (from: number, to: number) => {
+  const move = (from: number, to: number, focus: 'button' | 'row') => {
     const next = [...steps]
     next.splice(to, 0, ...next.splice(from, 1))
-    focusAfterMove.current = `${to < from ? 'up' : 'down'}:${to}`
-    rewrite(next, Math.min(from, to), editing === null ? null : editing === from ? to : editing === to ? from : editing)
+    // No button carries a row: the focus effect falls back to the step itself.
+    focusAfterMove.current = focus === 'row' ? `row:${to}` : `${to < from ? 'up' : 'down'}:${to}`
+    rewrite(next, Math.min(from, to), editing === null ? null : movedIndex(editing, from, to))
+  }
+  const offset = (index: number) => {
+    if (!drag) return undefined
+    if (index === drag.from) return drag.dy
+    const gap = drag.height + 6
+    if (drag.from < index && index <= drag.to) return -gap
+    if (drag.to <= index && index < drag.from) return gap
+    return undefined
   }
   const removeStep = (index: number) => {
     if (slot === null) return
@@ -578,12 +610,50 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
               }
             >
               {steps.length === 0 && <p className="help">No steps yet. The macro does nothing until it has one.</p>}
-              <ol ref={stepList} aria-label="Steps" className="stack !gap-1.5" onKeyDown={walkItems}>
+              <ol ref={stepList} aria-label="Steps" className={`stack !gap-1.5 ${drag?.phase === 'moving' ? 'dragging' : ''}`} onKeyDown={walkItems}>
                 {steps.map((each, index) => {
                   const { verb, target } = stepWords(each, context)
                   const KindIcon = KIND_ICONS[verb] ?? HelpIcon
                   return (
-                    <li key={index} className="hstack !gap-1.5">
+                    <li
+                      key={index}
+                      className="hstack !gap-1.5"
+                      style={offset(index) === undefined ? undefined : { transform: `translateY(${offset(index)}px)`, position: 'relative', zIndex: index === drag?.from ? 1 : undefined }}
+                    >
+                      <span
+                        className="grip"
+                        aria-hidden="true"
+                        onPointerDown={(event) => {
+                          if (busy || event.button !== 0 || !stepList.current) return
+                          event.currentTarget.setPointerCapture(event.pointerId)
+                          const rows = [...stepList.current.children].map((row) => row.getBoundingClientRect())
+                          setDrag({
+                            phase: 'moving',
+                            from: index,
+                            to: index,
+                            startY: event.clientY,
+                            dy: 0,
+                            height: rows[index].height,
+                            midpoints: rows.map((row) => row.top + row.height / 2),
+                          })
+                        }}
+                        onPointerMove={(event) => {
+                          if (drag?.phase !== 'moving') return
+                          setDrag({ ...drag, dy: event.clientY - drag.startY, to: dropIndex(drag.midpoints, drag.from, event.clientY) })
+                        }}
+                        onPointerUp={() => {
+                          if (drag?.phase !== 'moving') return
+                          // A field the grab took the focus from may still be writing: moving now would
+                          // rewrite the steps as they were before that edit.
+                          if (busy || drag.to === drag.from) return setDrag(null)
+                          setDrag({ ...drag, phase: 'dropped', data })
+                          move(drag.from, drag.to, 'row')
+                        }}
+                        onPointerCancel={endDrag}
+                        onLostPointerCapture={endDrag}
+                      >
+                        <GripIcon />
+                      </span>
                       <button
                         type="button"
                         aria-current={editing === index}
@@ -604,7 +674,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
                           </span>
                         )}
                       </button>
-                      <button type="button" data-move={`up:${index}`} aria-label={`Move step ${index + 1} up`} disabled={busy || index === 0} onClick={() => move(index, index - 1)} className={`sq ${index === 0 ? 'off' : ''}`}>
+                      <button type="button" data-move={`up:${index}`} aria-label={`Move step ${index + 1} up`} disabled={busy || index === 0} onClick={() => move(index, index - 1, 'button')} className={`sq ${index === 0 ? 'off' : ''}`}>
                         ↑
                       </button>
                       <button
@@ -612,7 +682,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
                         data-move={`down:${index}`}
                         aria-label={`Move step ${index + 1} down`}
                         disabled={busy || index === steps.length - 1}
-                        onClick={() => move(index, index + 1)}
+                        onClick={() => move(index, index + 1, 'button')}
                         className={`sq ${index === steps.length - 1 ? 'off' : ''}`}
                       >
                         ↓
