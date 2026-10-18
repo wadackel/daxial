@@ -4,8 +4,10 @@ import type { DeviceSession } from '../device/session'
 import { hasSensorSettings } from '../subsystems/dax-trackball'
 import { type Processor, type ProcessorSetting, type ProcessorSettings, RIP_IDENTIFIER } from '../subsystems/rip'
 import { layerLabels } from './context'
+import { ArrowIcon } from './icons'
 import { LayerPicker, NumberField, ResetButton, ScreenHead, Section, SelectField, Switch } from './kit'
 import { SensorSettings } from './SensorSettings'
+import { SENSOR_MOVE, sentAs } from './trackball-preview'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -31,6 +33,47 @@ const humanize = (name: string) => {
     .join(' ')
     .toLowerCase()
   return words.charAt(0).toUpperCase() + words.slice(1)
+}
+
+/** An arrow from just behind the center to 18 units ahead of it, along a direction of any length. */
+const arrowPath = ({ x, y }: { x: number; y: number }) => {
+  const length = Math.hypot(x, y) || 1
+  const [dx, dy] = [x / length, y / length]
+  const [tipX, tipY] = [36 + dx * 18, 36 + dy * 18]
+  const [tailX, tailY] = [36 - dx * 11, 36 - dy * 11]
+  const head = (side: number) => `${(tipX - dx * 7 - side * dy * 5).toFixed(1)} ${(tipY - dy * 7 + side * dx * 5).toFixed(1)}`
+  return `M${tailX.toFixed(1)} ${tailY.toFixed(1)}L${tipX.toFixed(1)} ${tipY.toFixed(1)}M${head(1)}L${tipX.toFixed(1)} ${tipY.toFixed(1)}L${head(-1)}`
+}
+
+/**
+ * What one movement of the sensor is sent as, in the processor's own numbers. It says nothing about
+ * where the pointer goes or which way a page scrolls: that depends on how the sensor is mounted and
+ * on what the output codes drive, and the app knows neither.
+ */
+function DirectionPreview({ processor }: { processor: ProcessorSettings }) {
+  const arrow = { fill: 'none', stroke: '#1b1d27', strokeWidth: 3, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+  return (
+    <div className="preview" aria-hidden="true">
+      <span className="preview-box">
+        <svg viewBox="0 0 72 72" width="72" height="72">
+          <circle cx="36" cy="36" r="27" fill="#f1f2f6" stroke="#c9cdd8" strokeWidth={1.5} />
+          <path d={arrowPath(SENSOR_MOVE)} {...arrow} />
+        </svg>
+        Sensor moves
+      </span>
+      <ArrowIcon className="text-fg-subtler" />
+      <span className="preview-box">
+        <svg viewBox="0 0 72 72" width="72" height="72">
+          <rect x="8" y="12" width="56" height="48" rx="6" fill="#f1f2f6" stroke="#c9cdd8" strokeWidth={1.5} />
+          <path d="M14 36H58M36 16V56" stroke="#c9cdd8" strokeWidth={1} />
+          <text x="58" y="32" textAnchor="end" className="preview-axis">+X</text>
+          <text x="40" y="56" className="preview-axis">+Y</text>
+          <path d={arrowPath(sentAs(processor))} {...arrow} />
+        </svg>
+        Sent as
+      </span>
+    </div>
+  )
 }
 
 export function TrackballTab({ keyboard, store, busy, revision }: Props) {
@@ -83,12 +126,18 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
               </Section>
 
               <Section title="Direction">
-                <Switch label="Swap left-right with up-down" checked={processor.xySwapEnabled} disabled={busy} onChange={(value) => void change(processor.id, 'xySwapEnabled', value)} />
-                <Switch label="Reverse left-right" checked={processor.xInvert} disabled={busy} onChange={(value) => void change(processor.id, 'xInvert', value)} />
-                <Switch label="Reverse up-down" checked={processor.yInvert} disabled={busy} onChange={(value) => void change(processor.id, 'yInvert', value)} />
-                <div className="max-w-[160px]">
-                  <NumberField label="Rotate by" unit="degrees" value={processor.rotationDegrees} min={-360} max={360} disabled={busy} onCommit={(value) => void change(processor.id, 'rotationDegrees', value)} />
+                <div className="flex flex-wrap items-center gap-3">
+                  <div className="stack min-w-[220px] flex-1">
+                    <Switch label="Swap left-right with up-down" checked={processor.xySwapEnabled} disabled={busy} onChange={(value) => void change(processor.id, 'xySwapEnabled', value)} />
+                    <Switch label="Reverse left-right" checked={processor.xInvert} disabled={busy} onChange={(value) => void change(processor.id, 'xInvert', value)} />
+                    <Switch label="Reverse up-down" checked={processor.yInvert} disabled={busy} onChange={(value) => void change(processor.id, 'yInvert', value)} />
+                    <div className="max-w-[160px]">
+                      <NumberField label="Rotate by" unit="degrees" value={processor.rotationDegrees} min={-360} max={360} disabled={busy} onCommit={(value) => void change(processor.id, 'rotationDegrees', value)} />
+                    </div>
+                  </div>
+                  <DirectionPreview processor={processor} />
                 </div>
+                {processor.xyToScrollEnabled && processor.xySwapEnabled && <p className="help">Swap has no effect while movement turns into scrolling.</p>}
               </Section>
 
               <Section title="Scrolling">

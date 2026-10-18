@@ -17,6 +17,7 @@ import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, layerLabels } from './context'
 import { neighborKey } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
+import { ArrowIcon, ClockIcon, ResetIcon } from './icons'
 import { ConfirmButton, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
 import { fitBytes, tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
@@ -55,6 +56,25 @@ const copyName = (name: string) => (name ? `${fitBytes(name, COMBO_LIMITS.nameBy
 const blankDraft = (slot: number): { slot: number; name: string; config: ComboConfig | null } => ({ slot, name: '', config: null })
 
 /** A time that either follows the shared setting (0 on the wire) or replaces it for this combo. */
+/** Two key presses landing inside the window a combo waits for. A picture of the number below it. */
+function TimingPicture({ ms }: { ms: number }) {
+  return (
+    <div className="timing-picture" aria-hidden="true">
+      <div className="timing-track">
+        <i className="timing-axis" />
+        <span className="timing-window" />
+        <span className="timing-tick" style={{ left: '22%' }} />
+        <span className="timing-tick" style={{ left: '44%' }} />
+      </div>
+      <div className="timing-labels">
+        <span>First key</span>
+        <span className="mono">within {ms} ms</span>
+        <span>counts as a combo</span>
+      </div>
+    </div>
+  )
+}
+
 function InheritedMs(props: {
   label: string
   /** The least the keyboard takes for this time; 0 where 0 turns the check off. */
@@ -202,6 +222,17 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                 selected={!timing && index === slot}
                 onSelect={() => select(index)}
                 detail={`${keysText(each.keyPositions)} · ${bindingText(comboConfigOf(each).binding, context)}`}
+                detailView={
+                  <>
+                    {each.keyPositions.map((position, at) => (
+                      <span key={at} className="keycap">
+                        {legendOf(position)}
+                      </span>
+                    ))}
+                    <ArrowIcon size={12} className="shrink-0" />
+                    <span className="truncate">{bindingText(comboConfigOf(each).binding, context)}</span>
+                  </>
+                }
                 trailing={each.enabled ? undefined : <span className="meta">Off</span>}
               >
                 {each.name || 'Unnamed'}
@@ -222,6 +253,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
         </RailGroup>
         <RailGroup title="All combos">
           <RailItem selected={timing} onSelect={() => select('timing')}>
+            <ClockIcon size={14} />
             Timing
           </RailItem>
         </RailGroup>
@@ -232,6 +264,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
           <main className="panel main">
             <ScreenHead title="Timing">These apply to every combo that does not set its own. Select a combo to give it its own. Applies at once. Save keeps it after a restart.</ScreenHead>
             <div className="stack max-w-[560px] gap-[22px]">
+              <TimingPicture ms={settings.timeoutMs} />
               <div className="two">
                 <NumberField
                   label="Keys must land within"
@@ -372,7 +405,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                       Duplicate
                     </button>
                     {source === ComboSource.OVERRIDDEN && (
-                      <ConfirmButton label="Reset" confirmLabel="Reset for good" className="btn" disabled={busy} onConfirm={() => void write((combos) => combos.resetCombo(slot), false).then(focusSelected)} />
+                      <ConfirmButton label="Reset" confirmLabel="Reset for good" className="btn" icon={<ResetIcon size={14} />} disabled={busy} onConfirm={() => void write((combos) => combos.resetCombo(slot), false).then(focusSelected)} />
                     )}
                     {source === ComboSource.RUNTIME && (
                       <ConfirmButton label="Delete" confirmLabel="Delete for good" disabled={busy} onConfirm={() => void write((combos) => combos.resetCombo(slot), false).then(focusSelected)} />
@@ -440,6 +473,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
             />
 
             <Section title="Timing">
+              <TimingPicture ms={config.timeoutMs || settings.timeoutMs} />
               <div className="two">
                 <InheritedMs label="Keys must land within" min={1} value={config.timeoutMs} shared={settings.timeoutMs} busy={busy} onChange={(timeoutMs) => apply({ timeoutMs })} />
                 <InheritedMs

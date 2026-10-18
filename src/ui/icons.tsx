@@ -1,4 +1,4 @@
-import { Cable, Check, CircleDot, CircleQuestionMark, Combine, Keyboard, Layers, List, ListVideo, type LucideIcon, Play, Search, Spline, Undo2, Unplug, Usb } from 'lucide-react'
+import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Cable, Check, Circle, CircleDot, CircleQuestionMark, Clock, Combine, Eye, HardDriveDownload, Keyboard, Layers, List, ListVideo, type LucideIcon, Mouse, MousePointer2, MousePointerClick, Play, RefreshCcw, RotateCcw, RotateCw, Search, SlidersHorizontal, Spline, Sun, Type, Undo2, Unplug, Usb, Volume2 } from 'lucide-react'
 
 /**
  * The app's icons, each with the app's size and stroke. They are decorative: an icon carries no text,
@@ -28,6 +28,24 @@ export const LayersIcon = (props: IconProps) => <Glyph icon={Layers} {...props} 
 export const UsbIcon = (props: IconProps) => <Glyph icon={Usb} {...props} />
 export const PlayIcon = (props: IconProps) => <Glyph icon={Play} {...props} />
 export const CableIcon = (props: IconProps) => <Glyph icon={Cable} {...props} />
+export const ClockwiseIcon = (props: IconProps) => <Glyph icon={RotateCw} {...props} />
+export const CounterclockwiseIcon = (props: IconProps) => <Glyph icon={RotateCcw} {...props} />
+export const WheelIcon = (props: IconProps) => <Glyph icon={Mouse} {...props} />
+export const PointerIcon = (props: IconProps) => <Glyph icon={MousePointer2} {...props} />
+export const VolumeIcon = (props: IconProps) => <Glyph icon={Volume2} {...props} />
+export const BrightnessIcon = (props: IconProps) => <Glyph icon={Sun} {...props} />
+export const WriteIcon = (props: IconProps) => <Glyph icon={HardDriveDownload} {...props} />
+export const ResetIcon = (props: IconProps) => <Glyph icon={RefreshCcw} {...props} />
+export const RecognitionIcon = (props: IconProps) => <Glyph icon={SlidersHorizontal} {...props} />
+export const LiveViewIcon = (props: IconProps) => <Glyph icon={Eye} {...props} />
+export const RecordIcon = (props: IconProps) => <Glyph icon={Circle} {...props} />
+export const ClockIcon = (props: IconProps) => <Glyph icon={Clock} {...props} />
+export const ArrowIcon = (props: IconProps) => <Glyph icon={ArrowRight} {...props} />
+export const TapIcon = (props: IconProps) => <Glyph icon={MousePointerClick} {...props} />
+export const PressIcon = (props: IconProps) => <Glyph icon={ArrowDownToLine} {...props} />
+export const ReleaseIcon = (props: IconProps) => <Glyph icon={ArrowUpFromLine} {...props} />
+export const TypeIcon = (props: IconProps) => <Glyph icon={Type} {...props} />
+export const KeysIcon = (props: IconProps) => <Glyph icon={Keyboard} {...props} />
 
 /** A knob seen from the side with a turning arrow under it. Lucide has none, and a dial with a hand reads as a clock. */
 export function EncoderIcon({ size = 16, className }: IconProps) {

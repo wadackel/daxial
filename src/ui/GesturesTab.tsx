@@ -17,7 +17,8 @@ import {
 } from '../subsystems/dax-gesture'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, layerLabels } from './context'
-import { GestureIcon } from './icons'
+import { GestureShape } from './GestureShape'
+import { GestureIcon, LiveViewIcon, RecognitionIcon, RecordIcon } from './icons'
 import { EmptyNote, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Switch, UndoToast } from './kit'
 import { walkItems } from './walk'
 import { humanize } from './text'
@@ -36,15 +37,6 @@ const ARROWS: Record<GestureDirection, string> = { up: '↑', down: '↓', left:
 const arrows = (pattern: GestureDirection[]) => pattern.map((direction) => ARROWS[direction]).join(' ')
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 const inWords = (pattern: GestureDirection[]) => capitalize(pattern.join(', then '))
-
-function Strokes({ pattern, large }: { pattern: GestureDirection[]; large?: boolean }) {
-  return pattern.map((direction, position) => (
-    // A stroke has no identity beyond its place in the pattern.
-    <span key={position} className={large ? 'stroke lg' : 'stroke'} aria-hidden="true">
-      {ARROWS[direction]}
-    </span>
-  ))
-}
 
 export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data: config, write: writeToKeyboard } = useDeviceData(store, revision, gestureConfig)
@@ -210,9 +202,11 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
         </RailGroup>
         <RailGroup title="All sets">
           <RailItem selected={view === 'recognition'} onSelect={() => setView('recognition')}>
+            <RecognitionIcon size={14} />
             Recognition
           </RailItem>
           <RailItem selected={view === 'live'} onSelect={() => setView('live')}>
+            <LiveViewIcon size={14} />
             Live view
           </RailItem>
         </RailGroup>
@@ -270,9 +264,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                       onClick={() => setSlotIndex(index)}
                       className={`item ${index === selected?.index ? 'on' : ''}`}
                     >
-                      <span className="flex min-w-[72px] shrink flex-wrap gap-1">
-                        <Strokes pattern={gesture.pattern} />
-                      </span>
+                      <GestureShape pattern={gesture.pattern} size={28} selected={index === selected?.index} />
                       <span className="what mono min-w-[64px] flex-1 truncate">{legend || 'Nothing'}</span>
                       <span className={`kind whitespace-nowrap ${sharesShape(gesture) ? '!text-danger' : ''}`}>
                         {sharesShape(gesture) ? 'Same shape as another' : humanize(context.behaviors.get(gesture.binding.behaviorId)?.displayName ?? '')}
@@ -356,7 +348,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                 {seen ? (
                   <>
                     <div className="hstack min-h-[38px] flex-wrap">
-                      {seen.pattern.length > 0 ? <Strokes pattern={seen.pattern} large /> : <span className="help">…</span>}
+                      {seen.pattern.length > 0 ? <GestureShape pattern={seen.pattern} size={40} /> : <span className="help">…</span>}
                       <span className="sr-only">{arrows(seen.pattern)}</span>
                     </div>
                     {firedGesture ? (
@@ -418,7 +410,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
           >
             <Section title="Shape">
               <div className="hstack flex-wrap rounded-[6px] bg-[#f7f8fa] p-4">
-                <Strokes pattern={selected.gesture.pattern} large />
+                <GestureShape pattern={selected.gesture.pattern} size={160} />
                 <span className="help ml-2">
                   {selected.gesture.pattern.length} of {MAX_STROKES} strokes
                 </span>
@@ -460,7 +452,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                     <i aria-hidden="true" />
                     Draw now, then pause
                     <span className="hstack flex-wrap gap-1">
-                      <Strokes pattern={capturing.drawn} />
+                      <GestureShape pattern={capturing.drawn} size={40} />
                       <span className="sr-only">{arrows(capturing.drawn)}</span>
                     </span>
                   </div>
@@ -470,6 +462,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                 </>
               ) : (
                 <button type="button" className="btn" disabled={busy || capture !== null} onClick={() => beginCapture(selected.index)}>
+                  <RecordIcon size={12} />
                   Draw it on the trackball
                 </button>
               )}

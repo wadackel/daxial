@@ -1,5 +1,6 @@
 import { type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react'
 import { FieldEpoch } from './field-epoch'
+import { ResetIcon } from './icons'
 import type { LayerLabel } from './context'
 
 /**
@@ -52,6 +53,8 @@ export function ConfirmButton(props: {
   disabled?: boolean
   /** Read with the button: what pressing it costs. */
   description?: string
+  /** Drawn before the label on the first button only; the label still names the question. */
+  icon?: ReactNode
   onConfirm(): void
 }) {
   const [asking, setAsking] = useState(false)
@@ -82,6 +85,7 @@ export function ConfirmButton(props: {
           onClick={() => setAsking(true)}
           className={props.className ?? 'btn danger'}
         >
+          {props.icon}
           {props.label}
         </button>
         {props.description && (
@@ -148,6 +152,7 @@ export function ResetButton(props: { disabled: boolean; onConfirm(): void }) {
       confirmLabel="Reset for good"
       className="btn sm ghost"
       description="Back to the values the firmware ships with. Stored for good as soon as it is written. Discard does not undo it."
+      icon={<ResetIcon size={14} />}
       disabled={props.disabled}
       onConfirm={props.onConfirm}
     />
@@ -502,6 +507,8 @@ export function RailItem(props: {
   children: ReactNode
   /** A second line under the name. */
   detail?: string
+  /** Drawn in place of `detail`, which is then only read out: a picture of the same words. */
+  detailView?: ReactNode
   /** Shown at the right edge: a count or a shortcut. */
   trailing?: ReactNode
   disabled?: boolean
@@ -523,7 +530,16 @@ export function RailItem(props: {
       {props.detail ? (
         <span className="two-line">
           <span className="truncate">{props.children}</span>
-          <small>{props.detail}</small>
+          {props.detailView ? (
+            <>
+              <span className="sr-only">{props.detail}</span>
+              <span className="detail-view" aria-hidden="true">
+                {props.detailView}
+              </span>
+            </>
+          ) : (
+            <small>{props.detail}</small>
+          )}
         </span>
       ) : (
         props.children

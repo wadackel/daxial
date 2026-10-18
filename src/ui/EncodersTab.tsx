@@ -1,13 +1,14 @@
 import { useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { Binding as RsrBindingMessage } from '../gen/cormoran/rsr/custom_pb.js'
-import { describeBinding, phraseOf } from '../keymap/describe'
+import { describeBinding, type DescribeContext, phraseOf } from '../keymap/describe'
+import { splitModifiers } from '../keys/keycodes'
 import { sensorLabel } from '../keymap/names'
-import { isTwoAxisBehavior } from '../keymap/two-axis'
+import { isTwoAxisBehavior, twoAxisKind } from '../keymap/two-axis'
 import type { RotationDirection, RsrBinding } from '../subsystems/rsr'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
-import { EncoderIcon } from './icons'
+import { BrightnessIcon, ClockwiseIcon, CounterclockwiseIcon, EncoderIcon, PointerIcon, VolumeIcon, WheelIcon, WriteIcon } from './icons'
 import { EmptyNote, Inspector, NumberField, ScreenHead } from './kit'
 
 interface Selection {
@@ -47,6 +48,22 @@ const same = (a: RsrBinding, b: RsrBinding) =>
 const directionLabel = { cw: 'Clockwise', ccw: 'Counterclockwise' } as const
 
 const phrase = phraseOf
+
+/** Usages by HID page, as `page << 16 | id`: consumer and keyboard volume, consumer brightness. */
+const VOLUME = new Set([0x0c00e9, 0x0c00ea, 0x0c00e2, 0x07007f, 0x070080, 0x070081])
+const BRIGHTNESS = new Set([0x0c006f, 0x0c0070])
+
+/** A picture of what a turn does, where one helps: scrolling, the pointer, volume, brightness. */
+function turnIcon(binding: RsrBinding, context: DescribeContext) {
+  const name = context.behaviors.get(binding.behaviorId)?.displayName ?? ''
+  const twoAxis = twoAxisKind(name)
+  if (twoAxis) return twoAxis.label === 'Scroll' ? <WheelIcon size={14} className="shrink-0" /> : <PointerIcon size={14} className="shrink-0" />
+  if (name !== 'Key Press') return null
+  const { usage } = splitModifiers(binding.param1)
+  if (VOLUME.has(usage)) return <VolumeIcon size={14} className="shrink-0" />
+  if (BRIGHTNESS.has(usage)) return <BrightnessIcon size={14} className="shrink-0" />
+  return null
+}
 
 export function EncodersTab({ keyboard, store, busy, edit, onEdit }: Props) {
   const table = useRef<HTMLDivElement>(null)
@@ -126,17 +143,22 @@ export function EncodersTab({ keyboard, store, busy, edit, onEdit }: Props) {
         >
           {keyboard.encoders.map((encoder) => (
             <section key={encoder.sensor.index} aria-label={sensorLabel(encoder.sensor.name)} className="card">
-              <h2>{sensorLabel(encoder.sensor.name)}</h2>
+              <h2 className="flex items-center gap-2">
+                <EncoderIcon />
+                {sensorLabel(encoder.sensor.name)}
+              </h2>
               {/* A real table cannot take the grid: giving its rows another display drops their table semantics in some browsers. */}
               <div role="table" aria-label={sensorLabel(encoder.sensor.name)} className="tbl">
                 <div role="row" className="contents">
                   <span role="columnheader" className="caps">
                     Layer
                   </span>
-                  <span role="columnheader" className="caps">
+                  <span role="columnheader" className="caps flex items-center gap-1.5">
+                    <ClockwiseIcon size={14} />
                     Clockwise
                   </span>
-                  <span role="columnheader" className="caps">
+                  <span role="columnheader" className="caps flex items-center gap-1.5">
+                    <CounterclockwiseIcon size={14} />
                     Counterclockwise
                   </span>
                 </div>
@@ -165,10 +187,13 @@ export function EncodersTab({ keyboard, store, busy, edit, onEdit }: Props) {
                             aria-pressed={isSelected}
                             aria-label={`${sensorLabel(encoder.sensor.name)}, ${layer.label}, ${directionLabel[direction]}: ${phrase(description)}, held ${binding.tapMs} ms${dead ? ', too short to do anything' : ''}${quiet ? `, same as ${layers[0].label}` : ''}`}
                             onClick={() => select(target)}
-                            className={`cell block truncate ${isSelected ? 'on' : quiet ? 'quiet' : ''}`}
+                            className={`cell flex items-center gap-1.5 ${isSelected ? 'on' : quiet ? 'quiet' : ''}`}
                           >
-                            {phrase(description)}
-                            {dead && <span className="warn"> · does nothing</span>}
+                            {turnIcon(binding, context)}
+                            <span className="truncate">
+                              {phrase(description)}
+                              {dead && <span className="warn"> · does nothing</span>}
+                            </span>
                           </button>
                         </span>
                       )
@@ -200,6 +225,7 @@ export function EncodersTab({ keyboard, store, busy, edit, onEdit }: Props) {
                   }}
                   className="btn primary flex-1"
                 >
+                  <WriteIcon size={14} />
                   Write to keyboard
                 </button>
                 <button type="button" disabled={busy || same(draft, current)} onClick={() => setDraft(current)} className="btn">
@@ -215,6 +241,20 @@ export function EncodersTab({ keyboard, store, busy, edit, onEdit }: Props) {
             </>
           }
         >
+          {!same(draft, current) && (
+            <div className="draft-tiles">
+              <div className="draft-tile">
+                <span className="draft-label">On the keyboard</span>
+                <span className="draft-value">{phrase(describeBinding(current, context))}</span>
+                <span className="draft-held">held {current.tapMs} ms</span>
+              </div>
+              <div className="draft-tile on">
+                <span className="draft-label">Draft</span>
+                <span className="draft-value">{phrase(describeBinding(draft, context))}</span>
+                <span className="draft-held">held {draft.tapMs} ms</span>
+              </div>
+            </div>
+          )}
           <BindingEditor
             key={selectionKey}
             liveNumbers

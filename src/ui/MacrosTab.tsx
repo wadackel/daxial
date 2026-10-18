@@ -21,7 +21,7 @@ import {
 } from '../subsystems/runtime-macro'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
-import { MacroIcon, StepsIcon } from './icons'
+import { ClockIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
 import { ConfirmButton, EmptyNote, Inspector, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
 import { walkItems } from './walk'
 import { tooLongFor } from './text'
@@ -83,6 +83,16 @@ function stepWords({ step }: MacroStep, context: DescribeContext): { verb: strin
     default:
       return { verb: 'Unknown step', target: '' }
   }
+}
+
+/** A step's kind as a picture, keyed by the verb `stepWords` gives it. */
+const KIND_ICONS: Record<string, typeof TapIcon> = {
+  Tap: TapIcon,
+  Press: PressIcon,
+  Release: ReleaseIcon,
+  Wait: ClockIcon,
+  Type: TypeIcon,
+  'Tap keys': KeysIcon,
 }
 
 function StepEditor(props: {
@@ -466,6 +476,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
         </RailGroup>
         <RailGroup title="All macros">
           <RailItem selected={timing} onSelect={() => setTiming(true)}>
+            <ClockIcon size={14} />
             Timing
           </RailItem>
         </RailGroup>
@@ -570,6 +581,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
               <ol ref={stepList} aria-label="Steps" className="stack !gap-1.5" onKeyDown={walkItems}>
                 {steps.map((each, index) => {
                   const { verb, target } = stepWords(each, context)
+                  const KindIcon = KIND_ICONS[verb] ?? HelpIcon
                   return (
                     <li key={index} className="hstack !gap-1.5">
                       <button
@@ -580,10 +592,17 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
                         onClick={() => setEditing(editing === index ? null : index)}
                         className={`item min-w-0 flex-1 ${editing === index ? 'on' : ''}`}
                       >
-                        <span className="num">{index + 1}</span>
+                        <span className="kind-tile">
+                          <KindIcon size={14} />
+                        </span>
                         <span className="what whitespace-nowrap">{verb}</span>
                         <span className="mono truncate">{target}</span>
-                        {each.step.case === 'tap' && <span className="kind whitespace-nowrap">held {settings.tapMs} ms</span>}
+                        {each.step.case === 'tap' && (
+                          <span className="kind flex items-center gap-1 whitespace-nowrap">
+                            <ClockIcon size={12} />
+                            held {settings.tapMs} ms
+                          </span>
+                        )}
                       </button>
                       <button type="button" data-move={`up:${index}`} aria-label={`Move step ${index + 1} up`} disabled={busy || index === 0} onClick={() => move(index, index - 1)} className={`sq ${index === 0 ? 'off' : ''}`}>
                         ↑
@@ -605,12 +624,15 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
               <div className="hstack flex-wrap">
                 <span className="help">Add a step</span>
                 <button type="button" disabled={busy} onClick={() => append(bindingStep('tap', starterBinding))} className="btn sm">
+                  <TapIcon size={14} />
                   Tap a key
                 </button>
                 <button type="button" disabled={busy} onClick={() => append(delayStep(100))} className="btn sm">
+                  <ClockIcon size={14} />
                   Wait
                 </button>
                 <button type="button" disabled={busy} onClick={() => append(textStep(new Uint8Array()))} className="btn sm">
+                  <TypeIcon size={14} />
                   Type text
                 </button>
               </div>
