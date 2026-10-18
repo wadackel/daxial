@@ -8,7 +8,8 @@ import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, layerLabels } from './context'
 import { neighborKey, placeBlock } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
-import { Inspector, Kbd, Rail, RailGroup, RailItem, Section, SelectField, TextField, ScreenHead } from './kit'
+import { KeymapIcon } from './icons'
+import { EmptyNote, Inspector, Kbd, Rail, RailGroup, RailItem, Section, SelectField, TextField, ScreenHead } from './kit'
 import { tooLongFor } from './text'
 
 interface Props {
@@ -529,11 +530,10 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
         <Inspector
           label="Key binding"
           empty={
-            <div className="stack items-center">
-              <strong className="text-fg">Select a key</strong>
+            <EmptyNote icon={<KeymapIcon size={20} />} title="Select a key">
               <span>Click one and press the key you want, or drag across several to change them together.</span>
               <span>Applies at once. Save keeps it after a restart.</span>
-            </div>
+            </EmptyNote>
           }
         />
       )}

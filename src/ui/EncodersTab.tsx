@@ -7,7 +7,8 @@ import { isTwoAxisBehavior } from '../keymap/two-axis'
 import type { RotationDirection, RsrBinding } from '../subsystems/rsr'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
-import { Inspector, NumberField, ScreenHead } from './kit'
+import { EncoderIcon } from './icons'
+import { EmptyNote, Inspector, NumberField, ScreenHead } from './kit'
 
 interface Selection {
   sensorIndex: number
@@ -246,11 +247,10 @@ export function EncodersTab({ keyboard, store, busy, edit, onEdit }: Props) {
         <Inspector
           label="Encoder binding"
           empty={
-            <div className="stack items-center">
-              <strong className="text-fg">Select a turn</strong>
+            <EmptyNote icon={<EncoderIcon size={20} />} title="Select a turn">
               <span>Pick one to change what it does on that layer.</span>
               <span>Nothing reaches the keyboard until you press Write to keyboard.</span>
-            </div>
+            </EmptyNote>
           }
         />
       )}

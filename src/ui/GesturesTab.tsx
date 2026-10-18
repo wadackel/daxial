@@ -17,7 +17,8 @@ import {
 } from '../subsystems/dax-gesture'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, layerLabels } from './context'
-import { Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Switch, UndoToast } from './kit'
+import { GestureIcon } from './icons'
+import { EmptyNote, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Switch, UndoToast } from './kit'
 import { walkItems } from './walk'
 import { humanize } from './text'
 import { useDeviceData } from './use-device-data'
@@ -239,6 +240,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
               onChange={(mask) => void write((api) => api.setProfile(profile.index, 'requireLayers', mask))}
             />
             <Switch
+              key={profile.index}
               label="Keep the pointer still while this set applies"
               checked={profile.suppressMovement}
               disabled={busy}
@@ -491,10 +493,9 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
           <Inspector
             label="Gesture"
             empty={
-              <div className="stack items-center">
-                <strong className="text-fg">Select a gesture</strong>
+              <EmptyNote icon={<GestureIcon size={20} />} title="Select a gesture">
                 <span>Change its shape and what it does here, or add a new one to this set.</span>
-              </div>
+              </EmptyNote>
             }
           />
         ))}

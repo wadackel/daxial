@@ -410,7 +410,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                     State
                   </span>
                   <div className="flex h-[38px] items-center">
-                    <Switch label="Enabled" checked={config.enabled} disabled={busy} onChange={(enabled) => apply({ enabled })} />
+                    <Switch key={slot} label="Enabled" checked={config.enabled} disabled={busy} onChange={(enabled) => apply({ enabled })} />
                   </div>
                 </div>
               </div>

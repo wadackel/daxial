@@ -21,7 +21,8 @@ import {
 } from '../subsystems/runtime-macro'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
-import { ConfirmButton, Inspector, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
+import { MacroIcon, StepsIcon } from './icons'
+import { ConfirmButton, EmptyNote, Inspector, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
 import { walkItems } from './walk'
 import { tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
@@ -501,12 +502,11 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
 
       {!timing && !macro && (
         <main className="panel main center">
-          <div className="stack max-w-[420px] items-center text-center">
-            <strong>No macros yet</strong>
+          <EmptyNote icon={<MacroIcon size={20} />} title="No macros yet" className="max-w-[420px] text-center">
             <span className="help">
               A macro is a list of steps, such as key taps, pauses and text, that one key plays back in order. Name one under New macro on the left to start.
             </span>
-          </div>
+          </EmptyNote>
         </main>
       )}
 
@@ -657,11 +657,10 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
             <Inspector
               label="Step"
               empty={
-                <div className="stack items-center">
-                  <strong className="text-fg">Select a step</strong>
+                <EmptyNote icon={<StepsIcon size={20} />} title="Select a step">
                   <span>Its kind and what it acts on are edited here.</span>
                   <span>Applies at once. Save keeps it after a restart.</span>
-                </div>
+                </EmptyNote>
               }
             />
           )}

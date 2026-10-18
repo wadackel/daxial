@@ -537,6 +537,17 @@ export function RailItem(props: {
 }
 
 /** The editor on the right: it edits whatever is selected in the main area. */
+/** What a panel shows while there is nothing in it: an icon in a tile, a title, and a line or two on what to do. */
+export function EmptyNote(props: { icon: ReactNode; title: string; children?: ReactNode; className?: string }) {
+  return (
+    <div className={`stack items-center ${props.className ?? ''}`}>
+      <span className="empty-tile">{props.icon}</span>
+      <strong className="text-fg">{props.title}</strong>
+      {props.children}
+    </div>
+  )
+}
+
 export function Inspector(props: {
   label: string
   title?: string

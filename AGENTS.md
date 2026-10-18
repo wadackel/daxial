@@ -73,8 +73,13 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   data again after the write, refused or not, so a screen cannot forget to. Only a request that
   changes nothing a screen reads, such as turning gesture events on, goes to `store.use` directly.
 - **Use the parts in `src/ui/kit.tsx`** (`Rail`, `Inspector`, `Section`, `NumberField`, `TextField`,
-  `Switch`, `LayerPicker`, `SelectField`, `Segmented`, `Kbd`) and the classes in the components
-  block of `src/index.css`. One-off spacing is a Tailwind utility; a new look is a new class there.
+  `Switch`, `LayerPicker`, `SelectField`, `Segmented`, `Kbd`, `EmptyNote`) and the classes in the
+  components block of `src/index.css`. One-off spacing is a Tailwind utility; a new look is a new
+  class there.
+- **Icons come from `src/ui/icons.tsx`** and are decorative: `aria-hidden`, no text inside. An
+  icon-only button carries an `aria-label`, and a `title` that says the same.
+- **Motion only shows a state change**, in at most about 150 ms. Nothing animates in a loop.
+  `prefers-reduced-motion: reduce` turns it off.
 - **The accent color means three things only**: selected, focused, not saved (plus the one filled
   button). Membership, such as a key that belongs to a combo, is ink.
 - **Nothing the firmware spelled for itself is shown raw.** `humanize` turns `encoder_left` into

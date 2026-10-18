@@ -14,6 +14,7 @@ import { describeContext, type Jump, layerLabels } from './context'
 import { type EncoderEdit, EncodersTab } from './EncodersTab'
 import { FieldEpoch } from './field-epoch'
 import { GesturesTab } from './GesturesTab'
+import { CheckIcon, ComboIcon, EncoderIcon, GestureIcon, HelpIcon, KeymapIcon, MacroIcon, SearchIcon, TrackballIcon, UndoIcon, UnplugIcon } from './icons'
 import { KeymapTab } from './KeymapTab'
 import { Kbd } from './kit'
 import { MacrosTab } from './MacrosTab'
@@ -34,12 +35,12 @@ interface Props {
 
 /** A screen per feature; one that needs a custom subsystem is offered only when the firmware has it. */
 const SCREENS = [
-  { name: 'Keymap', subsystem: null },
-  { name: 'Encoders', subsystem: null },
-  { name: 'Trackball', subsystem: RIP_IDENTIFIER },
-  { name: 'Gestures', subsystem: DAX_GESTURE_IDENTIFIER },
-  { name: 'Combos', subsystem: RUNTIME_COMBO_IDENTIFIER },
-  { name: 'Macros', subsystem: RUNTIME_MACRO_IDENTIFIER },
+  { name: 'Keymap', subsystem: null, Icon: KeymapIcon },
+  { name: 'Encoders', subsystem: null, Icon: EncoderIcon },
+  { name: 'Trackball', subsystem: RIP_IDENTIFIER, Icon: TrackballIcon },
+  { name: 'Gestures', subsystem: DAX_GESTURE_IDENTIFIER, Icon: GestureIcon },
+  { name: 'Combos', subsystem: RUNTIME_COMBO_IDENTIFIER, Icon: ComboIcon },
+  { name: 'Macros', subsystem: RUNTIME_MACRO_IDENTIFIER, Icon: MacroIcon },
 ] as const
 type Tab = (typeof SCREENS)[number]['name']
 type Overlay = 'commands' | 'shortcuts' | 'export' | 'leaving' | null
@@ -95,9 +96,8 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, pendi
     setJump({ tab: to, id, nonce: ++jumps.current })
   }
   const jumpTo = (to: Tab) => (jump?.tab === to ? jump : undefined)
-  const tabs = SCREENS.filter((screen) => screen.subsystem === null || keyboard.subsystems.includes(screen.subsystem)).map(
-    (screen) => screen.name,
-  )
+  const screens = SCREENS.filter((screen) => screen.subsystem === null || keyboard.subsystems.includes(screen.subsystem))
+  const tabs = screens.map((screen) => screen.name)
   const unsaved = keyboard.unsaved || pendingFeatures
   // Save and Discard are offered whenever the keyboard is free, not only when something is known to
   // be unsaved: edits left by an earlier visit are on the keyboard without the app hearing of them,
@@ -296,34 +296,37 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, pendi
             event.currentTarget.querySelectorAll<HTMLElement>('[role=tab]')[tabs.indexOf(next)]?.focus()
           }}
         >
-          {tabs.map((name) => (
+          {screens.map(({ name, Icon }) => (
             <button key={name} type="button" role="tab" aria-selected={name === tab} onClick={() => setTab(name)} className={`tab ${name === tab ? 'on' : ''}`}>
+              <Icon size={14} />
               {name}
             </button>
           ))}
         </div>
         <div className="actions">
           <button type="button" className="btn ghost" onClick={() => openOverlay('commands')} aria-label="Commands" title="Commands (⌘K)">
-            <span className="wide-only">Commands </span>
+            <SearchIcon size={14} />
+            <span className="roomy-only">Commands</span>
             <Kbd>⌘K</Kbd>
           </button>
-          <button type="button" className="btn sm ghost" onClick={() => openOverlay('shortcuts')} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
-            <span className="roomy-only">Shortcuts </span>
-            <Kbd>?</Kbd>
+          <button type="button" className="btn ghost icon" onClick={() => openOverlay('shortcuts')} aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)">
+            <HelpIcon size={14} />
           </button>
           {/* Right after connecting the app cannot tell: it says nothing rather than claim all is saved. */}
           <span role="status" className={`state ${unsaved ? 'dirty' : ''}`}>
-            {(unsaved || reconciled) && <i aria-hidden="true" />}
+            {unsaved ? <i aria-hidden="true" /> : reconciled && <CheckIcon size={14} />}
             {unsaved ? 'Unsaved changes' : reconciled ? 'All changes saved' : ''}
           </span>
           <button type="button" disabled={!canSave} onClick={() => void store.discardChanges()} className="btn ghost">
+            <UndoIcon size={14} />
             Discard
           </button>
           <button type="button" disabled={!canSave} onClick={() => void store.saveChanges()} className="btn primary" title="Save to the keyboard (⌘S)">
+            <CheckIcon size={14} />
             Save
           </button>
-          <button type="button" onClick={disconnect} className="btn ghost">
-            Disconnect
+          <button type="button" onClick={disconnect} className="btn ghost icon" aria-label="Disconnect" title="Disconnect">
+            <UnplugIcon size={14} />
           </button>
         </div>
       </header>
