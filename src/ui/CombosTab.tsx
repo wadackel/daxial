@@ -55,7 +55,6 @@ const copyName = (name: string) => (name ? `${fitBytes(name, COMBO_LIMITS.nameBy
 /** A draft nothing was put into yet: `config` null stands for the starting values. */
 const blankDraft = (slot: number): { slot: number; name: string; config: ComboConfig | null } => ({ slot, name: '', config: null })
 
-/** A time that either follows the shared setting (0 on the wire) or replaces it for this combo. */
 /** Two key presses landing inside the window a combo waits for. A picture of the number below it. */
 function TimingPicture({ ms }: { ms: number }) {
   return (
@@ -75,6 +74,7 @@ function TimingPicture({ ms }: { ms: number }) {
   )
 }
 
+/** A time that either follows the shared setting (0 on the wire) or replaces it for this combo. */
 function InheritedMs(props: {
   label: string
   /** The least the keyboard takes for this time; 0 where 0 turns the check off. */

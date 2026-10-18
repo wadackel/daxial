@@ -22,7 +22,10 @@ export function GestureShape({ pattern, size, selected }: { pattern: GestureDire
   const [startX, startY] = drawn[0]
   const last = drawn[drawn.length - 1]
   const before = drawn[drawn.length - 2]
-  const head = Math.min(unit * 0.3, 6 * scale)
+  const strokeWidth = 2.5 * scale
+  // The line keeps its width as the shape grows, so the start dot and the arrowhead never get
+  // smaller than it, and the grid dots never larger than a fraction of a unit.
+  const head = Math.max(Math.min(unit * 0.3, 6 * scale), strokeWidth * 1.6)
   const arrowhead = before
     ? (() => {
         const [dx, dy] = [Math.sign(last[0] - before[0]), Math.sign(last[1] - before[1])]
@@ -33,15 +36,15 @@ export function GestureShape({ pattern, size, selected }: { pattern: GestureDire
   return (
     <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} aria-hidden="true" className="shrink-0">
       {grid.map(([x, y]) => (
-        <circle key={`${x},${y}`} cx={x} cy={y} r={Math.max(0.8, 1.5 * scale)} fill="#a2a7b4" />
+        <circle key={`${x},${y}`} cx={x} cy={y} r={Math.max(0.6, Math.min(1.5 * scale, unit * 0.12))} fill="#a2a7b4" />
       ))}
-      <circle cx={startX} cy={startY} r={Math.min(3.5 * scale, unit * 0.16)} fill={ink} />
+      <circle cx={startX} cy={startY} r={Math.max(strokeWidth * 0.9, Math.min(3.5 * scale, unit * 0.16))} fill={ink} />
       {drawn.length > 1 && (
         <path
           d={`M${drawn.map(([x, y]) => `${x},${y}`).join('L')}${arrowhead ? arrowhead : ''}`}
           fill="none"
           stroke={ink}
-          strokeWidth={2.5 * scale}
+          strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeLinejoin="round"
         />

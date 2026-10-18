@@ -86,7 +86,7 @@ function stepWords({ step }: MacroStep, context: DescribeContext): { verb: strin
 }
 
 /** A step's kind as a picture, keyed by the verb `stepWords` gives it. */
-const KIND_ICONS: Record<string, typeof TapIcon> = {
+const KIND_ICONS: Partial<Record<string, typeof TapIcon>> = {
   Tap: TapIcon,
   Press: PressIcon,
   Release: ReleaseIcon,
