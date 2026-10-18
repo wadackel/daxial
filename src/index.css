@@ -186,7 +186,6 @@
   .key.member{background:#1b1d27;color:#fff}
   .key.member .sub{color:#c9cdd8}
   .key.ghost{visibility:hidden}
-  /* A hold-tap: the tap in the upper part, the hold in a band along the bottom edge. */
   .key .tap{position:absolute;inset:0 0 26% 0;display:flex;align-items:center;justify-content:center;padding:0 3px}
   .band{position:absolute;left:0;right:0;bottom:0;height:26%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:3px;padding:0 3px;overflow:hidden;background:rgb(27 29 39 / 0.07);color:#3d4150;font-weight:500}
   .band svg{flex:none;height:min(12px,80%);width:auto}

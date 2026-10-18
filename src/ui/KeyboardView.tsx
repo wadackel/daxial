@@ -74,6 +74,7 @@ export function KeyboardView({ keys, layer, context, selected, changed, marked, 
   const height = Math.max(1, ...keys.map((key) => key.y + key.height))
   /** One key's width in the container's width units. */
   const keyShare = (100 / width) * 100
+  const subSize = `clamp(8px, ${(0.17 * keyShare).toFixed(2)}cqw, 10px)`
 
   const point = (event: ReactMouseEvent) => {
     const bounds = stage.current!.getBoundingClientRect()
@@ -156,7 +157,6 @@ export function KeyboardView({ keys, layer, context, selected, changed, marked, 
           const isSelected = selected.includes(position)
           const legend = [description.primary, description.secondary].filter(Boolean).join(', ') || 'no action'
           const glyph = legendGlyph(description.primary)
-          const subSize = `clamp(8px, ${(0.17 * keyShare).toFixed(2)}cqw, 10px)`
           const state =
             listening?.includes(position) ? 'listening' : isSelected ? (selected.length > 1 ? 'sel many' : 'sel') : isMarked ? 'member' : ''
           return (
