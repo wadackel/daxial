@@ -1,12 +1,17 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { fromBinary } from '@bufbuild/protobuf'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import * as studio from '../gen/studio_pb.js'
+import { FrameDecoder } from '../rpc/framing'
 import { ConnectCancelled } from '../rpc/transport'
+import { CUSTOM_SETTINGS_IDENTIFIER } from '../subsystems/custom-settings'
+import { defaultFakeSubsystems } from '../subsystems/fakes'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
 
@@ -30,6 +35,38 @@ async function connect(connector: Connector = fake()) {
   await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
   await screen.findByRole('heading', { name: 'dax6' })
   return user
+}
+
+/** A connected app on the Trackball screen, and how many requests the settings registry has had so far. */
+async function connectCounting() {
+  const model = fromSnapshot(snapshot as DeviceSnapshot)
+  const subsystems = defaultFakeSubsystems(model)
+  const settings = subsystems.findIndex((subsystem) => subsystem.identifier === CUSTOM_SETTINGS_IDENTIFIER)
+  const inner = createFakeKeyboard(model, subsystems)
+  const decoder = new FrameDecoder()
+  const forward = inner.writable.getWriter()
+  let requests = 0
+  const writable = new WritableStream<Uint8Array>({
+    async write(chunk) {
+      for (const frame of decoder.push(chunk)) {
+        const { subsystem } = fromBinary(studio.RequestSchema, frame)
+        if (subsystem.case === 'custom' && subsystem.value.requestType.case === 'call' && subsystem.value.requestType.value.subsystemIndex === settings) requests++
+      }
+      await forward.write(chunk)
+    },
+  })
+  const store = new KeyboardStore()
+  const user = userEvent.setup()
+  render(<App store={store} connectors={[{ id: 'fake', label: 'Fake keyboard', description: 'In memory', open: async () => ({ ...inner, writable }) }]} />)
+  await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+  await screen.findByRole('heading', { name: 'dax6' })
+  await user.click(screen.getByRole('tab', { name: 'Trackball' }))
+  const sensor = await screen.findByRole('region', { name: 'Sensor' })
+  const settled = async () => {
+    await store.settled()
+    return requests
+  }
+  return { user, sensor, settled }
 }
 
 afterEach(cleanup)
@@ -210,6 +247,38 @@ describe('App', () => {
     await user.click(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('button', { name: 'Reset' }))
     await user.click(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('button', { name: 'Reset for good' }))
     await vi.waitFor(() => expect(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '1400'))
+  })
+
+  it('writes the sensor resolution from the slider on release', async () => {
+    const { sensor } = await connectCounting()
+    const slider = within(sensor).getByRole('slider', { name: 'Resolution' })
+    fireEvent.change(slider, { target: { value: '900' } })
+    await vi.waitFor(() => expect(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '900'))
+    await screen.findByText('Unsaved changes')
+  })
+
+  it('writes nothing while the slider moves, and once when it is let go', async () => {
+    const { sensor, settled } = await connectCounting()
+    const slider = within(sensor).getByRole('slider', { name: 'Resolution' })
+    const before = await settled()
+    for (const value of ['900', '1000', '1100', '1200', '1300']) fireEvent.input(slider, { target: { value } })
+    expect(await settled()).toBe(before)
+    fireEvent.change(slider, { target: { value: '1300' } })
+    await vi.waitFor(() => expect(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '1300'))
+    // The write and the read back that follows every write.
+    expect(await settled()).toBe(before + 2)
+  })
+
+  it('puts the slider back to what the keyboard holds on discard', async () => {
+    const { user, sensor } = await connectCounting()
+    const slider = within(sensor).getByRole('slider', { name: 'Resolution' })
+    for (const value of ['900', '2000']) fireEvent.input(slider, { target: { value } })
+    expect(slider).toHaveProperty('value', '2000')
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await vi.waitFor(() => {
+      const region = within(screen.getByRole('region', { name: 'Sensor' }))
+      expect(region.getByRole('slider')).toHaveProperty('value', (region.getByRole('spinbutton') as HTMLInputElement).value)
+    })
   })
 
   it('keeps a saved trackball speed and shows it as a ratio', async () => {
