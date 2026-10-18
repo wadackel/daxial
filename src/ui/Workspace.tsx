@@ -99,6 +99,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, pendi
   const screens = SCREENS.filter((screen) => screen.subsystem === null || keyboard.subsystems.includes(screen.subsystem))
   const tabs = screens.map((screen) => screen.name)
   const unsaved = keyboard.unsaved || pendingFeatures
+  const stateWords = unsaved ? 'Unsaved changes' : reconciled ? 'All changes saved' : ''
   // Save and Discard are offered whenever the keyboard is free, not only when something is known to
   // be unsaved: edits left by an earlier visit are on the keyboard without the app hearing of them,
   // and Discard is the way to drop them.
@@ -313,9 +314,9 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, pendi
             <HelpIcon size={14} />
           </button>
           {/* Right after connecting the app cannot tell: it says nothing rather than claim all is saved. */}
-          <span role="status" className={`state ${unsaved ? 'dirty' : ''}`}>
+          <span role="status" className={`state ${unsaved ? 'dirty' : ''}`} title={stateWords || undefined}>
             {unsaved ? <i aria-hidden="true" /> : reconciled && <CheckIcon size={14} />}
-            {unsaved ? 'Unsaved changes' : reconciled ? 'All changes saved' : ''}
+            <span className="state-words">{stateWords}</span>
           </span>
           <button type="button" disabled={!canSave} onClick={() => void store.discardChanges()} className="btn ghost">
             <UndoIcon size={14} />

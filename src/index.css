@@ -100,6 +100,9 @@
   .state svg{color:#16a34a}
   .state.dirty{background:rgba(91,91,214,.12);color:#5b5bd6}
   .state.dirty i{background:#5b5bd6}
+  /* A narrower bar has no room for the words: the dot or the check says it, the words stay for a
+     screen reader and in the title. One copy of them, so the status reads the same everywhere. */
+  @media (max-width:1420px){.top .state{position:relative;gap:0;padding:0 8px}.top .state-words{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}}
 
   /* buttons */
   .btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:36px;padding:0 16px;border-radius:6px;border:0;background:#f1f2f6;font-weight:600;white-space:nowrap}
