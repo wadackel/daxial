@@ -104,12 +104,20 @@ describe('describeBinding', () => {
   })
 
   it('shows a hold-tap as tap over hold', () => {
-    expect(describeIt('Mod-Tap', key('LSHFT'), key('Z'))).toEqual({ primary: 'Z', secondary: 'Shift', tone: 'key' })
+    expect(describeIt('Mod-Tap', key('LSHFT'), key('Z'))).toEqual({ primary: 'Z', secondary: 'Shift', tone: 'key', holdTap: true })
     expect(describeIt('Layer-Tap', layerIds[2], key('SPACE'))).toEqual({
       primary: 'Space',
       secondary: 'Layer 2',
       tone: 'layer',
+      holdTap: true,
     })
+  })
+
+  it('does not take a two-parameter command for a hold-tap', () => {
+    const select = behavior('Bluetooth').metadata[1].param1.find((d) => d.name === 'Select Profile')!
+    const description = describeIt('Bluetooth', select.valueType.value as number, 1)
+    expect(description).toEqual({ primary: '1', secondary: 'Select Profile', tone: 'key' })
+    expect(description).not.toHaveProperty('holdTap')
   })
 
   it('shows a layer action with a short behavior name', () => {

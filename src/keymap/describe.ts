@@ -27,6 +27,8 @@ export interface BindingDescription {
   /** A smaller second line: the hold half of a hold-tap, or the behavior name. */
   secondary?: string
   tone: BindingTone
+  /** A tap and a hold of one key, each a key or a layer: drawn as two halves of the key. */
+  holdTap?: true
 }
 
 const SHORT_NAMES: Record<string, string> = {
@@ -44,11 +46,15 @@ const SHORT_NAMES: Record<string, string> = {
   'Runtime Macro': 'Macro',
 }
 
+function matchDescriptor(editor: ParamEditor, value: number, params: { layerIds: number[] }): ParamDescriptor | undefined {
+  if (editor.kind === 'none' || editor.kind === 'raw') return undefined
+  return editor.descriptors.find((descriptor) => accepts(descriptor, value, params))
+}
+
 function formatParam(editor: ParamEditor, value: number, context: DescribeContext): string | null {
   if (editor.kind === 'none') return null
   if (editor.kind === 'raw') return value === 0 ? null : String(value)
-  const params = { layerIds: context.layers.map((layer) => layer.id) }
-  const match: ParamDescriptor | undefined = editor.descriptors.find((descriptor) => accepts(descriptor, value, params))
+  const match = matchDescriptor(editor, value, { layerIds: context.layers.map((layer) => layer.id) })
   switch (match?.valueType.case) {
     case 'constant':
       return match.name
@@ -79,7 +85,8 @@ export function describeBinding(binding: BindingValue, context: DescribeContext)
   const twoAxis = twoAxisKind(name)
   if (twoAxis) return { primary: arrow(decodeTwoAxis(binding.param1), twoAxis), secondary: twoAxis.label, tone: 'action' }
 
-  const editors = paramEditors(behavior, binding, { layerIds: context.layers.map((layer) => layer.id) })
+  const params = { layerIds: context.layers.map((layer) => layer.id) }
+  const editors = paramEditors(behavior, binding, params)
   const first = formatParam(editors.param1, binding.param1, context)
   const second = formatParam(editors.param2, binding.param2, context)
   const usesLayer =
@@ -87,7 +94,10 @@ export function describeBinding(binding: BindingValue, context: DescribeContext)
 
   if (name === 'Key Press') return { primary: first ?? '?', tone: 'key' }
   if (first !== null && second !== null) {
-    return { primary: second, secondary: first, tone: usesLayer ? 'layer' : 'key' }
+    const hold = matchDescriptor(editors.param1, binding.param1, params)?.valueType.case
+    const tap = matchDescriptor(editors.param2, binding.param2, params)?.valueType.case
+    const holdTap = tap === 'hidUsage' && (hold === 'hidUsage' || hold === 'layerId')
+    return { primary: second, secondary: first, tone: usesLayer ? 'layer' : 'key', ...(holdTap && { holdTap: true }) }
   }
   const short = SHORT_NAMES[name] ?? humanize(name)
   if (first !== null) return { primary: first, secondary: short, tone: usesLayer ? 'layer' : 'action' }
