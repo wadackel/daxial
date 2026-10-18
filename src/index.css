@@ -178,7 +178,7 @@
   .key{position:relative;aspect-ratio:1;min-width:0;box-shadow:inset 0 -2px 0 rgba(27,29,39,.07);border:0;background:#f1f2f6;color:#1b1d27;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;font-weight:600;border-radius:6px}
   .key .sub{font-size:9px;font-weight:500;color:#646a7a}
   /* Too small to read on a narrow keyboard; the key's name and the inspector still carry it. */
-  @container (max-width:600px){.key .sub{display:none}}
+  @container (max-width:600px){.key .sub,.key .band > *{display:none}}
   .key.hold{background:#e3e5ee}
   .key{position:relative}
   .key.sel{background:#5b5bd6;color:#fff;box-shadow:0 6px 16px rgba(91,91,214,.3)}
@@ -186,6 +186,13 @@
   .key.member{background:#1b1d27;color:#fff}
   .key.member .sub{color:#c9cdd8}
   .key.ghost{visibility:hidden}
+  /* A hold-tap: the tap in the upper part, the hold in a band along the bottom edge. */
+  .key .tap{position:absolute;inset:0 0 26% 0;display:flex;align-items:center;justify-content:center;padding:0 3px}
+  .band{position:absolute;left:0;right:0;bottom:0;height:26%;box-sizing:border-box;display:flex;align-items:center;justify-content:center;gap:3px;padding:0 3px;overflow:hidden;background:rgb(27 29 39 / 0.07);color:#3d4150;font-weight:500}
+  .band svg{flex:none;height:min(12px,80%);width:auto}
+  .key.sel .band{background:rgb(255 255 255 / 0.18);color:#fff}
+  .key.member .band{background:rgb(255 255 255 / 0.14);color:#fff}
+  .key.listening .band{background:rgba(91,91,214,.12);color:#5b5bd6}
   .dot{position:absolute;top:6px;right:6px;width:7px;height:7px;border-radius:50%;background:#5b5bd6;box-shadow:0 0 0 2px #fff}
   .key .dot{top:3px;right:3px;width:5px;height:5px;box-shadow:0 0 0 1.5px #fff}
   .row .dot{position:static;flex:none;margin-left:auto;box-shadow:none}
@@ -195,6 +202,7 @@
   .legend i{width:12px;height:12px;border-radius:4px;background:#e3e5ee}
   .legend i.d{width:7px;height:7px;border-radius:50%;background:#5b5bd6}
   .legend i.m{background:#1b1d27}
+  .legend i.b{background:#f1f2f6;box-shadow:inset 0 -4px 0 rgb(27 29 39 / 0.07)}
   .grid6{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:6px}
   .pick{height:38px;border-radius:5px;border:0;background:#f1f2f6;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:12px;font-weight:600;padding:0}
   .pick.on{background:#5b5bd6;color:#fff}

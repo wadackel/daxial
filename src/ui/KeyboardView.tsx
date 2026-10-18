@@ -1,6 +1,8 @@
 import { type MouseEvent as ReactMouseEvent, type ReactNode, useRef, useState } from 'react'
 import type { KeyPhysicalAttrs, Layer } from '../gen/keymap_pb.js'
-import { describeBinding, type DescribeContext } from '../keymap/describe'
+import { type BindingDescription, describeBinding, type DescribeContext } from '../keymap/describe'
+import { legendGlyph } from '../keys/keycodes'
+import { LayersIcon } from './icons'
 
 interface Props {
   keys: KeyPhysicalAttrs[]
@@ -41,6 +43,13 @@ const toneClass = {
 const legendSize = (text: string, keyShare: number) => {
   const [share, max] = text.length <= 1 ? [0.32, 15] : text.length <= 3 ? [0.28, 13] : text.length <= 5 ? [0.22, 11] : [0.18, 10]
   return `clamp(${text.length > 3 ? 8 : 9}px, ${(share * keyShare).toFixed(2)}cqw, ${max}px)`
+}
+
+/** The hold half of a hold-tap: a layer by its number when it has no name of its own, a modifier by its glyph and word. */
+const holdText = ({ secondary = '', tone }: BindingDescription) => {
+  if (tone === 'layer') return /^Layer (\d+)$/.exec(secondary)?.[1] ?? secondary
+  const glyph = legendGlyph(secondary)
+  return glyph ? `${glyph} ${secondary}` : secondary
 }
 
 interface Box {
@@ -146,6 +155,8 @@ export function KeyboardView({ keys, layer, context, selected, changed, marked, 
           const isMarked = marked?.includes(position) ?? false
           const isSelected = selected.includes(position)
           const legend = [description.primary, description.secondary].filter(Boolean).join(', ') || 'no action'
+          const glyph = legendGlyph(description.primary)
+          const subSize = `clamp(8px, ${(0.17 * keyShare).toFixed(2)}cqw, 10px)`
           const state =
             listening?.includes(position) ? 'listening' : isSelected ? (selected.length > 1 ? 'sel many' : 'sel') : isMarked ? 'member' : ''
           return (
@@ -175,13 +186,41 @@ export function KeyboardView({ keys, layer, context, selected, changed, marked, 
                 className={`key size-full overflow-hidden leading-tight ${toneClass[description.tone]} ${state}`}
                 style={{ aspectRatio: 'auto' }}
               >
-                <span className="max-w-full truncate tracking-tight" style={{ fontSize: legendSize(description.primary, keyShare) }}>
-                  {description.primary}
-                </span>
-                {description.secondary && (
-                  <span className="sub max-w-full truncate tracking-tight" style={{ fontSize: `clamp(8px, ${(0.17 * keyShare).toFixed(2)}cqw, 10px)` }}>
-                    {description.secondary}
-                  </span>
+                {description.holdTap ? (
+                  <>
+                    <span className="tap">
+                      <span className="max-w-full truncate tracking-tight" style={{ fontSize: legendSize(glyph ? 'x' : description.primary, keyShare) }}>
+                        {glyph ?? description.primary}
+                      </span>
+                    </span>
+                    <span className="band">
+                      {description.tone === 'layer' && <LayersIcon size={12} />}
+                      <span className="min-w-0 truncate" style={{ fontSize: subSize }}>
+                        {holdText(description)}
+                      </span>
+                    </span>
+                  </>
+                ) : description.tone === 'key' && !description.secondary && glyph ? (
+                  <>
+                    {/* A two-character glyph such as R⇧ is sized as one character, like the rest. */}
+                    <span className="max-w-full truncate tracking-tight" style={{ fontSize: legendSize('x', keyShare) }}>
+                      {glyph}
+                    </span>
+                    <span className="sub max-w-full truncate tracking-tight" style={{ fontSize: subSize }}>
+                      {description.primary}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <span className="max-w-full truncate tracking-tight" style={{ fontSize: legendSize(description.primary, keyShare) }}>
+                      {description.primary}
+                    </span>
+                    {description.secondary && (
+                      <span className="sub max-w-full truncate tracking-tight" style={{ fontSize: subSize }}>
+                        {description.secondary}
+                      </span>
+                    )}
+                  </>
                 )}
                 {changed?.has(position) && <i className="dot" aria-hidden="true" />}
               </button>

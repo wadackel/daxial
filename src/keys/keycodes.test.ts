@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { findKeycode, KEYCODES, keycodeLabel, splitModifiers, withModifiers } from './keycodes'
+import { findKeycode, KEYCODES, keycodeLabel, legendGlyph, splitModifiers, withModifiers } from './keycodes'
 
 const value = (name: string) => {
   const keycode = KEYCODES.find((candidate) => candidate.names.includes(name))
@@ -25,6 +25,13 @@ describe('keycodes', () => {
   it('prefixes modifier glyphs when the combination has no name of its own', () => {
     expect(keycodeLabel(withModifiers(value('C'), 0x08))).toBe('⌘C')
     expect(keycodeLabel(withModifiers(value('TAB'), 0x01 | 0x02))).toBe('⌃⇧Tab')
+  })
+
+  it('gives a bare modifier or editing key its glyph, and nothing else one', () => {
+    expect(legendGlyph('Shift')).toBe('⇧')
+    expect(legendGlyph('R GUI')).toBe('R⌘')
+    expect(legendGlyph('Enter')).toBe('↵')
+    expect(legendGlyph('Q')).toBeNull()
   })
 
   it('shows the raw usage for a value outside the table', () => {

@@ -298,6 +298,10 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
               >
                 <div className="legend">
                   <span>
+                    <i className="b" aria-hidden="true" />
+                    Tap above, hold below
+                  </span>
+                  <span>
                     <i className="m" aria-hidden="true" />
                     In this combo
                   </span>

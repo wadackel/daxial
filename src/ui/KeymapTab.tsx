@@ -486,6 +486,10 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
           )}
           <div className="legend">
             <span>
+              <i className="b" aria-hidden="true" />
+              Tap above, hold below
+            </span>
+            <span>
               <i aria-hidden="true" />
               Holds a layer or runs an action
             </span>

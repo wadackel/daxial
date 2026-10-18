@@ -151,6 +151,13 @@ export const modifierGlyphs = (mods: number) =>
     .map((modifier) => modifier.glyph)
     .join('')
 
+const EDITING_GLYPHS: Record<string, string> = { Tab: '⇥', Bksp: '⌫', Enter: '↵' }
+
+/** The glyph a key's legend shows large for a bare modifier or editing key, or null. Display only: the label keeps its word. */
+export function legendGlyph(label: string): string | null {
+  return MODIFIERS.find((modifier) => modifier.short === label)?.glyph ?? EDITING_GLYPHS[label] ?? null
+}
+
 /** Looks up the whole value first so Shift + 1 reads as "!" rather than "⇧1". */
 export function findKeycode(value: number): Keycode | undefined {
   return byValue.get(value >>> 0)
