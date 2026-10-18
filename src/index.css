@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
 @import 'tailwindcss';
 
 @theme {
@@ -109,9 +109,19 @@
   .btn.danger{background:rgba(190,50,45,.09);color:#b3261e}
   .btn.quiet{color:#a2a7b4}
   .btn.icon{width:36px;padding:0}
+  .btn.pill{height:50px;padding:0 22px;border-radius:25px;font-size:15px;font-weight:600}
   .btn.lg{height:48px;padding:0 22px;border-radius:6px;font-size:15px}
   .sq{flex:none;width:36px;height:36px;border-radius:6px;border:0;background:#f1f2f6;font-size:15px;padding:0}
   .sq.off{color:#b9bdc8}
+
+  /* home: centered type over a static graphic that the stage clips, so it never adds to the scroll size */
+  .connect-scroll{height:100%;overflow-y:auto;position:relative;font-size:13px;font-weight:500;line-height:1.45}
+  .connect-stage{min-height:100%;position:relative;overflow:clip;display:grid;place-items:center;padding:40px 16px;box-sizing:border-box}
+  .connect-content{position:relative;isolation:isolate;display:flex;flex-direction:column;align-items:center;text-align:center;width:100%;max-width:760px}
+  .connect-bg{position:absolute;left:calc(50% - 720px);top:-262px;z-index:-1;pointer-events:none}
+  .connect-wordmark{font-size:22px;font-weight:800;letter-spacing:-0.03em}
+  .connect-headline{margin:0;font-size:44px;font-weight:800;line-height:1.08;letter-spacing:-0.03em}
+  .connect-options{display:flex;flex-wrap:wrap;justify-content:center;gap:10px}
 
   /* layout */
   .body{display:flex;flex:1;gap:14px;min-height:0}

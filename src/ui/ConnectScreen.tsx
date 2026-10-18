@@ -1,4 +1,6 @@
 import type { Connector } from '../app/connectors'
+import { CableIcon, PlayIcon, UsbIcon } from './icons'
+import { LogoMark } from './Logo'
 
 interface Props {
   connectors: Connector[]
@@ -7,67 +9,82 @@ interface Props {
   onConnect(connector: Connector): void
 }
 
-const STEPS = [
-  'Plug in the half that answers the app: the central, on a dax keyboard the one with the trackball.',
-  'Choose Connect over USB and pick the keyboard in the list the browser shows.',
-  'If two entries look alike, try the other one. Only one of them opens.',
-]
+const ACCENT = '#5b5bd6'
+const INK = '#1b1d27'
+
+/** The dot field behind the home, in the background's own coordinates, centered on the mark at (720, 300). */
+const DOTS = (() => {
+  const dots: { x: number; y: number; r: number; fill: string; opacity: number }[] = []
+  for (let y = 18; y < 900; y += 30) {
+    for (let x = 18; x < 1440; x += 30) {
+      const d = Math.hypot(x - 720, y - 300)
+      // The copy area: the content and a margin, down past the status line with an error shown and
+      // the dev entry's connectors on two rows.
+      if (d < 200 || (Math.abs(x - 720) < 420 && y > 150 && y < 880)) continue
+      if (Math.abs(d - 430) < 15) dots.push({ x, y, r: 2.2, fill: ACCENT, opacity: 0.5 })
+      else if (Math.abs(d - 580) < 15) dots.push({ x, y, r: 2.2, fill: INK, opacity: 0.3 })
+      else {
+        const opacity = 0.26 - d / 3000
+        if (opacity >= 0.04) dots.push({ x, y, r: 1.5, fill: INK, opacity })
+      }
+    }
+  }
+  return dots
+})()
+
+const connectorIcon = (id: string) => (id === 'usb' ? <UsbIcon /> : id === 'demo' ? <PlayIcon /> : <CableIcon />)
 
 export function ConnectScreen({ connectors, connecting, error, onConnect }: Props) {
   return (
-    <div className="app overflow-y-auto">
-      {/* Auto margins center the card and, unlike centering on the container, let a short window scroll to its top. */}
-      <main className="panel m-auto flex w-full max-w-[520px] flex-none flex-col gap-7 p-10">
-        <div className="stack gap-2">
-          <div className="hstack gap-2.5">
-            <span aria-hidden="true" className="grid grid-cols-3 gap-[3px]">
-              {[0, 1, 2, 3, 4, 5].map((dot) => (
-                <i key={dot} className={`size-2 rounded-[3px] ${dot === 2 ? 'bg-accent' : 'bg-ink'}`} />
-              ))}
-            </span>
-            <h1 className="text-[26px] font-bold tracking-tight">daxial</h1>
-          </div>
-          <p className="text-[15px] text-fg-strong">Change what your keyboard does while you use it. Nothing to build, nothing to flash.</p>
-        </div>
+    <div className="connect-scroll">
+      <div className="connect-stage">
+        <main className="connect-content">
+          <svg aria-hidden="true" width="1440" height="900" viewBox="0 0 1440 900" className="connect-bg">
+            <circle cx="720" cy="300" r="190" fill={ACCENT} opacity={0.09} />
+            <circle cx="720" cy="300" r="300" fill="none" stroke={ACCENT} strokeWidth={1.5} opacity={0.2} />
+            {DOTS.map((dot) => (
+              <circle key={`${dot.x},${dot.y}`} cx={dot.x} cy={dot.y} r={dot.r} fill={dot.fill} opacity={dot.opacity} />
+            ))}
+          </svg>
+          <LogoMark size={76} />
+          <span className="connect-wordmark mt-2.5">daxial</span>
+          <h1 className="connect-headline mt-7">Change what your keyboard does while you use it.</h1>
+          <p className="mt-3 text-[17px] text-fg-strong">Nothing to build, nothing to flash.</p>
 
-        {error && (
-          <p role="alert" className="banner">
-            {error}
+          <ul className="connect-options mt-7">
+            {connectors.map((connector, index) => (
+              <li key={connector.id} className="flex flex-col items-center gap-1.5">
+                <button
+                  type="button"
+                  disabled={connecting || connector.unavailable !== undefined}
+                  onClick={() => onConnect(connector)}
+                  aria-describedby={`connector-${connector.id}`}
+                  className={`btn pill ${index === 0 ? 'primary' : ''}`}
+                >
+                  {connectorIcon(connector.id)}
+                  {connector.label}
+                </button>
+                <span id={`connector-${connector.id}`} className={connector.unavailable ? 'err' : 'help'}>
+                  {connector.unavailable ?? connector.description}
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          {error && (
+            <p role="alert" className="banner mt-4">
+              {error}
+            </p>
+          )}
+
+          <p className="help mt-5">
+            Plug in the half that answers the app: the central, on a dax keyboard the one with the trackball. If two entries look alike, try the other one.
           </p>
-        )}
-
-        <ul className="stack">
-          {connectors.map((connector, index) => (
-            <li key={connector.id} className="stack gap-1.5">
-              <button
-                type="button"
-                disabled={connecting || connector.unavailable !== undefined}
-                onClick={() => onConnect(connector)}
-                aria-describedby={`connector-${connector.id}`}
-                className={`btn lg w-full ${index === 0 ? 'primary' : ''}`}
-              >
-                {connector.label}
-              </button>
-              <span id={`connector-${connector.id}`} className={`px-1 ${connector.unavailable ? 'err' : 'help'}`}>
-                {connector.unavailable ?? connector.description}
-              </span>
-            </li>
-          ))}
-        </ul>
-
-        <ol className="card gap-3">
-          {STEPS.map((text, index) => (
-            <li key={text} className="hstack items-start gap-3">
-              <span className="num">{index + 1}</span>
-              <span>{text}</span>
-            </li>
-          ))}
-        </ol>
-
-        <p role="status" className="help min-h-[18px]">
-          {connecting ? 'Reading the keyboard…' : 'Works in Chrome and Edge. The keyboard talks to this page only.'}
-        </p>
-      </main>
+          <p role="status" className="help mt-3 min-h-[18px]">
+            {connecting ? 'Reading the keyboard…' : 'Works in Chrome and Edge. The keyboard talks to this page only.'}
+          </p>
+        </main>
+      </div>
     </div>
   )
 }

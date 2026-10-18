@@ -81,7 +81,8 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
 - **Motion only shows a state change**, in at most about 150 ms. Nothing animates in a loop.
   `prefers-reduced-motion: reduce` turns it off.
 - **The accent color means three things only**: selected, focused, not saved (plus the one filled
-  button). Membership, such as a key that belongs to a combo, is ink.
+  button). Membership, such as a key that belongs to a combo, is ink. The logo mark and the home
+  graphic are brand, not interface, and use the accent outside that rule.
 - **Nothing the firmware spelled for itself is shown raw.** `humanize` turns `encoder_left` into
   words; key positions are shown as their legends; a number's unit sits inside its control.
 - **Layers are picked with `LayerPicker`**, by name. It works in layer positions, which is what

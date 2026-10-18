@@ -1,4 +1,4 @@
-import { Check, CircleDot, CircleQuestionMark, Combine, Keyboard, Layers, List, ListVideo, type LucideIcon, Search, Spline, Undo2, Unplug } from 'lucide-react'
+import { Cable, Check, CircleDot, CircleQuestionMark, Combine, Keyboard, Layers, List, ListVideo, type LucideIcon, Play, Search, Spline, Undo2, Unplug, Usb } from 'lucide-react'
 
 /**
  * The app's icons, each with the app's size and stroke. They are decorative: an icon carries no text,
@@ -25,6 +25,9 @@ export const CheckIcon = (props: IconProps) => <Glyph icon={Check} {...props} />
 export const UndoIcon = (props: IconProps) => <Glyph icon={Undo2} {...props} />
 export const UnplugIcon = (props: IconProps) => <Glyph icon={Unplug} {...props} />
 export const LayersIcon = (props: IconProps) => <Glyph icon={Layers} {...props} />
+export const UsbIcon = (props: IconProps) => <Glyph icon={Usb} {...props} />
+export const PlayIcon = (props: IconProps) => <Glyph icon={Play} {...props} />
+export const CableIcon = (props: IconProps) => <Glyph icon={Cable} {...props} />
 
 /** A knob seen from the side with a turning arrow under it. Lucide has none, and a dial with a hand reads as a clock. */
 export function EncoderIcon({ size = 16, className }: IconProps) {
