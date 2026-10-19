@@ -88,7 +88,7 @@ export function createFakeDaxSettings(owners: FakeSettingsOwner[]): FakeDaxSetti
   const describe = (entry: Slot) => {
     const { definition, slot, live } = entry
     const fallback = definition.defaultValue(slot)
-    const readable = live !== null && accepts(definition, slot, live)
+    const readable = live !== null && !definition.readOnly && accepts(definition, slot, live)
     return create(settings.SettingSchema, {
       key: definition.key,
       slot,

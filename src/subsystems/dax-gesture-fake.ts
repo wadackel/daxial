@@ -81,7 +81,8 @@ export function dax6GestureSettings(behaviors: GetBehaviorDetailsResponse[]): Fa
       kind: DaxSettingKind.BYTES,
       size: 15,
       defaultValue: (slot) => (defaults[slot] ? encodeGesture(defaults[slot]) : null),
-      // As the firmware's gesture_validate, short of checking the parameters against the behavior.
+      // As the firmware's gesture_validate, short of checking the binding against the behavior's
+      // metadata, which also refuses parameters for a behavior that publishes none (&mmv, &msc).
       accepts: (_, value) => {
         if (value.length === 1) return value[0] === SLOT_DELETED
         const decoded = decodeGesture(value)
