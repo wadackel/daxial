@@ -87,8 +87,8 @@ describe('RuntimeComboApi against the fake', () => {
       slowReleaseOverride: SlowReleaseOverride.ON,
       requirePriorIdleMs: 120,
     })
-    // The firmware's arrays grew to cover slot 6, so slot 5 is now listed, with nothing in it.
-    expect(slots[5]).toMatchObject({ keyPositions: [], source: ComboSource.EMPTY })
+    // A slot nothing was written to, with no default, is not listed.
+    expect(slots[5]).toBeNull()
   })
 
   it('turns a combo off on delete, keeping the slot, and brings the default back on reset', async () => {
@@ -100,14 +100,28 @@ describe('RuntimeComboApi against the fake', () => {
     expect(await api.getCombo(1)).toMatchObject({ enabled: true, source: ComboSource.DEFAULT })
   })
 
-  it('stores a reset at once, along with the combo edits still in RAM', async () => {
+  it('keeps a reset in RAM until saved, like any other edit', async () => {
     const api = connect()
     await api.setCombo(5, config())
     await api.setCombo(0, config({ keyPositions: [5, 6] }))
+    expect(await api.save()).toBe(2)
     await api.resetCombo(5)
+    await api.resetCombo(0)
+    expect(await api.getCombo(5)).toBeNull()
+    expect(await api.getCombo(0)).toMatchObject({ keyPositions: [0, 29], source: ComboSource.DEFAULT })
     await api.discard()
-    expect(await api.getCombo(5)).toMatchObject({ keyPositions: [], source: ComboSource.EMPTY })
+    expect(await api.getCombo(5)).toMatchObject({ keyPositions: [1, 2], source: ComboSource.RUNTIME })
     expect(await api.getCombo(0)).toMatchObject({ keyPositions: [5, 6], source: ComboSource.OVERRIDDEN })
+  })
+
+  it('counts only the records a save wrote', async () => {
+    const api = connect()
+    expect(await api.save()).toBe(0)
+    await api.setCombo(6, config())
+    await api.setComboName(6, 'jk')
+    expect(await api.save()).toBe(1)
+    await api.setTimeoutMs(80)
+    expect(await api.save()).toBe(1)
   })
 
   it('changes the global settings in RAM until saved', async () => {

@@ -6,7 +6,7 @@ import { DeviceSession } from '../device/session'
 import { type DeviceSnapshot, fromSnapshot, toSnapshot } from '../device/snapshot'
 import { defaultFakeSubsystems } from '../subsystems/fakes'
 import { dax6MacroDefaults } from '../subsystems/runtime-macro-fake'
-import { createFakeKeyboard } from './fake-keyboard'
+import { createFakeDevice, createFakeKeyboard, type FakeDevice } from './fake-keyboard'
 
 const seed = () => fromSnapshot(snapshot as DeviceSnapshot)
 
@@ -15,18 +15,25 @@ const dax6Subsystems = () => {
   return defaultFakeSubsystems(model, { macroDefaults: dax6MacroDefaults(model.behaviors) })
 }
 
-describeKeyboard('fake keyboard seeded from the dax6 snapshot', {
-  open: async () => createFakeKeyboard(seed(), dax6Subsystems()),
-  flashWrites: true,
-  requiredSubsystems: FEATURE_SUBSYSTEMS,
-})
+/** The scenario options for one fake keyboard, kept across the restarts the scenarios ask for. */
+const fakeKeyboard = (subsystems: () => ReturnType<typeof dax6Subsystems>) => {
+  let device: FakeDevice | undefined
+  return {
+    open: async () => (device = createFakeDevice(seed(), subsystems())).connect(),
+    restart: async () => {
+      if (!device) throw new Error('the fake keyboard was never opened')
+      device.restart()
+      return device.connect()
+    },
+    flashWrites: true,
+    requiredSubsystems: FEATURE_SUBSYSTEMS,
+  }
+}
+
+describeKeyboard('fake keyboard seeded from the dax6 snapshot', fakeKeyboard(dax6Subsystems))
 
 // Reversed in place: the settings fake finds its owners in this very array.
-describeKeyboard('fake keyboard with its subsystems in another order', {
-  open: async () => createFakeKeyboard(seed(), dax6Subsystems().reverse()),
-  flashWrites: true,
-  requiredSubsystems: FEATURE_SUBSYSTEMS,
-})
+describeKeyboard('fake keyboard with its subsystems in another order', fakeKeyboard(() => dax6Subsystems().reverse()))
 
 describe('fake keyboard', () => {
   it('reads back exactly the snapshot it was seeded with', async () => {

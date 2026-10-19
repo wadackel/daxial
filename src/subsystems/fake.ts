@@ -5,4 +5,6 @@
 export interface FakeSubsystem {
   identifier: string
   handle(payload: Uint8Array, notify: (payload: Uint8Array) => void): Uint8Array
+  /** The keyboard restarted: what was not saved is gone. A subsystem that keeps nothing in RAM leaves it out. */
+  restart?(): void
 }

@@ -36,13 +36,15 @@ pilot keyboard is dax6 (`wadackel/zmk-config-dax6`).
 - **Keymap edits are RAM until saved; encoder bindings hit flash on write.**
   The two must stay visibly different in the UI (immediate apply + Save/Discard
   versus a draft with an explicit "Write to keyboard").
-- **Combos and macros are RAM until saved, with exceptions the firmware
-  forces.** Creating, renaming and deleting a macro, and resetting a combo,
-  reach flash at once: the firmware erases a deleted or renamed macro's record
-  immediately, its discard leaves a macro created at runtime and never stored in place, and a combo
-  reset stores the keys of every combo but not their bindings. Read the comments on
-  `RuntimeMacroApi` and `RuntimeComboApi.resetCombo` before changing a
-  `persist` flag.
+- **Combos are RAM until saved, a reset and a delete included.** Each slot is
+  one record (keys, binding and name), and a save writes only the records that
+  changed. The keyboard resolves a stored binding when the combo is read, so a
+  binding saved before a restart is still there after it.
+- **Macros are RAM until saved, with exceptions the firmware forces.**
+  Creating, renaming and deleting a macro reach flash at once: the firmware
+  erases a deleted or renamed macro's record immediately, and its discard
+  leaves a macro created at runtime and never stored in place. Read the
+  comments on `RuntimeMacroApi` before changing a `persist` flag.
 - **A combo's layer mask counts layers by position in the keymap, not by
   layer id.** The two differ once layers have been reordered in ZMK Studio.
 - **No per-keyboard branches in `src/`.** Name, serial, layout, behaviors and
@@ -140,9 +142,10 @@ Run all three; each sees something the others cannot.
 When a change alters what the fake keyboard must do, change
 `test/keyboard-scenarios.ts` first and make both the fake and the hardware run
 pass; a fake that drifts from the firmware hides bugs. The contract covers what
-can be changed in RAM and discarded. What a feature writes to flash at once (a
-combo reset, creating, renaming or deleting a macro) is checked against the
-fake only.
+can be changed in RAM and discarded, and, with `DAXIAL_FLASH_WRITES=1`, what a
+save keeps across a restart (the hardware run reboots the keyboard over
+`dax_system`). What a feature writes to flash at once (creating, renaming or
+deleting a macro) is checked against the fake only.
 
 To put a new firmware on the keyboard without its bootloader key, run `pnpm flash <file.uf2>` (the
 keyboard name the UF2 is for comes from its file name; `--keyboard` overrides it), and to restart it,

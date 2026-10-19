@@ -9,7 +9,8 @@ import { DAX_GESTURE_IDENTIFIER, type GestureConfig, type GestureDirection } fro
 import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER } from '../src/subsystems/dax-trackball'
 import { RIP_IDENTIFIER } from '../src/subsystems/rip'
 import { RSR_IDENTIFIER } from '../src/subsystems/rsr'
-import { comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER } from '../src/subsystems/runtime-combo'
+import { DAX_SYSTEM_IDENTIFIER } from '../src/subsystems/dax-system'
+import { type ComboConfig, comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER, SlowReleaseOverride } from '../src/subsystems/runtime-combo'
 import { RUNTIME_MACRO_IDENTIFIER } from '../src/subsystems/runtime-macro'
 
 export interface ScenarioOptions {
@@ -21,6 +22,12 @@ export interface ScenarioOptions {
    * here fails its scenarios; any other missing one skips them, and a skip is easy to overlook.
    */
   requiredSubsystems: readonly string[]
+  /**
+   * Restarts the keyboard, whose port the scenario has already closed, and opens it again. Hardware
+   * reboots over dax_system; the fake drops what was not saved. Without it, the scenarios that need
+   * a restart are skipped.
+   */
+  restart?(keyboardName: string): Promise<Transport>
 }
 
 /** Every custom subsystem the scenarios cover. */
@@ -32,6 +39,7 @@ export const FEATURE_SUBSYSTEMS = [
   DAX_GESTURE_IDENTIFIER,
   RUNTIME_COMBO_IDENTIFIER,
   RUNTIME_MACRO_IDENTIFIER,
+  DAX_SYSTEM_IDENTIFIER,
 ] as const
 
 const until = async (condition: () => boolean, timeoutMs = 2000) => {
@@ -40,7 +48,7 @@ const until = async (condition: () => boolean, timeoutMs = 2000) => {
 }
 
 /** The contract the app relies on, checked identically against the fake keyboard and real hardware. */
-export function describeKeyboard(name: string, { open, flashWrites, requiredSubsystems }: ScenarioOptions): void {
+export function describeKeyboard(name: string, { open, flashWrites, requiredSubsystems, restart }: ScenarioOptions): void {
   describe(name, () => {
     let session: DeviceSession
     let model: KeyboardModel
@@ -88,6 +96,26 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         if (Object.hasOwn(FEATURE_RELEASE, identifier)) await FEATURE_RELEASE[identifier](session).catch(() => undefined)
       }
     }
+
+    /** Closes the port, restarts the keyboard and opens it again, as a power cycle would. */
+    const restartKeyboard = async () => {
+      if (!restart) throw new Error('no way to restart this keyboard')
+      const keyboardName = session.identity.name
+      await session.close()
+      session = await DeviceSession.open(await restart(keyboardName))
+      session.studio.onUnsavedChanged((unsaved) => unsavedNotifications.push(unsaved))
+    }
+
+    /** A combo that changes no typing while a scenario holds it: switched off, in a slot nothing uses. */
+    const contractCombo = (behaviorId: number): ComboConfig => ({
+      keyPositions: [0, 1],
+      binding: { behaviorId, param1: 0x070004, param2: 0 },
+      layerMask: 0,
+      enabled: false,
+      timeoutMs: 0,
+      requirePriorIdleMs: 0,
+      slowReleaseOverride: SlowReleaseOverride.INHERIT,
+    })
 
     /** Skips the scenario when the keyboard lacks a subsystem named here, or fails it when that subsystem was promised. */
     const need = (skip: () => never, ...identifiers: string[]) => {
@@ -363,6 +391,55 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         await api.setCombo(original.index, comboConfigOf(original)).catch(() => undefined)
         await api.setComboName(original.index, original.name).catch(() => undefined)
         await api.discard()
+      }
+    })
+
+    it.runIf(flashWrites)('writes only the changed record on save, and keeps a reset in RAM until the next one', async ({ skip }) => {
+      need(skip, RUNTIME_COMBO_IDENTIFIER)
+      const keyPress = model.behaviors.find((behavior) => behavior.displayName === 'Key Press')
+      const api = comboApi(session)
+      const slot = (await api.listSlots()).slots.findIndex((combo) => combo === null)
+      if (!keyPress || slot < 0) return skip()
+      const config = contractCombo(keyPress.id)
+      try {
+        await api.setCombo(slot, config)
+        const started = performance.now()
+        expect(await api.save()).toBe(1)
+        // A save rewrote every combo before, which took over three seconds for eight of them.
+        expect(performance.now() - started).toBeLessThan(1000)
+        await api.resetCombo(slot)
+        expect(await api.getCombo(slot)).toBeNull()
+        await api.discard()
+        expect(await api.getCombo(slot)).toMatchObject({ keyPositions: config.keyPositions, behavior: config.binding })
+      } finally {
+        await api.resetCombo(slot).catch(() => undefined)
+        await api.save().catch(() => undefined)
+      }
+    })
+
+    it.runIf(flashWrites)('keeps a saved combo and its binding across a restart', async ({ skip }) => {
+      need(skip, RUNTIME_COMBO_IDENTIFIER, DAX_SYSTEM_IDENTIFIER)
+      const keyPress = model.behaviors.find((behavior) => behavior.displayName === 'Key Press')
+      const slot = (await comboApi(session).listSlots()).slots.findIndex((combo) => combo === null)
+      if (!restart || !keyPress || slot < 0) return skip()
+      const config = contractCombo(keyPress.id)
+      try {
+        const api = comboApi(session)
+        await api.setCombo(slot, config)
+        await api.setComboName(slot, 'contract')
+        await api.save()
+        await restartKeyboard()
+        expect(await comboApi(session).getCombo(slot)).toMatchObject({
+          keyPositions: config.keyPositions,
+          name: 'contract',
+          behavior: config.binding,
+        })
+        // The id names a behavior the restarted keyboard has, so the combo can fire.
+        expect(await session.studio.listBehaviors()).toContain(config.binding.behaviorId)
+      } finally {
+        const api = comboApi(session)
+        await api.resetCombo(slot).catch(() => undefined)
+        await api.save().catch(() => undefined)
       }
     })
 

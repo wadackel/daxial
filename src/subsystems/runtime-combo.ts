@@ -68,7 +68,7 @@ const byteLength = (text: string) => new TextEncoder().encode(text).length
 
 const isUint = (value: number, max: number) => Number.isInteger(value) && value >= 0 && value <= max
 
-/** Every setter writes RAM only; `save` persists and `discard` reverts, like the keymap. */
+/** Every request writes RAM only, a reset included; `save` persists and `discard` reverts, like the keymap. */
 export class RuntimeComboApi {
   private readonly call: ReturnType<typeof oneofCaller<combo.Request, combo.Response>>
   constructor(channel: SubsystemChannel) {
@@ -117,7 +117,6 @@ export class RuntimeComboApi {
         behavior: binding,
         layerMask: config.layerMask,
         enabled: config.enabled,
-        persist: false,
         timeoutMs,
         requirePriorIdleMs,
         slowReleaseOverride: config.slowReleaseOverride,
@@ -130,41 +129,37 @@ export class RuntimeComboApi {
     if (byteLength(name) > COMBO_LIMITS.nameBytes) {
       throw fail(`a name can be at most ${COMBO_LIMITS.nameBytes} bytes`)
     }
-    await this.call({ case: 'setComboName', value: { index, name, persist: false } })
+    await this.call({ case: 'setComboName', value: { index, name } })
   }
 
   /** The firmware keeps the slot and turns the combo off, so a default underneath stays hidden. */
   async deleteCombo(index: number): Promise<void> {
-    await this.call({ case: 'deleteCombo', value: { index, persist: false } })
+    await this.call({ case: 'deleteCombo', value: { index } })
   }
 
-  /**
-   * Erases what is stored for the slot, leaving its firmware default or nothing. The firmware writes
-   * this to flash at once, and with it every combo's keys and name as they are in RAM, but not the
-   * bindings. A discard after that would leave edited combos without a binding and unreadable, so
-   * the rest is saved too: a reset stores every combo edit made so far.
-   */
+  /** Forgets what was written to the slot, so its firmware default (or nothing) shows again. */
   async resetCombo(index: number): Promise<void> {
     await this.call({ case: 'resetCombo', value: { index } })
-    await this.save()
   }
 
   async setTimeoutMs(timeoutMs: number): Promise<void> {
     if (!isUint(timeoutMs, COMBO_LIMITS.maxMs) || timeoutMs === 0) throw fail(`the timeout must be 1 to ${COMBO_LIMITS.maxMs} ms`)
-    await this.call({ case: 'setTimeoutMs', value: { timeoutMs, persist: false } })
+    await this.call({ case: 'setTimeoutMs', value: { timeoutMs } })
   }
 
   async setSlowRelease(slowRelease: boolean): Promise<void> {
-    await this.call({ case: 'setSlowRelease', value: { slowRelease, persist: false } })
+    await this.call({ case: 'setSlowRelease', value: { slowRelease } })
   }
 
   async setRequirePriorIdleMs(requirePriorIdleMs: number): Promise<void> {
     if (!isUint(requirePriorIdleMs, COMBO_LIMITS.maxMs)) throw fail(`the idle time must be 0 to ${COMBO_LIMITS.maxMs} ms`)
-    await this.call({ case: 'setRequirePriorIdleMs', value: { requirePriorIdleMs, persist: false } })
+    await this.call({ case: 'setRequirePriorIdleMs', value: { requirePriorIdleMs } })
   }
 
-  async save(): Promise<void> {
-    await this.call({ case: 'save', value: {} })
+  /** Resolves with the number of records the keyboard wrote: only what changed since the last save. */
+  async save(): Promise<number> {
+    const response = await this.call({ case: 'save', value: {} })
+    return response.case === 'status' ? response.value.affectedCount : 0
   }
 
   async discard(): Promise<void> {

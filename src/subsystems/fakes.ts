@@ -1,6 +1,7 @@
 import type { KeyboardModel } from '../device/model'
 import { createFakeCustomSettings, createFakeSettingsOwner } from './custom-settings-fake'
 import { createFakeDaxGesture, dax6GestureSettings } from './dax-gesture-fake'
+import { createFakeDaxSystem } from './dax-system-fake'
 import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER } from './dax-trackball'
 import type { FakeSubsystem } from './fake'
 import { createFakeRip } from './rip-fake'
@@ -18,6 +19,7 @@ export function defaultFakeSubsystems(seed: KeyboardModel, { macroDefaults }: { 
     createFakeRip(),
     createFakeRuntimeCombo({ behaviorIds, defaults: dax6ComboDefaults(seed.behaviors) }),
     createFakeRuntimeMacro({ behaviorIds, defaults: macroDefaults, keyPressBehaviorId: seed.behaviors.find((behavior) => behavior.displayName === 'Key Press')?.id }),
+    createFakeDaxSystem(),
   ]
   // The PAW3222 range and the dax6 devicetree default.
   const settings = [

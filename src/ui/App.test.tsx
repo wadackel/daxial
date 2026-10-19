@@ -410,10 +410,13 @@ describe('App', () => {
     await screen.findByText('All changes saved')
     await vi.waitFor(() => expect(screen.getByRole('button', { name: /^device\s*Tab \+ B \+ V ·/ })).toBeDefined())
 
+    // A reset waits for Save like any other edit, so Discard takes it back.
     await user.click(screen.getByRole('button', { name: 'Reset' }))
-    await user.click(screen.getByRole('button', { name: 'Reset for good' }))
     await screen.findByRole('button', { name: /^to_device\s*Tab \+ B ·/ })
     await screen.findByText('Comes with the firmware · unchanged')
+    expect(screen.getByText('Unsaved changes')).toBeDefined()
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await screen.findByRole('button', { name: /^device\s*Tab \+ B \+ V ·/ })
     expect(screen.getByText('All changes saved')).toBeDefined()
   })
 

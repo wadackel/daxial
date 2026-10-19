@@ -140,21 +140,20 @@ describe('found by exploratory testing', () => {
     expect(screen.getByText('Unsaved changes')).toBeDefined()
   })
 
-  it('asks before deleting a combo, and leaves nothing to save afterwards', async () => {
+  it('deletes a saved combo in RAM, so Discard brings it back', async () => {
     const user = await connect('Combos')
     await user.click(await screen.findByRole('button', { name: '+ New combo' }))
     await user.click(key('Key 5: T'))
     await user.click(key('Key 6: Y'))
     await user.click(screen.getByRole('button', { name: 'Add combo' }))
-    await screen.findByText('Unsaved changes')
+    await screen.findByText('Combos · 6 of 8')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('All changes saved')
     await user.click(await screen.findByRole('button', { name: 'Delete' }))
-    expect(screen.getByRole('button', { name: 'Keep' })).toBe(document.activeElement)
-    await user.keyboard('{Enter}')
-    expect(screen.getByRole('button', { name: 'Delete' })).toBe(document.activeElement)
-    await user.click(screen.getByRole('button', { name: 'Delete' }))
-    await user.click(screen.getByRole('button', { name: 'Delete for good' }))
-    await vi.waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
-    expect(screen.getByText('Combos · 5 of 8')).toBeDefined()
+    await screen.findByText('Combos · 5 of 8')
+    expect(screen.getByText('Unsaved changes')).toBeDefined()
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await screen.findByText('Combos · 6 of 8')
   })
 
   it('has nothing left to save once a macro with new steps is stored by renaming it', async () => {
@@ -363,16 +362,15 @@ describe('found by the second exploratory pass', () => {
     expect(key('Key 1: Q')).toBeDefined()
   })
 
-  it('does not call a quiet time of zero wrong, and stops asking when the user moves on', async () => {
+  it('does not call a quiet time of zero wrong, before or after a reset', async () => {
     const user = await connect('Combos')
     await user.click(await screen.findByRole('spinbutton', { name: 'Quiet time before' }))
     expect(screen.getByRole('spinbutton', { name: 'Quiet time before' }).getAttribute('aria-invalid')).toBe('false')
 
     await user.click(key('Key 1: Q'))
     await user.click(await screen.findByRole('button', { name: 'Reset' }))
-    expect(screen.getByRole('button', { name: 'Reset for good' })).toBeDefined()
-    await user.click(screen.getByRole('checkbox', { name: 'Enabled' }))
-    expect(screen.queryByRole('button', { name: 'Reset for good' })).toBeNull()
+    await screen.findByText('Comes with the firmware · unchanged')
+    expect(screen.getByRole('spinbutton', { name: 'Quiet time before' }).getAttribute('aria-invalid')).toBe('false')
   })
 })
 
@@ -1101,12 +1099,11 @@ describe('duplicating a combo', () => {
       behavior: source?.behavior,
       layerMask: 3,
       enabled: true,
-      persist: false,
       timeoutMs: 70,
       requirePriorIdleMs: 0,
       slowReleaseOverride: source?.slowReleaseOverride,
     })
-    expect(writes[1].value).toMatchObject({ index: 5, name: 'to_device copy', persist: false })
+    expect(writes[1].value).toMatchObject({ index: 5, name: 'to_device copy' })
   })
 
   it('cannot duplicate when every combo exists, and says why', async () => {

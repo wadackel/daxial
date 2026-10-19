@@ -18,7 +18,7 @@ import { describeContext, type Jump, layerLabels } from './context'
 import { neighborKey } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { ArrowIcon, ClockIcon, ResetIcon } from './icons'
-import { ConfirmButton, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
+import { Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
 import { fitBytes, tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
 
@@ -165,16 +165,15 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
           slowReleaseOverride: SlowReleaseOverride.INHERIT,
         })
 
-  const write = (change: (combos: RuntimeComboApi) => Promise<void>, pending = true) =>
+  const write = (change: (combos: RuntimeComboApi) => Promise<void>) =>
     writeToKeyboard(async (session) => {
       await change(api(session))
-      // A change that is stored at once takes every combo edit made so far with it.
-      if (!pending) {
-        setLoose(null)
-        return store.clearPending(RUNTIME_COMBO_IDENTIFIER)
-      }
       store.markPending(RUNTIME_COMBO_IDENTIFIER)
     })
+  const reset = () => {
+    setLoose(null)
+    void write((combos) => combos.resetCombo(slot)).then(focusSelected)
+  }
   const apply = (patch: Partial<ComboConfig>) => {
     const next = { ...config, ...patch }
     if (empty) return setDraft({ ...drafted, config: next })
@@ -405,17 +404,22 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                       Duplicate
                     </button>
                     {source === ComboSource.OVERRIDDEN && (
-                      <ConfirmButton label="Reset" confirmLabel="Reset for good" className="btn" icon={<ResetIcon size={14} />} disabled={busy} onConfirm={() => void write((combos) => combos.resetCombo(slot), false).then(focusSelected)} />
+                      <button type="button" className="btn" disabled={busy} onClick={reset}>
+                        <ResetIcon size={14} />
+                        Reset
+                      </button>
                     )}
                     {source === ComboSource.RUNTIME && (
-                      <ConfirmButton label="Delete" confirmLabel="Delete for good" disabled={busy} onConfirm={() => void write((combos) => combos.resetCombo(slot), false).then(focusSelected)} />
+                      <button type="button" className="btn" disabled={busy} onClick={reset}>
+                        Delete
+                      </button>
                     )}
                   </div>
                   {full && <span>All {slots.length} combos exist. Delete one to make room for a copy.</span>}
                   <span>
                     {source === ComboSource.DEFAULT && 'A combo that comes with the firmware cannot be deleted. Turn it off instead.'}
-                    {source === ComboSource.OVERRIDDEN && 'Reset is stored at once, together with every combo change made so far. Discard does not undo it.'}
-                    {source === ComboSource.RUNTIME && 'Deleting is stored at once, together with every combo change made so far. Discard does not undo it.'}
+                    {source === ComboSource.OVERRIDDEN && 'Reset brings back the combo the firmware comes with. Applies at once. Save keeps it after a restart.'}
+                    {source === ComboSource.RUNTIME && 'Delete removes the combo. Applies at once. Save keeps it after a restart.'}
                   </span>
                 </>
               )
