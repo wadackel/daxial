@@ -694,7 +694,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
               )}
               {macro.summary.source === MacroSource.OVERRIDDEN && (
                 <>
-                  <button type="button" className="btn" disabled={busy} onClick={() => edit((macros) => macros.resetMacro(macro.slot))}>
+                  <button type="button" className="btn" disabled={busy} onClick={() => void run((macros) => macros.resetMacro(macro.slot).then(() => true)).then((done) => done && focusRail())}>
                     <ResetIcon size={14} />
                     Reset
                   </button>

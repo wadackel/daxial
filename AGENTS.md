@@ -46,7 +46,8 @@ pilot keyboard is dax6 (`wadackel/zmk-config-dax6`).
 - **Macros are RAM until saved, creating, renaming and deleting one included.**
   A macro lives in a fixed slot, the number a key plays, so a rename keeps
   whatever plays it. A slot nothing was written to shows its devicetree
-  default; deleting a default keeps its slot taken until the slot is reset.
+  default. A macro that comes with the devicetree cannot be deleted; once
+  edited it can be reset, which also waits for Save.
   A refusal carries a code (`DaxMacroError.code`), never read from its sentence.
 - **A combo's layer mask counts layers by position in the keymap, not by
   layer id.** The two differ once layers have been reordered in ZMK Studio.

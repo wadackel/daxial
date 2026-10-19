@@ -651,7 +651,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         const created = await api.createMacro('contract')
         await api.deleteMacro(created)
         expect((await names()).map(([each]) => each)).not.toContain(created)
-        // A macro that comes with the firmware can be reset, never deleted.
+        // A macro that comes with the firmware is never deleted.
         const builtIn = before.find((summary) => summary.source === MacroSource.DEFAULT)
         if (builtIn) expect(await api.deleteMacro(builtIn.slot).then(() => null, macroErrorCode)).toBe(MacroErrorCode.INVALID)
         await api.discard()

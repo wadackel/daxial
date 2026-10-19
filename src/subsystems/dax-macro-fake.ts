@@ -128,14 +128,6 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
     }
     return each.step.case === 'delay' ? null : refuse(ErrorCode.INVALID, 'Unknown step')
   }
-  /** A refusal, or null when the steps are a body the firmware would store. */
-  const checkSteps = (steps: macro.MacroStep[]): macro.Response['responseType'] | null => {
-    for (const each of steps) {
-      const refused = checkStep(each)
-      if (refused) return refused
-    }
-    return bodySize(steps) > MAX_BYTES ? refuse(ErrorCode.TOO_LONG, 'Macro too long') : null
-  }
   const checkName = (name: string, slot: number | null): macro.Response['responseType'] | null => {
     if (name === '') return refuse(ErrorCode.INVALID, 'A macro needs a name')
     if (byteLength(name) > NAME_MAX) return refuse(ErrorCode.TOO_LONG, 'Name too long')
@@ -148,12 +140,11 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
     if (!sameWritten(shown(slot), next)) slots[slot].live = next
   }
 
-  /** Writes new steps into a slot that shows a macro. */
+  /** Writes new steps into a slot that shows a macro. As in the firmware, only their size is checked: the caller checked the step that changed. */
   const rewrite = (slot: number, steps: macro.MacroStep[]): macro.Response['responseType'] => {
     const current = shown(slot)
     if (!current) return refuse(ErrorCode.NOT_FOUND, 'No macro in that slot')
-    const refused = checkSteps(steps)
-    if (refused) return refused
+    if (bodySize(steps) > MAX_BYTES) return refuse(ErrorCode.TOO_LONG, 'Macro too long')
     write(slot, { name: current.name, steps })
     return status()
   }
@@ -212,22 +203,23 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
       }
       case 'setMacroStep': {
         const { slot, stepIndex, step } = type.value
-        // As the firmware, the step is checked before the slot it goes to.
-        if (!step) return refuse(ErrorCode.INVALID, 'No step')
-        const refused = checkStep(step)
-        if (refused) return refused
+        // In the firmware's order: a missing or unknown step, then the slot, then a step this
+        // build cannot play, then the step's place.
+        if (!step?.step.case) return refuse(ErrorCode.INVALID, 'No step')
         const current = inRange(slot) ? shown(slot) : null
         if (!current) return refuse(ErrorCode.NOT_FOUND, 'No macro in that slot')
+        const refused = checkStep(step)
+        if (refused) return refused
         if (stepIndex >= current.steps.length) return refuse(ErrorCode.NOT_FOUND, 'No such step')
         return rewrite(slot, current.steps.map((each, index) => (index === stepIndex ? clone(macro.MacroStepSchema, step) : clone(macro.MacroStepSchema, each))))
       }
       case 'appendMacroStep': {
         const { slot, step } = type.value
-        if (!step) return refuse(ErrorCode.INVALID, 'No step')
-        const refused = checkStep(step)
-        if (refused) return refused
+        if (!step?.step.case) return refuse(ErrorCode.INVALID, 'No step')
         const current = inRange(slot) ? shown(slot) : null
         if (!current) return refuse(ErrorCode.NOT_FOUND, 'No macro in that slot')
+        const refused = checkStep(step)
+        if (refused) return refused
         return rewrite(slot, [...copy(current).steps, clone(macro.MacroStepSchema, step)])
       }
       case 'setMacroStepCount': {
