@@ -423,15 +423,16 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       const api = comboApi(session)
       const original = (await api.listSlots()).slots.find((combo) => combo?.source === ComboSource.DEFAULT)
       if (!original) return skip()
-      // The same keys and binding, only switched off, so typing is unchanged while it is saved.
-      const override = { ...comboConfigOf(original), enabled: !original.enabled }
+      // An override with the default's own contents: typing stays the same even if the scenario stops
+      // before its clean-up, and the source alone tells the two apart.
+      const override = comboConfigOf(original)
       try {
         await api.setCombo(original.index, override)
         await api.save()
         await api.resetCombo(original.index)
-        expect(await api.getCombo(original.index)).toMatchObject({ source: ComboSource.DEFAULT, enabled: original.enabled })
+        expect(await api.getCombo(original.index)).toMatchObject({ source: ComboSource.DEFAULT })
         await api.discard()
-        expect(await api.getCombo(original.index)).toMatchObject({ source: ComboSource.OVERRIDDEN, enabled: override.enabled })
+        expect(await api.getCombo(original.index)).toMatchObject({ source: ComboSource.OVERRIDDEN, keyPositions: override.keyPositions })
       } finally {
         await api.resetCombo(original.index).catch(() => undefined)
         await api.save().catch(() => undefined)
