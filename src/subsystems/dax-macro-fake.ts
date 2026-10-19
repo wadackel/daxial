@@ -149,13 +149,18 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
     return taken ? refuse(ErrorCode.EXISTS, 'Name taken') : null
   }
 
+  /** As the firmware, a write that changes nothing the slot shows leaves it as it was, so a default stays saved. */
+  const write = (slot: number, next: Stored) => {
+    if (!sameWritten(shown(slot), next)) slots[slot].live = next
+  }
+
   /** Writes new steps into a slot that shows a macro. */
   const rewrite = (slot: number, steps: macro.MacroStep[]): macro.Response['responseType'] => {
     const current = shown(slot)
     if (!current) return refuse(ErrorCode.NOT_FOUND, 'No macro in that slot')
     const refused = checkSteps(steps)
     if (refused) return refused
-    slots[slot].live = { name: current.name, steps }
+    write(slot, { name: current.name, steps })
     return status()
   }
 
@@ -197,7 +202,7 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
         if (!current) return refuse(ErrorCode.NOT_FOUND, 'No macro in that slot')
         const refused = checkName(name, slot)
         if (refused) return refused
-        slots[slot].live = { ...copy(current), name }
+        write(slot, { ...copy(current), name })
         return status()
       }
       case 'deleteMacro': {
@@ -234,7 +239,7 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
         return rewrite(slot, copy(current).steps.slice(0, stepCount))
       }
       case 'setTapMs':
-        if (type.value.tapMs > 0xffff) return refuse(ErrorCode.INVALID, 'Tap time out of range')
+        if (type.value.tapMs > 10000) return refuse(ErrorCode.INVALID, 'Tap time out of range')
         tapMs = { ...tapMs, live: type.value.tapMs }
         return status()
       case 'saveMacros': {
