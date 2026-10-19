@@ -1199,6 +1199,21 @@ describe('a macro from the firmware defaults', () => {
   })
 
 
+  it('cannot be deleted, and is brought back by a reset once it was edited and saved', async () => {
+    const user = await demoMacros()
+    expect(screen.queryByRole('button', { name: 'Delete' })).toBeNull()
+    expect(screen.getByText('A macro that comes with the firmware cannot be deleted. Edit its steps instead.')).toBeDefined()
+    await user.click(screen.getByRole('button', { name: 'Wait' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('All changes saved')
+    await user.click(await screen.findByRole('button', { name: 'Reset' }))
+    await screen.findByText('Unsaved changes')
+    await vi.waitFor(() => expect(row('esc_lang2').textContent).toContain('2 steps'))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('All changes saved')
+    expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull()
+  })
+
   it('is marked once it is edited, until the edit is discarded', async () => {
     const user = await demoMacros()
     expect(row('esc_lang2').textContent).not.toContain('not saved yet')

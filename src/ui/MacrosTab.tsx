@@ -15,6 +15,7 @@ import {
   type MacroDetail,
   MacroErrorCode,
   macroErrorCode,
+  MacroSource,
   type MacroStep,
   type MacroStepInit,
   packKeyTaps,
@@ -22,7 +23,7 @@ import {
 } from '../subsystems/dax-macro'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
-import { ClockIcon, GripIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
+import { ClockIcon, GripIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, ResetIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
 import { EmptyNote, Inspector, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
 import { dropIndex, movedIndex } from './reorder'
 import { walkItems } from './walk'
@@ -317,7 +318,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
       case MacroErrorCode.TOO_LONG:
         return `That would make the macro too long: a macro takes at most ${list.maxMacroBytes} bytes. Shorten it, or split it into two.`
       case MacroErrorCode.NO_ROOM:
-        return `Every one of the ${list.slotCount} macro slots is in use or holds a deleted macro that comes with the firmware. Delete one, or save first so a deleted one frees its slot.`
+        return `All ${list.slotCount} macro slots are in use. Delete one to make room.`
       case MacroErrorCode.EXISTS:
         return TAKEN
       default:
@@ -669,24 +670,40 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
               </div>
             </Section>
             <div className="hstack mt-auto flex-wrap pt-2">
-              <button
-                type="button"
-                className="btn"
-                disabled={busy || stillPlayed(macro.slot) !== ''}
-                onClick={() =>
-                  void run((macros) => macros.deleteMacro(macro.slot)).then((done) => {
-                    if (done === undefined) return
-                    select(null)
-                    focusRail()
-                  })
-                }
-              >
-                Delete
-              </button>
-              <span className="help">
-                {/* A deleted macro's number goes to the next macro made, and whatever played it would play that one. */}
-                {stillPlayed(macro.slot) || 'Applies at once. Save keeps it after a restart.'}
-              </span>
+              {macro.summary.source === MacroSource.RUNTIME && (
+                <>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy || stillPlayed(macro.slot) !== ''}
+                    onClick={() =>
+                      void run((macros) => macros.deleteMacro(macro.slot)).then((done) => {
+                        if (done === undefined) return
+                        select(null)
+                        focusRail()
+                      })
+                    }
+                  >
+                    Delete
+                  </button>
+                  <span className="help">
+                    {/* A deleted macro's number goes to the next macro made, and whatever played it would play that one. */}
+                    {stillPlayed(macro.slot) || 'Applies at once. Save keeps it after a restart.'}
+                  </span>
+                </>
+              )}
+              {macro.summary.source === MacroSource.OVERRIDDEN && (
+                <>
+                  <button type="button" className="btn" disabled={busy} onClick={() => edit((macros) => macros.resetMacro(macro.slot))}>
+                    <ResetIcon size={14} />
+                    Reset
+                  </button>
+                  <span className="help">Reset brings back the macro the firmware comes with. Applies at once. Save keeps it after a restart.</span>
+                </>
+              )}
+              {macro.summary.source === MacroSource.DEFAULT && (
+                <span className="help">A macro that comes with the firmware cannot be deleted. Edit its steps instead.</span>
+              )}
             </div>
           </main>
 

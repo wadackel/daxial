@@ -22,7 +22,7 @@ import { RIP_IDENTIFIER } from '../src/subsystems/rip'
 import { RSR_IDENTIFIER } from '../src/subsystems/rsr'
 import { DAX_SYSTEM_IDENTIFIER } from '../src/subsystems/dax-system'
 import { type ComboConfig, ComboSource, comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER, SlowReleaseOverride } from '../src/subsystems/runtime-combo'
-import { DAX_MACRO_IDENTIFIER, MacroErrorCode, macroErrorCode } from '../src/subsystems/dax-macro'
+import { DAX_MACRO_IDENTIFIER, MacroErrorCode, macroErrorCode, MacroSource } from '../src/subsystems/dax-macro'
 
 export interface ScenarioOptions {
   open(): Promise<Transport>
@@ -641,10 +641,14 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
           await api.renameMacro(first.slot, 'contract renamed')
           expect(await names()).toContainEqual([first.slot, 'contract renamed'])
           await api.discard()
-          await api.deleteMacro(first.slot)
-          expect((await names()).map(([each]) => each)).not.toContain(first.slot)
-          await api.discard()
         }
+        const created = await api.createMacro('contract')
+        await api.deleteMacro(created)
+        expect((await names()).map(([each]) => each)).not.toContain(created)
+        // A macro that comes with the firmware can be reset, never deleted.
+        const builtIn = before.find((summary) => summary.source === MacroSource.DEFAULT)
+        if (builtIn) expect(await api.deleteMacro(builtIn.slot).then(() => null, macroErrorCode)).toBe(MacroErrorCode.INVALID)
+        await api.discard()
         expect(await names()).toEqual(shown)
       } finally {
         await api.discard()

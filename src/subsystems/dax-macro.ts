@@ -145,7 +145,7 @@ export class DaxMacroApi {
     await this.call({ case: 'renameMacro', value: { slot, name } })
   }
 
-  /** A macro from the devicetree stays away until its slot is reset. */
+  /** A macro that comes with the devicetree cannot be deleted, only reset. */
   async deleteMacro(slot: number): Promise<void> {
     await this.call({ case: 'deleteMacro', value: { slot } })
   }

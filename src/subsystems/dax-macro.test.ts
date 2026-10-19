@@ -85,17 +85,13 @@ describe('DaxMacroApi against the fake', () => {
     ])
   })
 
-  it('keeps a deleted default away until its slot is reset, and gives a new macro another slot', async () => {
+  it('refuses to delete a default, and has no room once every slot shows a macro', async () => {
     const { api } = connect({ defaults: [{ ...greeting, slot: 0 }], count: 2 })
-    await api.deleteMacro(0)
-    expect((await api.listMacros()).macros).toEqual([])
+    expect(await codeOf(api.deleteMacro(0))).toBe(MacroErrorCode.INVALID)
     expect(await api.createMacro('mine')).toBe(1)
     expect(await codeOf(api.createMacro('more'))).toBe(MacroErrorCode.NO_ROOM)
-    await api.resetMacro(0)
-    expect((await api.listMacros()).macros.map(({ slot, source }) => [slot, source])).toEqual([
-      [0, MacroSource.DEFAULT],
-      [1, MacroSource.RUNTIME],
-    ])
+    await api.deleteMacro(1)
+    expect(await api.createMacro('more')).toBe(1)
   })
 
   it('shows an edited default as overridden, and a reset brings the default back', async () => {

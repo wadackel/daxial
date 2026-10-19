@@ -47,8 +47,8 @@ interface Stored {
   steps: macro.MacroStep[]
 }
 
-/** What a slot holds: nothing written (null), a deleted default, or a macro. */
-type Written = Stored | 'deleted' | null
+/** What a slot holds: nothing written (null), or a macro. */
+type Written = Stored | null
 
 const { ErrorCode, MacroSource } = macro
 
@@ -83,9 +83,7 @@ const copy = ({ name, steps }: Stored): Stored => ({ name, steps: steps.map((eac
 
 const sameWritten = (left: Written, right: Written) =>
   left === right ||
-  (typeof left === 'object' &&
-    typeof right === 'object' &&
-    left !== null &&
+  (left !== null &&
     right !== null &&
     left.name === right.name &&
     left.steps.length === right.steps.length &&
@@ -104,15 +102,9 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
   let tapMs = { live: moduleTapMs, saved: moduleTapMs }
 
   /** What the slot plays, or null when it shows nothing. */
-  const shown = (slot: number): Stored | null => {
-    const { live } = slots[slot]
-    if (live === 'deleted') return null
-    return live ?? defaults.get(slot) ?? null
-  }
+  const shown = (slot: number): Stored | null => slots[slot].live ?? defaults.get(slot) ?? null
   const sourceOf = (slot: number) => {
-    const { live } = slots[slot]
-    if (live === null) return defaults.has(slot) ? MacroSource.DEFAULT : MacroSource.EMPTY
-    if (live === 'deleted') return MacroSource.EMPTY
+    if (slots[slot].live === null) return defaults.has(slot) ? MacroSource.DEFAULT : MacroSource.EMPTY
     return defaults.has(slot) ? MacroSource.OVERRIDDEN : MacroSource.RUNTIME
   }
   const unsaved = (slot: number) => !sameWritten(slots[slot].live, slots[slot].saved)
@@ -190,8 +182,7 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
       case 'createMacro': {
         const refused = checkName(type.value.name, null)
         if (refused) return refused
-        // A deleted default is not free: a reset brings it back there.
-        const free = slots.findIndex(({ live }, slot) => live !== 'deleted' && shown(slot) === null)
+        const free = slots.findIndex((_, slot) => shown(slot) === null)
         if (free < 0) return refuse(ErrorCode.NO_ROOM, 'No free slot')
         slots[free].live = { name: type.value.name, steps: [] }
         return status(free)
@@ -208,7 +199,8 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
       case 'deleteMacro': {
         const { slot } = type.value
         if (!inRange(slot) || !shown(slot)) return refuse(ErrorCode.NOT_FOUND, 'No macro in that slot')
-        slots[slot].live = defaults.has(slot) ? 'deleted' : null
+        if (defaults.has(slot)) return refuse(ErrorCode.INVALID, 'A macro that comes with the firmware cannot be deleted')
+        slots[slot].live = null
         return status()
       }
       case 'resetMacro': {
@@ -244,14 +236,14 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
         return status()
       case 'saveMacros': {
         const changed = slots.filter((_, slot) => unsaved(slot))
-        for (const each of changed) each.saved = each.live === null || each.live === 'deleted' ? each.live : copy(each.live)
+        for (const each of changed) each.saved = each.live === null ? null : copy(each.live)
         const tapChanged = tapMs.live !== tapMs.saved
         tapMs = { ...tapMs, saved: tapMs.live }
         return status(changed.length + (tapChanged ? 1 : 0))
       }
       case 'discardMacros': {
         const changed = slots.filter((_, slot) => unsaved(slot))
-        for (const each of changed) each.live = each.saved === null || each.saved === 'deleted' ? each.saved : copy(each.saved)
+        for (const each of changed) each.live = each.saved === null ? null : copy(each.saved)
         const tapChanged = tapMs.live !== tapMs.saved
         tapMs = { ...tapMs, live: tapMs.saved }
         return status(changed.length + (tapChanged ? 1 : 0))
@@ -277,7 +269,7 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
       return toBinary(macro.ResponseSchema, create(macro.ResponseSchema, { responseType }))
     },
     restart: () => {
-      for (const each of slots) each.live = each.saved === null || each.saved === 'deleted' ? each.saved : copy(each.saved)
+      for (const each of slots) each.live = each.saved === null ? null : copy(each.saved)
       tapMs = { ...tapMs, live: tapMs.saved }
     },
   }
