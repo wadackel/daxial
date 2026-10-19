@@ -5,7 +5,7 @@ import { BehaviorBindingSchema, type Keymap, KeymapSchema } from '../gen/keymap_
 import type { BindingValue } from '../keymap/params'
 import { ConnectCancelled, type Transport } from '../rpc/transport'
 import type { RsrBindingTarget } from '../subsystems/rsr'
-import { RUNTIME_MACRO_IDENTIFIER } from '../subsystems/runtime-macro'
+import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { FEATURE_CHANGES, FEATURE_RELEASE, forgetReads, macroApi } from './features'
 
 export interface ConnectedKeyboard extends KeyboardModel {
@@ -30,7 +30,7 @@ export interface MacroName {
 }
 
 const loadMacroNames = async (session: DeviceSession): Promise<MacroName[]> => {
-  if (!session.subsystem(RUNTIME_MACRO_IDENTIFIER)) return []
+  if (!session.subsystem(DAX_MACRO_IDENTIFIER)) return []
   const { macros } = await macroApi(session).listMacros()
   return macros.map(({ slot, name }) => ({ slot, name }))
 }

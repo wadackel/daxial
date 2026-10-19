@@ -486,16 +486,15 @@ describe('App', () => {
     expect(screen.getByText('Unsaved changes')).toBeDefined()
   })
 
-  it('creates a macro at once, then holds its steps until saved', async () => {
+  it('creates a macro and holds it and its steps until saved', async () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Macros' }))
     await screen.findByText('No macros yet')
-    expect(screen.getByRole('img', { name: '0 of 1024 bytes used' })).toBeDefined()
 
     await user.type(screen.getByRole('textbox', { name: 'New macro' }), 'hello{Enter}')
     const editor = await screen.findByRole('main', { name: 'Macro hello' })
     expect(within(editor).getByText('hello', { selector: 'strong' })).toBeDefined()
-    expect(screen.queryByText('Unsaved changes')).toBeNull()
+    expect(await screen.findByText('Unsaved changes')).toBeDefined()
 
     await user.click(screen.getByRole('button', { name: 'Type text' }))
     await user.type(await screen.findByRole('textbox', { name: 'Text to type' }), 'Hi there{Enter}')
@@ -530,12 +529,14 @@ describe('App', () => {
     expect(texts()).toHaveLength(2)
   })
 
-  it('drops unsaved macro steps on discard and moves a renamed macro to a new slot', async () => {
+  it('takes back a new macro, a rename and the tap time on discard, and keeps a renamed macro in its slot', async () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Macros' }))
-    // The thumb key of the fixture plays macro 0; a macro made first takes that number.
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'held{Enter}')
     await screen.findByRole('main', { name: 'Macro held' })
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('All changes saved')
+
     await user.click(screen.getByRole('button', { name: '+ New macro' }))
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'm{Enter}')
     await screen.findByRole('main', { name: 'Macro m' })
@@ -550,20 +551,23 @@ describe('App', () => {
     await user.click(screen.getByRole('button', { name: 'Discard' }))
     await screen.findByText('All changes saved')
     await vi.waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Tap time' })).toHaveProperty('value', '30'))
-    await user.click(screen.getByRole('button', { name: /^m\s*0 steps$/ }))
-    expect(screen.queryByRole('button', { name: 'Step 1: Wait 100 ms' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^m\s/ })).toBeNull()
 
+    await user.click(screen.getByRole('button', { name: /^held\s*0 steps$/ }))
     const name = screen.getByRole('textbox', { name: 'Name' })
     await user.clear(name)
     await user.type(name, 'renamed{Enter}')
     const editor = await screen.findByRole('main', { name: 'Macro renamed' })
     expect(within(editor).getByText('renamed', { selector: 'strong' })).toBeDefined()
+    // The thumb key of the fixture plays macro 0, held's slot, and still does after the rename.
+    expect(within(editor).getByText(/Keys that play it/)).toBeDefined()
 
-    await user.click(within(editor).getByRole('button', { name: 'Delete' }))
-    await user.click(screen.getByRole('button', { name: 'Delete for good' }))
-    await screen.findByRole('main', { name: 'Macro held' })
-    expect(screen.queryByRole('button', { name: /^renamed/ })).toBeNull()
-    expect(screen.getByText('All changes saved')).toBeDefined()
+    // A key still plays it, so it cannot be deleted.
+    expect(within(editor).getByRole('button', { name: 'Delete' })).toHaveProperty('disabled', true)
+    await screen.findByText('Unsaved changes')
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await screen.findByText('All changes saved')
+    expect(await screen.findByRole('button', { name: /^held\s*0 steps$/ })).toBeDefined()
   })
 
   it('shows the firmware error when a macro name is refused', async () => {

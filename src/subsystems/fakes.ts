@@ -1,5 +1,6 @@
 import type { KeyboardModel } from '../device/model'
 import { createFakeDaxGesture, dax6GestureSettings } from './dax-gesture-fake'
+import { createFakeDaxMacro, type FakeMacroDefault } from './dax-macro-fake'
 import { DaxSettingKind, encodeInt32 } from './dax-settings'
 import { createFakeDaxSettings, type FakeSettingsOwner } from './dax-settings-fake'
 import { createFakeDaxSystem } from './dax-system-fake'
@@ -8,7 +9,6 @@ import type { FakeSubsystem } from './fake'
 import { createFakeRip } from './rip-fake'
 import { createFakeRsr } from './rsr-fake'
 import { createFakeRuntimeCombo, dax6ComboDefaults } from './runtime-combo-fake'
-import { createFakeRuntimeMacro, type FakeMacroDefault } from './runtime-macro-fake'
 
 export type { FakeSubsystem } from './fake'
 
@@ -25,7 +25,7 @@ export function defaultFakeSubsystems(seed: KeyboardModel, { macroDefaults }: { 
     ...(seed.encoders ? [createFakeRsr(seed.encoders)] : []),
     createFakeRip(),
     createFakeRuntimeCombo({ behaviorIds, defaults: dax6ComboDefaults(seed.behaviors) }),
-    createFakeRuntimeMacro({ behaviorIds, defaults: macroDefaults, keyPressBehaviorId: seed.behaviors.find((behavior) => behavior.displayName === 'Key Press')?.id }),
+    createFakeDaxMacro({ behaviorIds, defaults: macroDefaults, keyPressBehaviorId: seed.behaviors.find((behavior) => behavior.displayName === 'Key Press')?.id }),
     createFakeDaxSystem(),
   ]
   subsystems.push(

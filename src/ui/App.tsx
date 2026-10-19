@@ -14,7 +14,7 @@ export function App({ store, connectors }: Props) {
 
   if (state.phase === 'connected' && state.keyboard) {
     // Remounting per keyboard drops the selection that belonged to the previous one.
-    return <Workspace key={state.keyboard.identity.serialNumber} keyboard={state.keyboard} store={store} busy={state.busy} error={state.error} pendingFeatures={state.pendingFeatures} pending={state.pending} reconciled={state.reconciled} revision={state.revision} />
+    return <Workspace key={state.keyboard.identity.serialNumber} keyboard={state.keyboard} store={store} busy={state.busy} error={state.error} pendingFeatures={state.pendingFeatures} reconciled={state.reconciled} revision={state.revision} />
   }
   return (
     <ConnectScreen

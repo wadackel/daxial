@@ -37,6 +37,19 @@ const key = (name: string) => keys().getByRole('button', { name })
 
 afterEach(cleanup)
 
+
+/** Adds `count` text steps of 64 keys each to the open macro: 66 bytes apiece of the 256 a macro holds. */
+async function addLongTexts(user: ReturnType<typeof userEvent.setup>, count: number) {
+  for (let step = 1; step <= count; step++) {
+    await user.click(await screen.findByRole('button', { name: 'Type text' }))
+    const text = await screen.findByRole('textbox', { name: 'Text to type' })
+    await user.click(text)
+    await user.paste('a'.repeat(64))
+    await user.keyboard('{Enter}')
+    await screen.findByRole('button', { name: new RegExp(`^Step ${step}: Type “a{64}”`) })
+  }
+}
+
 describe('found by exploratory testing', () => {
   it('leaves the behaviors that only an encoder turn can run out of the choices for a key', async () => {
     const user = await connect()
@@ -156,12 +169,8 @@ describe('found by exploratory testing', () => {
     await screen.findByText('Combos · 6 of 8')
   })
 
-  it('has nothing left to save once a macro with new steps is stored by renaming it', async () => {
+  it('keeps new steps unsaved through a rename, and saves both together', async () => {
     const user = await connect('Macros')
-    // The thumb key of the fixture plays macro 0; a macro made first takes that number.
-    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'held{Enter}')
-    await screen.findByRole('main', { name: 'Macro held' })
-    await user.click(screen.getByRole('button', { name: '+ New macro' }))
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
     await screen.findByRole('main', { name: 'Macro first' })
     await user.click(await screen.findByRole('button', { name: 'Wait' }))
@@ -170,7 +179,10 @@ describe('found by exploratory testing', () => {
     await user.clear(name)
     await user.type(name, 'renamed{Enter}')
     await screen.findByRole('main', { name: 'Macro renamed' })
-    await vi.waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
+    expect(screen.getByText('Unsaved changes')).toBeDefined()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('All changes saved')
+    expect(screen.getByRole('button', { name: /^renamed\s*1 step$/ })).toBeDefined()
   })
 
   it('keeps a moved macro step selected', async () => {
@@ -401,11 +413,10 @@ describe('number fields that wait for Enter', () => {
     const user = await connect('Macros')
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'one{Enter}')
     await screen.findByRole('main', { name: 'Macro one' })
-    await user.click(await screen.findByRole('button', { name: 'Tap a key' }))
-    await user.click(await screen.findByRole('button', { name: 'Wait' }))
-    await user.click(await screen.findByRole('button', { name: 'Type text' }))
+    await addLongTexts(user, 3)
     await screen.findByText('Unsaved changes')
-    // A macro runs at most 64 actions, so with two steps before it this text is one too many.
+    // A fourth text this long takes the macro past its 256 bytes.
+    await user.click(await screen.findByRole('button', { name: 'Type text' }))
     await user.type(await screen.findByRole('textbox', { name: 'Text to type' }), 'a'.repeat(64))
     await user.keyboard('{Meta>}s{/Meta}')
     expect(await screen.findByRole('alert')).toBeDefined()
@@ -452,7 +463,6 @@ describe('found by the third exploratory pass', () => {
     await screen.findByRole('main', { name: 'Macro second' })
     await user.click(screen.getByRole('button', { name: /^first/ }))
     await user.click(await screen.findByRole('button', { name: 'Delete' }))
-    await user.click(screen.getByRole('button', { name: 'Delete for good' }))
     await screen.findByRole('main', { name: 'Macro second' })
 
     await user.click(screen.getByRole('tab', { name: 'Keymap' }))
@@ -693,18 +703,14 @@ describe('left open after the exploratory rounds', () => {
   it('says what the limits of a macro are when the keyboard has no room for a step', async () => {
     const user = await connect('Macros')
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'long{Enter}')
-    await user.click(await screen.findByRole('button', { name: 'Type text' }))
+    await addLongTexts(user, 3)
+    await user.click(screen.getByRole('button', { name: 'Type text' }))
     const text = await screen.findByRole('textbox', { name: 'Text to type' })
     await user.click(text)
     await user.paste('a'.repeat(64))
     await user.keyboard('{Enter}')
-    await screen.findByRole('button', { name: /^Step 1: Type “a{64}”/ })
-    await user.click(screen.getByRole('button', { name: 'Wait' }))
-    await screen.findByText(
-      'That would make the macro too long. A macro runs at most 64 actions, counting every key of a text step, and takes at most 256 bytes; all macros together take at most 1024 bytes. Shorten this macro, split it into two, or delete another one.',
-    )
-    expect(screen.queryByText(/Macro pool full/)).toBeNull()
-    expect(screen.queryByRole('button', { name: /^Step 2/ })).toBeNull()
+    await screen.findByText('That would make the macro too long: a macro takes at most 256 bytes. Shorten it, or split it into two.')
+    expect(screen.queryByRole('button', { name: /^Step 4: Type “a{64}”/ })).toBeNull()
   })
 })
 
@@ -1147,7 +1153,7 @@ describe('going to an item from the commands', () => {
   })
 })
 
-describe('a macro from the firmware defaults, which the keyboard reports as unsaved from boot', () => {
+describe('a macro from the firmware defaults', () => {
   afterEach(cleanup)
 
   async function demoMacros() {
@@ -1165,12 +1171,6 @@ describe('a macro from the firmware defaults, which the keyboard reports as unsa
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), `${name}{Enter}`)
     await screen.findByRole('main', { name: `Macro ${name}` })
   }
-  const rename = async (user: ReturnType<typeof userEvent.setup>, to: string) => {
-    const name = screen.getByRole('textbox', { name: 'Name' })
-    await user.clear(name)
-    await user.type(name, `${to}{Enter}`)
-    await screen.findByRole('main', { name: `Macro ${to}` })
-  }
 
   it('is not marked while nobody edited it, and a save with nothing edited leaves nothing unsaved on screen', async () => {
     const user = await demoMacros()
@@ -1180,7 +1180,7 @@ describe('a macro from the firmware defaults, which the keyboard reports as unsa
     expect(row('esc_lang2').textContent).not.toContain('not saved yet')
   })
 
-  it('does not keep the header unsaved once the macro that was edited is stored by renaming it', async () => {
+  it('marks only the macro that was edited, until it is saved', async () => {
     const user = await demoMacros()
     await create(user, 'mine')
     await user.click(screen.getByRole('button', { name: 'Wait' }))
@@ -1192,25 +1192,12 @@ describe('a macro from the firmware defaults, which the keyboard reports as unsa
     await user.click(screen.getByRole('tab', { name: 'Macros' }))
     await screen.findByRole('heading', { name: 'Macros · 2 of 8' })
     expect(row('mine').textContent).toContain('not saved yet')
-    // Coming back shows the first macro, not the one that was open.
-    await user.click(row('mine'))
-    await screen.findByRole('main', { name: 'Macro mine' })
 
-    await rename(user, 'mine2')
-    await vi.waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
-    expect(row('mine2').textContent).not.toContain('not saved yet')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('All changes saved')
+    await vi.waitFor(() => expect(row('mine').textContent).not.toContain('not saved yet'))
   })
 
-  it('does not keep the header unsaved after a step was removed and the macro renamed', async () => {
-    const user = await demoMacros()
-    await create(user, 'mine')
-    await user.click(screen.getByRole('button', { name: 'Wait' }))
-    await user.click(await within(screen.getByRole('region', { name: 'Step' })).findByRole('button', { name: 'Remove step' }))
-    await screen.findByText('Removed step 1.')
-    expect(row('mine').textContent).toContain('not saved yet')
-    await rename(user, 'mine2')
-    await vi.waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
-  })
 
   it('is marked once it is edited, until the edit is discarded', async () => {
     const user = await demoMacros()

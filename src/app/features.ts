@@ -4,7 +4,7 @@ import { DAX_SETTINGS_IDENTIFIER, DaxSettingsApi } from '../subsystems/dax-setti
 import { DAX_TRACKBALL_IDENTIFIER } from '../subsystems/dax-trackball'
 import { RIP_IDENTIFIER, RipApi } from '../subsystems/rip'
 import { RUNTIME_COMBO_IDENTIFIER, RuntimeComboApi } from '../subsystems/runtime-combo'
-import { RUNTIME_MACRO_IDENTIFIER, RuntimeMacroApi } from '../subsystems/runtime-macro'
+import { DAX_MACRO_IDENTIFIER, DaxMacroApi } from '../subsystems/dax-macro'
 
 export const trackballApi = (session: DeviceSession) => {
   const channel = session.subsystem(RIP_IDENTIFIER)
@@ -32,9 +32,9 @@ export const comboApi = (session: DeviceSession) => {
 }
 
 export const macroApi = (session: DeviceSession) => {
-  const channel = session.subsystem(RUNTIME_MACRO_IDENTIFIER)
+  const channel = session.subsystem(DAX_MACRO_IDENTIFIER)
   if (!channel) throw new Error('This keyboard has no runtime macros.')
-  return new RuntimeMacroApi(channel)
+  return new DaxMacroApi(channel)
 }
 
 type Load<T> = (session: DeviceSession) => Promise<T>
@@ -93,7 +93,7 @@ export const FEATURE_CHANGES: Record<string, FeatureChanges> = {
     save: (session) => comboApi(session).save(),
     discard: (session) => comboApi(session).discard(),
   },
-  [RUNTIME_MACRO_IDENTIFIER]: {
+  [DAX_MACRO_IDENTIFIER]: {
     save: (session) => macroApi(session).save(),
     discard: (session) => macroApi(session).discard(),
   },

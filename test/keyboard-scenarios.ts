@@ -22,7 +22,7 @@ import { RIP_IDENTIFIER } from '../src/subsystems/rip'
 import { RSR_IDENTIFIER } from '../src/subsystems/rsr'
 import { DAX_SYSTEM_IDENTIFIER } from '../src/subsystems/dax-system'
 import { type ComboConfig, ComboSource, comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER, SlowReleaseOverride } from '../src/subsystems/runtime-combo'
-import { RUNTIME_MACRO_IDENTIFIER } from '../src/subsystems/runtime-macro'
+import { DAX_MACRO_IDENTIFIER, MacroErrorCode, macroErrorCode } from '../src/subsystems/dax-macro'
 
 export interface ScenarioOptions {
   open(): Promise<Transport>
@@ -48,7 +48,7 @@ export const FEATURE_SUBSYSTEMS = [
   DAX_TRACKBALL_IDENTIFIER,
   DAX_GESTURE_IDENTIFIER,
   RUNTIME_COMBO_IDENTIFIER,
-  RUNTIME_MACRO_IDENTIFIER,
+  DAX_MACRO_IDENTIFIER,
   DAX_SYSTEM_IDENTIFIER,
 ] as const
 
@@ -582,7 +582,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     }, 90_000)
 
     it('applies the macro tap time at once and reverts it on discard', async ({ skip }) => {
-      need(skip, RUNTIME_MACRO_IDENTIFIER)
+      need(skip, DAX_MACRO_IDENTIFIER)
       const api = macroApi(session)
       const settings = await api.getGlobalSettings()
       expect(settings.maxEntries).toBeGreaterThan(0)
@@ -596,14 +596,15 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     })
 
     it('reads every listed macro, applies a step added to one at once, and takes it back on discard', async ({ skip }) => {
-      need(skip, RUNTIME_MACRO_IDENTIFIER)
+      need(skip, DAX_MACRO_IDENTIFIER)
       const api = macroApi(session)
       const { macros } = await api.listMacros()
       for (const summary of macros) {
         expect(await api.getMacro(summary.slot)).toMatchObject({ slot: summary.slot, name: summary.name, encodedSize: summary.encodedSize })
       }
+      // Nothing was edited in this visit, devicetree defaults included.
+      expect(macros.filter((summary) => summary.unsaved)).toEqual([])
       const [macro] = macros
-      // A keyboard with no macro at all has nothing to edit without creating one for good.
       if (!macro) return skip()
       const before = await api.getMacro(macro.slot)
       const summaryOf = async () => (await api.listMacros()).macros.find((summary) => summary.slot === macro.slot)
@@ -613,16 +614,66 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         expect(edited.steps).toHaveLength(before.steps.length + 1)
         // An opcode and a one-byte varint.
         expect(edited.encodedSize).toBe(before.encodedSize + 2)
-        expect(await summaryOf()).toMatchObject({ hasUnsavedChanges: true })
+        expect(await summaryOf()).toMatchObject({ unsaved: true })
 
         await api.discard()
         expect(await api.getMacro(macro.slot)).toEqual(before)
-        expect(await summaryOf()).toMatchObject({ hasUnsavedChanges: false })
+        expect(await summaryOf()).toMatchObject({ unsaved: false })
       } finally {
-        // A firmware without zmk-dax-modules' macro defaults leaves a never-stored macro as edited.
-        await api.setStepCount(macro.slot, before.steps.length).catch(() => undefined)
         await api.discard()
       }
     })
+
+    it('keeps creating, renaming and deleting a macro in RAM, and takes each back on discard', async ({ skip }) => {
+      need(skip, DAX_MACRO_IDENTIFIER)
+      const api = macroApi(session)
+      const before = (await api.listMacros()).macros
+      const names = () => api.listMacros().then(({ macros }) => macros.map(({ slot, name }) => [slot, name]))
+      const shown = before.map(({ slot, name }) => [slot, name])
+      try {
+        const slot = await api.createMacro('contract')
+        expect(await names()).toContainEqual([slot, 'contract'])
+        expect(await api.createMacro('contract').then(() => null, macroErrorCode)).toBe(MacroErrorCode.EXISTS)
+        await api.discard()
+        expect(await names()).toEqual(shown)
+        const [first] = before
+        if (first) {
+          await api.renameMacro(first.slot, 'contract renamed')
+          expect(await names()).toContainEqual([first.slot, 'contract renamed'])
+          await api.discard()
+          await api.deleteMacro(first.slot)
+          expect((await names()).map(([each]) => each)).not.toContain(first.slot)
+          await api.discard()
+        }
+        expect(await names()).toEqual(shown)
+      } finally {
+        await api.discard()
+      }
+    })
+
+    it.runIf(flashWrites)('keeps a saved macro and its steps across a restart, and drops what was not saved', async ({ skip }) => {
+      need(skip, DAX_MACRO_IDENTIFIER, DAX_SYSTEM_IDENTIFIER)
+      const keyPress = model.behaviors.find((behavior) => behavior.displayName === 'Key Press')
+      if (!restart || !keyPress) return skip()
+      let slot: number | undefined
+      try {
+        const api = macroApi(session)
+        slot = await api.createMacro('contract')
+        await api.appendStep(slot, { step: { case: 'delay', value: { delayMs: 5 } } })
+        await api.save()
+        // Left unsaved, so the restart is seen to happen: it must be gone afterwards.
+        await api.renameMacro(slot, 'not saved')
+        await restartKeyboard()
+        const restarted = await macroApi(session).getMacro(slot)
+        expect(restarted).toMatchObject({ name: 'contract', steps: [{ step: { case: 'delay', value: { delayMs: 5 } } }] })
+        expect((await macroApi(session).listMacros()).macros.find((summary) => summary.slot === slot)).toMatchObject({ unsaved: false })
+      } finally {
+        const api = macroApi(session)
+        await api.discard().catch(() => undefined)
+        if (slot !== undefined) await api.resetMacro(slot).catch(() => undefined)
+        await api.save().catch(() => undefined)
+      }
+      // A reboot waits up to 5 s for the port to go and 60 s for the keyboard to come back.
+    }, 90_000)
   })
 }

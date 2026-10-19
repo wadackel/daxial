@@ -1,5 +1,5 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import type { ConnectedKeyboard, KeyboardStore, StoreState } from '../app/keyboard-store'
+import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import { comboSlots, gestureConfig } from '../app/features'
 import type { DeviceSession } from '../device/session'
 import { bindingKeywords, describeBinding } from '../keymap/describe'
@@ -7,7 +7,7 @@ import type { BindingValue } from '../keymap/params'
 import { DAX_GESTURE_IDENTIFIER } from '../subsystems/dax-gesture'
 import { RIP_IDENTIFIER } from '../subsystems/rip'
 import { isEmptyCombo, RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
-import { RUNTIME_MACRO_IDENTIFIER } from '../subsystems/runtime-macro'
+import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { CombosTab } from './CombosTab'
 import { type Command, CommandPalette } from './CommandPalette'
 import { describeContext, type Jump, layerLabels } from './context'
@@ -28,7 +28,6 @@ interface Props {
   busy: boolean
   error: string | null
   pendingFeatures: boolean
-  pending: StoreState['pending']
   reconciled: boolean
   revision: number
 }
@@ -40,7 +39,7 @@ const SCREENS = [
   { name: 'Trackball', subsystem: RIP_IDENTIFIER, Icon: TrackballIcon },
   { name: 'Gestures', subsystem: DAX_GESTURE_IDENTIFIER, Icon: GestureIcon },
   { name: 'Combos', subsystem: RUNTIME_COMBO_IDENTIFIER, Icon: ComboIcon },
-  { name: 'Macros', subsystem: RUNTIME_MACRO_IDENTIFIER, Icon: MacroIcon },
+  { name: 'Macros', subsystem: DAX_MACRO_IDENTIFIER, Icon: MacroIcon },
 ] as const
 type Tab = (typeof SCREENS)[number]['name']
 type Overlay = 'commands' | 'shortcuts' | 'export' | 'leaving' | null
@@ -58,7 +57,7 @@ const loadNamed = async (session: DeviceSession) => {
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
 
-export function Workspace({ keyboard, store, busy, error, pendingFeatures, pending, reconciled, revision }: Props) {
+export function Workspace({ keyboard, store, busy, error, pendingFeatures, reconciled, revision }: Props) {
   const [tab, setShownTab] = useState<Tab>('Keymap')
   const [overlay, setOverlay] = useState<Overlay>(null)
   const returnFocus = useRef<(() => HTMLElement | null) | null>(null)
@@ -348,7 +347,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, pendi
       {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
       {tab === 'Gestures' && <GesturesTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Gestures')} />}
       {tab === 'Combos' && <CombosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Combos')} />}
-      {tab === 'Macros' && <MacrosTab keyboard={keyboard} store={store} busy={busy} revision={revision} pending={pending.get(RUNTIME_MACRO_IDENTIFIER)} jump={jumpTo('Macros')} />}
+      {tab === 'Macros' && <MacrosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Macros')} />}
 
       </div>
       </FieldEpoch>

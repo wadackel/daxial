@@ -12,12 +12,9 @@ pilot keyboard is dax6 (`wadackel/zmk-config-dax6`).
   it remembers is a copy of what the keyboard confirmed:
   - `pendingParts` (`pending` in the store's state): the features edited in
     this visit. The firmware has no way to say, across features, whether
-    anything is unsaved, so every feature screen marks its own edits. A macro's
-    steps are marked per macro (`steps:<slot>`), and "not saved yet" in the
-    list comes from that mark. The firmware's own report for a macro
-    (`hasUnsavedChanges`) is not shown: a macro from the devicetree reports
-    unsaved from boot, edited or not. It only decides which marks come down
-    after a create, rename or delete, which store a macro at once.
+    anything is unsaved, so every feature screen marks its own edits. Within
+    a feature the firmware can answer: "not saved yet" on a macro is the
+    keyboard's own `unsaved` for its slot.
   - `savedLayerNames`: the firmware does not count a renamed layer as unsaved
     and a discard does not undo it.
   - `savedKeymap`: the firmware says whether the keymap is unsaved, not which
@@ -46,11 +43,11 @@ pilot keyboard is dax6 (`wadackel/zmk-config-dax6`).
   one record (keys, binding and name), and a save writes only the records that
   changed. The keyboard resolves a stored binding when the combo is read, so a
   binding saved before a restart is still there after it.
-- **Macros are RAM until saved, with exceptions the firmware forces.**
-  Creating, renaming and deleting a macro reach flash at once: the firmware
-  erases a deleted or renamed macro's record immediately, and its discard
-  leaves a macro created at runtime and never stored in place. Read the
-  comments on `RuntimeMacroApi` before changing a `persist` flag.
+- **Macros are RAM until saved, creating, renaming and deleting one included.**
+  A macro lives in a fixed slot, the number a key plays, so a rename keeps
+  whatever plays it. A slot nothing was written to shows its devicetree
+  default; deleting a default keeps its slot taken until the slot is reset.
+  A refusal carries a code (`DaxMacroError.code`), never read from its sentence.
 - **A combo's layer mask counts layers by position in the keymap, not by
   layer id.** The two differ once layers have been reordered in ZMK Studio.
 - **No per-keyboard branches in `src/`.** Name, serial, layout, behaviors and
@@ -150,8 +147,7 @@ When a change alters what the fake keyboard must do, change
 pass; a fake that drifts from the firmware hides bugs. The contract covers what
 can be changed in RAM and discarded, and, with `DAXIAL_FLASH_WRITES=1`, what a
 save keeps across a restart (the hardware run reboots the keyboard over
-`dax_system`). What a feature writes to flash at once (creating, renaming or
-deleting a macro) is checked against the fake only.
+`dax_system`).
 
 To put a new firmware on the keyboard without its bootloader key, run `pnpm flash <file.uf2>` (the
 keyboard name the UF2 is for comes from its file name; `--keyboard` overrides it), and to restart it,
@@ -199,13 +195,8 @@ Found on hardware; each has a guard or a test, so check here before "simplifying
   over USB a closed tab does not stop the keyboard: a notification raised while the port is closed is
   taken by the host and thrown away (one raised with the port closed never arrived when the port
   was opened again). The buffer fills when the USB link carries nothing at all, as at boot before a
-  host configured it; a sleeping host was not tried. `dax6` leaves 108 bytes there at every boot
-  (the default macro, raised by `zmk-feature-runtime-macro`).
-- A macro from the devicetree has no record in flash until it is saved once, and reports unsaved
-  from boot. A discard puts it back to its devicetree body only with `zmk-dax-modules` at `0379076`
-  or later (`CONFIG_ZMK_DAX_MACRO_DEFAULTS`); older firmware leaves the edit in place and still
-  clears the unsaved flag, and fails the macro-step scenario of the keyboard contract. A macro
-  created at runtime and never stored is left as it is by either.
+  host configured it; a sleeping host was not tried. The dax modules raise nothing at boot; the
+  runtime macro module they replaced left 108 bytes there on `dax6` at every boot (its default macro).
 - A settings reset reassigns behavior local ids. Never store a behavior id outside the keyboard;
   read it from the connected keyboard each time.
 - With both halves on USB there are two `usbmodem` ports; only the central answers Studio RPC.

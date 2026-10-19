@@ -28,7 +28,7 @@ are drafted in the app and stored the moment they are written.
   | Trackball | `zmk-module-runtime-input-processor`; the sensor CPI needs `zmk-dax-modules` | `cormoran_rip`, `dax_trackball` and `dax_settings` |
   | Gestures | `zmk-dax-modules` | `dax_gesture` and `dax_settings` |
   | Combos | `zmk-dax-modules` | `dax_combo` |
-  | Macros | `zmk-feature-runtime-macro` | `cormoran__runtime_macro` |
+  | Macros | `zmk-dax-modules` | `dax_macro` |
 
 - To develop: Node and pnpm as pinned in `.mise.toml`.
 

@@ -9,20 +9,21 @@ import { sensorLabel } from '../keymap/names'
 import { DAX_GESTURE_IDENTIFIER, type GestureDirection } from '../subsystems/dax-gesture'
 import { comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
 import {
-  isMacroOutOfRoom,
+  DAX_MACRO_IDENTIFIER,
+  type DaxMacroApi,
   MACRO_LIMITS,
   type MacroDetail,
+  MacroErrorCode,
+  macroErrorCode,
   type MacroStep,
   type MacroStepInit,
   packKeyTaps,
-  RUNTIME_MACRO_IDENTIFIER,
-  RuntimeMacroApi,
   unpackKeyTaps,
-} from '../subsystems/runtime-macro'
+} from '../subsystems/dax-macro'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
 import { ClockIcon, GripIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
-import { ConfirmButton, EmptyNote, Inspector, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
+import { EmptyNote, Inspector, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
 import { dropIndex, movedIndex } from './reorder'
 import { walkItems } from './walk'
 import { tooLongFor } from './text'
@@ -33,14 +34,9 @@ interface Props {
   store: KeyboardStore
   busy: boolean
   revision: number
-  /** What of the macros was edited in this visit and is not saved yet: `steps:<slot>` per macro, and the tap time. */
-  pending: ReadonlySet<string> | undefined
   /** The slot of the macro to show. */
   jump?: Jump
 }
-
-type Pending = `steps:${number}` | 'tap time'
-const stepsOf = (slot: number): Pending => `steps:${slot}`
 
 async function loadMacros(session: DeviceSession) {
   const macros = api(session)
@@ -226,7 +222,7 @@ function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; bus
         </button>
       </div>
       <span id="new-macro-hint" className={problem ? 'err' : 'help'}>
-        {problem ?? 'Stored for good as soon as it is created.'}
+        {problem ?? 'Applies at once. Save keeps it after a restart.'}
       </span>
     </form>
   )
@@ -241,7 +237,7 @@ const loadOtherUsers = async (session: DeviceSession) => {
   return { combos, gestures, unread: [combos === undefined ? 'combos' : '', gestures === undefined ? 'gestures' : ''].filter(Boolean) }
 }
 
-export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Props) {
+export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data, write } = useDeviceData(store, revision, loadMacros)
   const { data: others } = useDeviceData(store, revision, loadOtherUsers)
   const [selected, setSelected] = useState<number | null>(null)
@@ -316,44 +312,36 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
     setTiming(false)
   }
 
-  // The keyboard gives one answer for three limits, so the sentence names all three.
-  const outOfRoom = `That would make the macro too long. A macro runs at most ${MACRO_LIMITS.actions} actions, counting every key of a text step, and takes at most ${list.maxMacroBytes} bytes; all macros together take at most ${settings.poolBytesTotal} bytes. Shorten this macro, split it into two, or delete another one.`
-  const run = <T,>(change: (macros: RuntimeMacroApi) => Promise<T>, part: Pending | null) => {
+  const refusal = (code: MacroErrorCode | null) => {
+    switch (code) {
+      case MacroErrorCode.TOO_LONG:
+        return `That would make the macro too long: a macro takes at most ${list.maxMacroBytes} bytes. Shorten it, or split it into two.`
+      case MacroErrorCode.NO_ROOM:
+        return `Every one of the ${list.slotCount} macro slots is in use or holds a deleted macro that comes with the firmware. Delete one, or save first so a deleted one frees its slot.`
+      case MacroErrorCode.EXISTS:
+        return TAKEN
+      default:
+        return null
+    }
+  }
+  /** Every change, creating, renaming and deleting a macro included, stays in RAM until the shared Save. */
+  const run = <T,>(change: (macros: DaxMacroApi) => Promise<T>) => {
     // The removed step goes back into the list as it was; any change since makes that list stale.
     setRemoved(null)
     return write(async (session) => {
       try {
         const value = await change(api(session))
-        if (part) {
-          store.markPending(RUNTIME_MACRO_IDENTIFIER, part)
-        }
+        store.markPending(DAX_MACRO_IDENTIFIER)
         return value
       } catch (error) {
-        throw isMacroOutOfRoom(error) ? new Error(outOfRoom) : error
+        const reason = refusal(macroErrorCode(error))
+        throw reason === null ? error : new Error(reason)
       }
     })
   }
-  /** Steps and the tap time stay in RAM until the shared Save. */
-  const edit = (change: (macros: RuntimeMacroApi) => Promise<void>, part: Pending) => void run(change, part)
-  /** Creating, renaming and deleting are stored by the keyboard at once. */
-  const storeAtOnce = async (change: (macros: RuntimeMacroApi) => Promise<number | null>) => {
-    const next = await run(async (macros) => {
-      const slot = await change(macros)
-      // Storing a macro takes its steps with it, and a slot can be gone or hold another macro now.
-      // Only the macros edited here are asked about: one from the firmware defaults reports
-      // unsaved from boot, edited or not.
-      const left = await macros.listMacros().catch(() => null)
-      if (left) {
-        for (const each of store.getState().pending.get(RUNTIME_MACRO_IDENTIFIER) ?? []) {
-          if (!each.startsWith('steps:')) continue
-          if (!left.macros.some((macro) => stepsOf(macro.slot) === each && macro.hasUnsavedChanges)) store.clearPending(RUNTIME_MACRO_IDENTIFIER, each)
-        }
-      }
-      return slot
-    }, null)
-    if (next !== undefined) select(next)
-    return next !== undefined
-  }
+  const edit = (change: (macros: DaxMacroApi) => Promise<void>) => void run(change)
+  const focusRail = () =>
+    requestAnimationFrame(() => (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus())
 
   // Only the keymap is at hand here; combos, gestures and encoder turns are read by their own screens.
   const behaviorsById = new Map(keyboard.behaviors.map((behavior) => [behavior.id, behavior]))
@@ -433,7 +421,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
   // The firmware can only overwrite, append and truncate steps, so removing or moving one rewrites everything after it.
   const rewrite = (next: MacroStep[], unchanged: number, editingNext: number | null = null) => {
     setEditing(editingNext)
-    if (slot !== null) edit((macros) => macros.rewriteSteps(slot, next, unchanged), stepsOf(slot))
+    if (slot !== null) edit((macros) => macros.rewriteSteps(slot, next, unchanged))
   }
   const move = (from: number, to: number, focus: 'button' | 'row') => {
     const next = [...steps]
@@ -454,7 +442,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
     if (slot === null) return
     const [before, from] = [steps, slot]
     setEditing(null)
-    void run((macros) => macros.rewriteSteps(from, before.filter((_, each) => each !== index), index).then(() => true), stepsOf(from)).then((done) => {
+    void run((macros) => macros.rewriteSteps(from, before.filter((_, each) => each !== index), index).then(() => true)).then((done) => {
       if (!done) return
       setRemoved({
         message: `Removed step ${index + 1}.`,
@@ -462,7 +450,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
         undo: () => {
           setSelected(from)
           setEditing(index)
-          edit((macros) => macros.rewriteSteps(from, before, index), stepsOf(from))
+          edit((macros) => macros.rewriteSteps(from, before, index))
         },
       })
     })
@@ -470,12 +458,11 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
   const append = (step: MacroStepInit) => {
     if (slot === null) return
     setEditing(steps.length)
-    edit((macros) => macros.appendStep(slot, step), stepsOf(slot))
+    edit((macros) => macros.appendStep(slot, step))
   }
 
   const macro = !timing && slot !== null && summary && detail ? { slot, summary, detail } : null
   const step = macro && editing !== null ? steps[editing] : undefined
-  const used = settings.poolBytesTotal > 0 ? Math.min(100, (settings.poolBytesUsed / settings.poolBytesTotal) * 100) : 0
 
   return (
     <div className="body">
@@ -486,7 +473,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
               key={each.slot}
               selected={!timing && each.slot === slot}
               onSelect={() => select(each.slot)}
-              detail={`${count(details.get(each.slot)?.steps.length ?? 0, 'step')}${pending?.has(stepsOf(each.slot)) ? ' · not saved yet' : ''}`}
+              detail={`${count(details.get(each.slot)?.steps.length ?? 0, 'step')}${each.unsaved ? ' · not saved yet' : ''}`}
             >
               <span className="truncate">{each.name}</span>
             </RailItem>
@@ -499,9 +486,11 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
             busy={busy}
             startOpen={list.macros.length === 0}
             onCreate={(name) =>
-              storeAtOnce((macros) => macros.createMacro(name)).then((created) => {
-                if (created) requestAnimationFrame(() => (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus())
-                return created
+              run((macros) => macros.createMacro(name)).then((created) => {
+                if (created === undefined) return false
+                select(created)
+                focusRail()
+                return true
               })
             }
           />
@@ -512,17 +501,6 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
             Timing
           </RailItem>
         </RailGroup>
-        <div className="stack mt-auto !gap-1.5 px-3">
-          <div className="hstack justify-between">
-            <span className="help">Storage</span>
-            <span className="help mono">
-              {settings.poolBytesUsed} / {settings.poolBytesTotal} bytes
-            </span>
-          </div>
-          <div className="meter" role="img" aria-label={`${settings.poolBytesUsed} of ${settings.poolBytesTotal} bytes used`}>
-            <i style={{ width: `${used}%` }} />
-          </div>
-        </div>
       </Rail>
 
       {timing && (
@@ -537,7 +515,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
               max={MACRO_LIMITS.maxTapMs}
               hint="How long a tap step holds its key."
               disabled={busy}
-              onCommit={(tapMs) => edit((macros) => macros.setTapMs(tapMs), 'tap time')}
+              onCommit={(tapMs) => edit((macros) => macros.setTapMs(tapMs))}
             />
           </div>
         </main>
@@ -566,12 +544,8 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
                 key={macro.summary.name}
                 label="Name"
                 value={macro.summary.name}
-                disabled={busy || list.macros.length >= settings.maxEntries}
-                hint={
-                  list.macros.length >= settings.maxEntries
-                    ? `Renaming needs one free macro, and all ${settings.maxEntries} are in use. Delete one first.`
-                    : 'Stored for good as soon as it is written. Discard does not undo it. Renaming makes it a new macro. The keys that play it are moved to it, which Save keeps and Discard undoes; choose it again on the combos, gestures, encoder turns and other macros that run it.'
-                }
+                disabled={busy}
+                hint="Applies at once. Save keeps it after a restart. Whatever plays the macro keeps playing it."
                 check={(typed) =>
                   typed.trim() === ''
                     ? 'A macro needs a name.'
@@ -582,20 +556,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
                 onCommit={(typed) => {
                   // The check lets spaces around the same name through; the keyboard would refuse it as taken.
                   if (typed.trim() === macro.summary.name) return
-                  // The keys point at the macro's number, and the renamed macro has a new one. Left alone
-                  // they would play nothing, then whichever macro is next given the old number.
-                  const keys = keysPlaying(macro.slot)
-                  void storeAtOnce(async (macros) => {
-                    const renamed = await macros.renameMacro(macro.summary.name, typed.trim())
-                    void store.setKeyBindings(
-                      keys.map(({ layerId, keyPosition, binding, playing }) => ({
-                        layerId,
-                        keyPosition,
-                        binding: { behaviorId: binding.behaviorId, param1: binding.param1, param2: binding.param2, ...Object.fromEntries(playing.map((param) => [param, renamed])) },
-                      })),
-                    )
-                    return renamed
-                  })
+                  edit((macros) => macros.renameMacro(macro.slot, typed.trim()))
                 }}
               />
             </div>
@@ -708,24 +669,23 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
               </div>
             </Section>
             <div className="hstack mt-auto flex-wrap pt-2">
-              <ConfirmButton
-                key={macro.slot}
-                label="Delete"
-                confirmLabel="Delete for good"
+              <button
+                type="button"
+                className="btn"
                 disabled={busy || stillPlayed(macro.slot) !== ''}
-                onConfirm={() =>
-                  void storeAtOnce((macros) => macros.deleteMacro(macro.summary.name).then(() => null)).then(
-                    (deleted) =>
-                      deleted &&
-                      requestAnimationFrame(() =>
-                        (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus(),
-                      ),
-                  )
+                onClick={() =>
+                  void run((macros) => macros.deleteMacro(macro.slot)).then((done) => {
+                    if (done === undefined) return
+                    select(null)
+                    focusRail()
+                  })
                 }
-              />
+              >
+                Delete
+              </button>
               <span className="help">
                 {/* A deleted macro's number goes to the next macro made, and whatever played it would play that one. */}
-                {stillPlayed(macro.slot) || 'Stored for good as soon as it is written. Discard does not undo it.'}
+                {stillPlayed(macro.slot) || 'Applies at once. Save keeps it after a restart.'}
               </span>
             </div>
           </main>
@@ -734,7 +694,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
             <Inspector
               label="Step"
               title={`Step ${editing + 1} · ${stepWords(step, context).verb}`}
-              subtitle={`${macro.summary.name}${pending?.has(stepsOf(macro.slot)) ? ' · not saved yet' : ''}`}
+              subtitle={`${macro.summary.name}${macro.summary.unsaved ? ' · not saved yet' : ''}`}
               footer={
                 <div className="hstack">
                   <button type="button" disabled={busy} onClick={() => removeStep(editing)} className="btn danger">
@@ -743,7 +703,7 @@ export function MacrosTab({ keyboard, store, busy, revision, pending, jump }: Pr
                 </div>
               }
             >
-              <StepEditor key={`${macro.slot}:${editing}`} step={step} keyboard={keyboard} layers={layers} busy={busy} onChange={(next) => edit((macros) => macros.setStep(macro.slot, editing, next), stepsOf(macro.slot))} />
+              <StepEditor key={`${macro.slot}:${editing}`} step={step} keyboard={keyboard} layers={layers} busy={busy} onChange={(next) => edit((macros) => macros.setStep(macro.slot, editing, next))} />
             </Inspector>
           ) : (
             <Inspector

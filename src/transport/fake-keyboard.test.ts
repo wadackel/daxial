@@ -6,7 +6,7 @@ import { DeviceSession } from '../device/session'
 import { type DeviceSnapshot, fromSnapshot, toSnapshot } from '../device/snapshot'
 import { DAX_SYSTEM_IDENTIFIER, DaxSystemApi, RebootMode } from '../subsystems/dax-system'
 import { defaultFakeSubsystems } from '../subsystems/fakes'
-import { dax6MacroDefaults } from '../subsystems/runtime-macro-fake'
+import { dax6MacroDefaults } from '../subsystems/dax-macro-fake'
 import { createFakeDevice, createFakeKeyboard, type FakeDevice } from './fake-keyboard'
 
 const seed = () => fromSnapshot(snapshot as DeviceSnapshot)

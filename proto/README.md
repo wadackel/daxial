@@ -11,7 +11,7 @@ pilot firmware (dax6) is built against; update the copy and this table together.
 | `modules/dax/combo/` | `wadackel/zmk-dax-modules` (`proto/dax/combo/`) | `430efd3532da08377235d8aed7cdba3f5907ca99` |
 | `modules/dax/system/` | `wadackel/zmk-dax-modules` (`proto/dax/system/`) | `430efd3532da08377235d8aed7cdba3f5907ca99` |
 | `modules/dax/settings/` | `wadackel/zmk-dax-modules` (`proto/dax/settings/`) | `0000000000000000000000000000000000000000` |
-| `modules/cormoran/runtime_macro/` | `cormoran/zmk-feature-runtime-macro` (`proto/cormoran/runtime_macro/`) | `38530962eb7061b60efcb98e84585cfb1f0cb6de` |
+| `modules/dax/macro/` | `wadackel/zmk-dax-modules` (`proto/dax/macro/`) | `0000000000000000000000000000000000000000` |
 
 `*.options` files are nanopb size limits. The app does not compile them, but
 they are the firmware-side maximums a request must stay within.

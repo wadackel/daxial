@@ -2,7 +2,7 @@ import type { DeviceSnapshot } from '../device/snapshot'
 import { fromSnapshot } from '../device/snapshot'
 import type { Transport } from '../rpc/transport'
 import { defaultFakeSubsystems } from '../subsystems/fakes'
-import { dax6MacroDefaults } from '../subsystems/runtime-macro-fake'
+import { dax6MacroDefaults } from '../subsystems/dax-macro-fake'
 import { createFakeKeyboard } from './fake-keyboard'
 
 /** An in-browser keyboard for trying the app without hardware. Nothing persists past a reload. */

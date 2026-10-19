@@ -1,14 +1,17 @@
-import type { MessageInitShape } from '@bufbuild/protobuf'
-import * as macro from '../gen/cormoran/runtime_macro/runtime_macro_pb.js'
-import { oneofCaller, type SubsystemChannel, SubsystemError } from './channel'
+import { create, fromBinary, type MessageInitShape, toBinary } from '@bufbuild/protobuf'
+import * as macro from '../gen/dax/macro/macro_pb.js'
+import { type SubsystemChannel, SubsystemError } from './channel'
 
-export const RUNTIME_MACRO_IDENTIFIER = 'cormoran__runtime_macro'
+export const DAX_MACRO_IDENTIFIER = 'dax_macro'
 
 export type MacroSummary = macro.MacroSummary
 export type MacroDetail = macro.MacroDetail
 export type MacroGlobalSettings = macro.MacroGlobalSettings
 export type MacroStep = macro.MacroStep
 export type MacroStepInit = MessageInitShape<typeof macro.MacroStepSchema>
+export const { ErrorCode: MacroErrorCode, MacroSource } = macro
+export type MacroErrorCode = macro.ErrorCode
+export type MacroSource = macro.MacroSource
 
 /**
  * Sizes the firmware's decoder is built with. A request past any of them is not refused with an
@@ -18,32 +21,32 @@ export const MACRO_LIMITS = {
   /** `max_size:32` counts the terminator. */
   nameBytes: 31,
   packedKeys: 64,
-  /** The most steps `set_macro_step_count` accepts. */
-  steps: 64,
-  /**
-   * The most actions one macro plays, where a key sequence is one action per key. This is the default of
-   * CONFIG_ZMK_RUNTIME_MACRO_QUEUE_SIZE; the keyboard does not report the value it was built with.
-   */
-  actions: 64,
   maxTapMs: 10000,
 } as const
 
 export interface MacroList {
+  /** The slots that show a macro. */
   macros: MacroSummary[]
   maxMacroBytes: number
   /** What the firmware accepts as a name, in bytes; usually tighter than the decoder's limit. */
   maxNameLength: number
+  slotCount: number
 }
 
 const PREFIX = 'Macro request failed: '
-const fail = (reason: string) => new SubsystemError(RUNTIME_MACRO_IDENTIFIER, PREFIX, reason)
+const fail = (reason: string) => new SubsystemError(DAX_MACRO_IDENTIFIER, PREFIX, reason)
 
-/**
- * The firmware refuses a macro with too many actions, one with too many bytes, and one the shared
- * pool has no room for with the same sentence, so the three cannot be told apart.
- */
-export const isMacroOutOfRoom = (error: unknown): boolean =>
-  error instanceof SubsystemError && error.subsystem === RUNTIME_MACRO_IDENTIFIER && error.reason.includes('Macro pool full')
+/** The keyboard refused a request; `code` says why, so a caller never reads the sentence. */
+export class DaxMacroError extends SubsystemError {
+  readonly code: MacroErrorCode
+  constructor(code: MacroErrorCode, reason: string) {
+    super(DAX_MACRO_IDENTIFIER, PREFIX, reason)
+    this.name = 'DaxMacroError'
+    this.code = code
+  }
+}
+
+export const macroErrorCode = (error: unknown): MacroErrorCode | null => (error instanceof DaxMacroError ? error.code : null)
 
 const KEY_TAP_SHIFT = 0x80
 
@@ -97,24 +100,23 @@ const checkStep = (step: MacroStepInit) => {
   }
 }
 
+type RequestType = NonNullable<MessageInitShape<typeof macro.RequestSchema>['requestType']>
+
 /**
- * A macro's steps and the tap time are written to RAM, then persisted by `save` or reverted by
- * `discard`. Creating, renaming and deleting a macro go to flash at once: the firmware erases a
- * deleted or renamed macro's stored record immediately, and its discard leaves a macro that was
- * created at runtime and never stored as it is, so a RAM-only create or rename could be neither
- * undone nor trusted to survive.
+ * Macros live in fixed slots, the number a key binding plays. Every change, creating, renaming and
+ * deleting a macro included, is written to RAM, then persisted by `save` or reverted by `discard`.
  */
-export class RuntimeMacroApi {
-  private readonly call: ReturnType<typeof oneofCaller<macro.Request, macro.Response>>
+export class DaxMacroApi {
+  private readonly channel: SubsystemChannel
   constructor(channel: SubsystemChannel) {
-    this.call = oneofCaller({ channel, subsystem: RUNTIME_MACRO_IDENTIFIER, prefix: PREFIX, request: macro.RequestSchema, response: macro.ResponseSchema })
+    this.channel = channel
   }
 
   async listMacros(): Promise<MacroList> {
     const response = await this.call({ case: 'listMacros', value: {} })
     if (response.case !== 'listMacros') throw fail('the keyboard sent no macro list')
-    const { macros, maxMacroBytes, maxNameLength } = response.value
-    return { macros, maxMacroBytes, maxNameLength }
+    const { macros, maxMacroBytes, maxNameLength, slotCount } = response.value
+    return { macros, maxMacroBytes, maxNameLength, slotCount }
   }
 
   async getMacro(slot: number): Promise<MacroDetail> {
@@ -131,49 +133,41 @@ export class RuntimeMacroApi {
     return response.value.settings
   }
 
-  /** Resolves to the slot the firmware gave the new macro: the lowest free one. */
+  /** Resolves to the slot the keyboard gave the new macro. */
   async createMacro(name: string): Promise<number> {
     checkName(name)
-    await this.call({ case: 'createMacro', value: { name, persist: true } })
-    return this.slotOf(name)
+    return this.status(await this.call({ case: 'createMacro', value: { name } }))
   }
 
-  /**
-   * The firmware renames by creating the new entry while the old one still holds its slot, so the
-   * macro lands in a different slot; the new slot is the result. The steps as they are in RAM are
-   * stored with it.
-   */
-  async renameMacro(oldName: string, newName: string): Promise<number> {
-    checkName(oldName)
-    checkName(newName)
-    await this.call({ case: 'renameMacro', value: { oldName, newName, persist: true } })
-    return this.slotOf(newName)
-  }
-
-  async deleteMacro(name: string): Promise<void> {
+  /** The macro keeps its slot, so whatever plays it keeps playing it. */
+  async renameMacro(slot: number, name: string): Promise<void> {
     checkName(name)
-    await this.call({ case: 'deleteMacro', value: { name } })
+    await this.call({ case: 'renameMacro', value: { slot, name } })
   }
 
-  /** Back to the macro's devicetree default; one that has none is deleted. */
+  /** A macro from the devicetree stays away until its slot is reset. */
+  async deleteMacro(slot: number): Promise<void> {
+    await this.call({ case: 'deleteMacro', value: { slot } })
+  }
+
+  /** Back to the slot's devicetree default, or to nothing. */
   async resetMacro(slot: number): Promise<void> {
-    await this.call({ case: 'resetMacro', value: { slot, persist: false } })
+    await this.call({ case: 'resetMacro', value: { slot } })
   }
 
   async setStep(slot: number, stepIndex: number, step: MacroStepInit): Promise<void> {
     checkStep(step)
-    await this.call({ case: 'setMacroStep', value: { slot, stepIndex, step, persist: false } })
+    await this.call({ case: 'setMacroStep', value: { slot, stepIndex, step } })
   }
 
   async appendStep(slot: number, step: MacroStepInit): Promise<void> {
     checkStep(step)
-    await this.call({ case: 'appendMacroStep', value: { slot, step, persist: false } })
+    await this.call({ case: 'appendMacroStep', value: { slot, step } })
   }
 
-  /** Cuts the macro to its first `stepCount` steps, or pads it with zero delays. */
+  /** Cuts the macro to its first `stepCount` steps. */
   async setStepCount(slot: number, stepCount: number): Promise<void> {
-    if (stepCount > MACRO_LIMITS.steps) throw fail(`a macro holds at most ${MACRO_LIMITS.steps} steps`)
-    await this.call({ case: 'setMacroStepCount', value: { slot, stepCount, persist: false } })
+    await this.call({ case: 'setMacroStepCount', value: { slot, stepCount } })
   }
 
   /**
@@ -181,10 +175,9 @@ export class RuntimeMacroApi {
    * Cutting before appending keeps the macro within its byte budget at every request in between.
    */
   async rewriteSteps(slot: number, steps: MacroStepInit[], unchanged: number): Promise<void> {
-    const keep = Math.min(unchanged, MACRO_LIMITS.steps)
-    const tail = steps.slice(keep)
+    const tail = steps.slice(unchanged)
     tail.forEach(checkStep)
-    await this.setStepCount(slot, keep)
+    await this.setStepCount(slot, unchanged)
     for (const step of tail) await this.appendStep(slot, step)
   }
 
@@ -192,21 +185,30 @@ export class RuntimeMacroApi {
     if (!Number.isInteger(tapMs) || tapMs < 0 || tapMs > MACRO_LIMITS.maxTapMs) {
       throw fail(`the tap time must be 0 to ${MACRO_LIMITS.maxTapMs} ms`)
     }
-    await this.call({ case: 'setTapMs', value: { tapMs, persist: false } })
+    await this.call({ case: 'setTapMs', value: { tapMs } })
   }
 
-  async save(): Promise<void> {
-    await this.call({ case: 'saveMacros', value: {} })
+  /** How many slots it wrote. */
+  async save(): Promise<number> {
+    return this.status(await this.call({ case: 'saveMacros', value: {} }))
   }
 
-  async discard(): Promise<void> {
-    await this.call({ case: 'discardMacros', value: {} })
+  /** How many slots it put back. */
+  async discard(): Promise<number> {
+    return this.status(await this.call({ case: 'discardMacros', value: {} }))
   }
 
-  private async slotOf(name: string): Promise<number> {
-    const found = (await this.listMacros()).macros.find((each) => each.name === name)
-    if (!found) throw fail(`the keyboard does not list "${name}"`)
-    return found.slot
+  private status(answer: macro.Response['responseType']): number {
+    if (answer.case !== 'status') throw fail(`unexpected response ${answer.case}`)
+    return answer.value.affectedCount
   }
 
+  /** Not `oneofCaller`: it carries only the refusal's sentence, and a caller here needs its code. */
+  private async call(requestType: RequestType): Promise<macro.Response['responseType']> {
+    const request = create(macro.RequestSchema, { requestType })
+    const reply = await this.channel.call(toBinary(macro.RequestSchema, request))
+    const { responseType } = fromBinary(macro.ResponseSchema, reply)
+    if (responseType.case === 'error') throw new DaxMacroError(responseType.value.code, responseType.value.message)
+    return responseType
+  }
 }
