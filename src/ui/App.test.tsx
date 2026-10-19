@@ -10,7 +10,7 @@ import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import * as studio from '../gen/studio_pb.js'
 import { FrameDecoder } from '../rpc/framing'
 import { ConnectCancelled } from '../rpc/transport'
-import { CUSTOM_SETTINGS_IDENTIFIER } from '../subsystems/custom-settings'
+import { DAX_SETTINGS_IDENTIFIER } from '../subsystems/dax-settings'
 import { defaultFakeSubsystems } from '../subsystems/fakes'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
@@ -41,7 +41,7 @@ async function connect(connector: Connector = fake()) {
 async function connectCounting() {
   const model = fromSnapshot(snapshot as DeviceSnapshot)
   const subsystems = defaultFakeSubsystems(model)
-  const settings = subsystems.findIndex((subsystem) => subsystem.identifier === CUSTOM_SETTINGS_IDENTIFIER)
+  const settings = subsystems.findIndex((subsystem) => subsystem.identifier === DAX_SETTINGS_IDENTIFIER)
   const inner = createFakeKeyboard(model, subsystems)
   const decoder = new FrameDecoder()
   const forward = inner.writable.getWriter()
@@ -230,7 +230,7 @@ describe('App', () => {
     )
   })
 
-  it('changes the sensor resolution within its range and resets it to the firmware default', async () => {
+  it('changes the sensor resolution within its range, and resets it to the firmware default until Discard', async () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
     const sensor = await screen.findByRole('region', { name: 'Sensor' })
@@ -244,9 +244,21 @@ describe('App', () => {
     await screen.findByText('All changes saved')
     await vi.waitFor(() => expect(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '800'))
 
-    await user.click(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('button', { name: 'Reset' }))
-    await user.click(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('button', { name: 'Reset for good' }))
-    await vi.waitFor(() => expect(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '1400'))
+    const shown = () => within(screen.getByRole('region', { name: 'Sensor' }))
+    // A reset waits for Save like any other edit, so it asks nothing and Discard takes it back.
+    await user.click(shown().getByRole('button', { name: 'Reset' }))
+    await screen.findByText('Unsaved changes')
+    await vi.waitFor(() => expect(shown().getByRole('spinbutton')).toHaveProperty('value', '1400'))
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await screen.findByText('All changes saved')
+    await vi.waitFor(() => expect(shown().getByRole('spinbutton')).toHaveProperty('value', '800'))
+
+    await user.click(shown().getByRole('button', { name: 'Reset' }))
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('All changes saved')
+    await vi.waitFor(() => expect(shown().getByRole('spinbutton')).toHaveProperty('value', '1400'))
+    // Nothing is written any more, so there is nothing left to reset.
+    expect(shown().queryByRole('button', { name: 'Reset' })).toBeNull()
   })
 
   it('writes the sensor resolution from the slider on release', async () => {

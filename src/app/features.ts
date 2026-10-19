@@ -1,6 +1,6 @@
 import type { DeviceSession } from '../device/session'
-import { CUSTOM_SETTINGS_IDENTIFIER, CustomSettingsApi } from '../subsystems/custom-settings'
 import { DAX_GESTURE_IDENTIFIER, DaxGestureApi } from '../subsystems/dax-gesture'
+import { DAX_SETTINGS_IDENTIFIER, DaxSettingsApi } from '../subsystems/dax-settings'
 import { DAX_TRACKBALL_IDENTIFIER } from '../subsystems/dax-trackball'
 import { RIP_IDENTIFIER, RipApi } from '../subsystems/rip'
 import { RUNTIME_COMBO_IDENTIFIER, RuntimeComboApi } from '../subsystems/runtime-combo'
@@ -13,18 +13,16 @@ export const trackballApi = (session: DeviceSession) => {
 }
 
 export const sensorSettings = (session: DeviceSession) => {
-  const channel = session.subsystem(CUSTOM_SETTINGS_IDENTIFIER)
-  const owner = session.subsystemIndex(DAX_TRACKBALL_IDENTIFIER)
-  if (!channel || owner === null) throw new Error('This keyboard has no runtime sensor settings.')
-  return { api: new CustomSettingsApi(channel), owner }
+  const channel = session.subsystem(DAX_SETTINGS_IDENTIFIER)
+  if (!channel || session.subsystemIndex(DAX_TRACKBALL_IDENTIFIER) === null) throw new Error('This keyboard has no runtime sensor settings.')
+  return new DaxSettingsApi(channel)
 }
 
 export const gestureApi = (session: DeviceSession) => {
-  const settings = session.subsystem(CUSTOM_SETTINGS_IDENTIFIER)
+  const settings = session.subsystem(DAX_SETTINGS_IDENTIFIER)
   const gestures = session.subsystem(DAX_GESTURE_IDENTIFIER)
-  const owner = session.subsystemIndex(DAX_GESTURE_IDENTIFIER)
-  if (!settings || !gestures || owner === null) throw new Error('This keyboard has no runtime gesture settings.')
-  return new DaxGestureApi(new CustomSettingsApi(settings), owner, gestures)
+  if (!settings || !gestures) throw new Error('This keyboard has no runtime gesture settings.')
+  return new DaxGestureApi(new DaxSettingsApi(settings), gestures)
 }
 
 export const comboApi = (session: DeviceSession) => {
@@ -84,14 +82,8 @@ export const FEATURE_CHANGES: Record<string, FeatureChanges> = {
     discard: (session) => trackballApi(session).discardAll(),
   },
   [DAX_TRACKBALL_IDENTIFIER]: {
-    save: (session) => {
-      const { api, owner } = sensorSettings(session)
-      return api.save(owner)
-    },
-    discard: (session) => {
-      const { api, owner } = sensorSettings(session)
-      return api.discard(owner)
-    },
+    save: (session) => sensorSettings(session).save(DAX_TRACKBALL_IDENTIFIER),
+    discard: (session) => sensorSettings(session).discard(DAX_TRACKBALL_IDENTIFIER),
   },
   [DAX_GESTURE_IDENTIFIER]: {
     save: (session) => gestureApi(session).save(),

@@ -1,10 +1,10 @@
 import type { BindingValue } from '../keymap/params'
 import { type SubsystemChannel, SubsystemError } from './channel'
-import type { CustomSettingsApi } from './custom-settings'
+import { type DaxSetting, type DaxSettingsApi, decodeBool, decodeInt32, encodeBool, encodeInt32 } from './dax-settings'
 
 /**
- * Owner of the trackball gesture settings in the dax firmware module. It serves no request
- * itself; everything lives in the custom-settings registry under the keys below.
+ * Owner of the trackball gesture settings in the dax firmware module. Its own requests report and
+ * capture what is drawn; the settings are dax settings under the keys below.
  */
 export const DAX_GESTURE_IDENTIFIER = 'dax_gesture'
 
@@ -60,14 +60,13 @@ const TUNING_KEYS = {
 } as const satisfies Record<keyof GestureTuning, string>
 
 const PROFILE_KEYS = {
-  layers: 'layers',
-  requireLayers: 'require',
-  suppressMovement: 'suppress',
+  name: 'profile_name',
+  layers: 'profile_layers',
+  requireLayers: 'profile_require',
+  suppressMovement: 'profile_suppress',
 } as const satisfies Partial<Record<keyof GestureProfile, string>>
 
-/** The firmware never has more than these; the bounds only stop a registry that answers forever. */
-const MAX_PROFILES = 16
-const MAX_SLOTS = 64
+const GESTURE_KEY = 'gesture'
 
 const SLOT_SIZE = 15
 /** A one-byte slot: removed, the firmware default included. */
@@ -157,13 +156,11 @@ export function decodeGesture(bytes: Uint8Array): Gesture | null {
 
 /** Writes go to RAM; `save` and `discard` cover all gesture settings at once. */
 export class DaxGestureApi {
-  private readonly settings: CustomSettingsApi
-  private readonly owner: number
+  private readonly settings: DaxSettingsApi
   private readonly channel: SubsystemChannel
-  /** `channel` is the gesture subsystem's own; `ownerIndex` is its index, which its settings are filed under. */
-  constructor(settings: CustomSettingsApi, ownerIndex: number, channel: SubsystemChannel) {
+  /** `channel` is the gesture subsystem's own. */
+  constructor(settings: DaxSettingsApi, channel: SubsystemChannel) {
     this.settings = settings
-    this.owner = ownerIndex
     this.channel = channel
   }
 
@@ -192,43 +189,53 @@ export class DaxGestureApi {
   }
 
   async load(): Promise<GestureConfig> {
+    const listed = await this.settings.list(DAX_GESTURE_IDENTIFIER)
+    const slotsOf = (key: string) => listed.filter((setting) => setting.key === key).sort((a, b) => a.slot - b.slot)
+    const one = (key: string): DaxSetting => {
+      const [setting] = slotsOf(key)
+      if (!setting) throw fail(`${key} is missing`)
+      return setting
+    }
+    const number = (setting: DaxSetting | undefined) => {
+      const value = decodeInt32(setting?.value ?? null)
+      if (value === null) throw fail(`${setting?.key ?? 'a setting'} is not a number`)
+      return value
+    }
+    const flag = (setting: DaxSetting | undefined) => decodeBool(setting?.value ?? null) === true
+
     const tuning: GestureTuning = {
-      strokeSize: await this.number(TUNING_KEYS.strokeSize),
-      idleMs: await this.number(TUNING_KEYS.idleMs),
-      cooldownMs: await this.number(TUNING_KEYS.cooldownMs),
-      partialMs: await this.number(TUNING_KEYS.partialMs),
-      eager: (await this.settings.read(this.owner, TUNING_KEYS.eager)) === true,
+      strokeSize: number(one(TUNING_KEYS.strokeSize)),
+      idleMs: number(one(TUNING_KEYS.idleMs)),
+      cooldownMs: number(one(TUNING_KEYS.cooldownMs)),
+      partialMs: number(one(TUNING_KEYS.partialMs)),
+      eager: flag(one(TUNING_KEYS.eager)),
     }
 
-    const profiles: GestureProfile[] = []
-    for (let index = 0; index < MAX_PROFILES; index++) {
-      const name = await this.settings.read(this.owner, `p${index}/name`)
-      if (typeof name !== 'string') break
-      profiles.push({
-        index,
-        name,
-        layers: await this.number(`p${index}/${PROFILE_KEYS.layers}`),
-        requireLayers: await this.number(`p${index}/${PROFILE_KEYS.requireLayers}`),
-        suppressMovement: (await this.settings.read(this.owner, `p${index}/${PROFILE_KEYS.suppressMovement}`)) === true,
-      })
-    }
+    const names = slotsOf(PROFILE_KEYS.name)
+    const layers = slotsOf(PROFILE_KEYS.layers)
+    const requires = slotsOf(PROFILE_KEYS.requireLayers)
+    const suppress = slotsOf(PROFILE_KEYS.suppressMovement)
+    const profiles: GestureProfile[] = names.map(({ slot, value }) => ({
+      index: slot,
+      name: new TextDecoder().decode(value),
+      layers: number(layers[slot]),
+      requireLayers: number(requires[slot]),
+      suppressMovement: flag(suppress[slot]),
+    }))
 
-    const slots: (Gesture | null)[] = []
-    for (let index = 0; index < MAX_SLOTS; index++) {
-      const bytes = await this.settings.read(this.owner, `g${index}`)
-      if (!(bytes instanceof Uint8Array)) break
-      const gesture = decodeGesture(bytes)
-      slots.push(gesture && gesture.profile < profiles.length ? gesture : null)
-    }
+    const slots = slotsOf(GESTURE_KEY).map(({ value }) => {
+      const gesture = decodeGesture(value)
+      return gesture && gesture.profile < profiles.length ? gesture : null
+    })
     return { tuning, profiles, slots }
   }
 
   setTuning<K extends keyof GestureTuning>(setting: K, value: GestureTuning[K]): Promise<void> {
-    return this.settings.write(this.owner, TUNING_KEYS[setting], value)
+    return this.write(TUNING_KEYS[setting], 0, value)
   }
 
-  setProfile<K extends keyof typeof PROFILE_KEYS>(index: number, setting: K, value: GestureProfile[K]): Promise<void> {
-    return this.settings.write(this.owner, `p${index}/${PROFILE_KEYS[setting]}`, value)
+  setProfile<K extends Exclude<keyof typeof PROFILE_KEYS, 'name'>>(index: number, setting: K, value: GestureProfile[K]): Promise<void> {
+    return this.write(PROFILE_KEYS[setting], index, value)
   }
 
   /** Null frees the slot. A firmware default removed this way stays removed once saved. */
@@ -236,25 +243,23 @@ export class DaxGestureApi {
     if (gesture && !isValidPattern(gesture.pattern)) {
       throw fail(`a pattern has 1 to ${MAX_STROKES} strokes and never repeats one in a row`)
     }
-    return this.settings.write(this.owner, `g${index}`, gesture ? encodeGesture(gesture) : Uint8Array.of(SLOT_DELETED))
+    return this.settings.write(DAX_GESTURE_IDENTIFIER, GESTURE_KEY, index, gesture ? encodeGesture(gesture) : Uint8Array.of(SLOT_DELETED))
   }
 
-  save(): Promise<void> {
-    return this.settings.save(this.owner)
+  async save(): Promise<void> {
+    await this.settings.save(DAX_GESTURE_IDENTIFIER)
   }
 
-  discard(): Promise<void> {
-    return this.settings.discard(this.owner)
+  async discard(): Promise<void> {
+    await this.settings.discard(DAX_GESTURE_IDENTIFIER)
+  }
+
+  private write(key: string, slot: number, value: number | boolean): Promise<void> {
+    return this.settings.write(DAX_GESTURE_IDENTIFIER, key, slot, typeof value === 'boolean' ? encodeBool(value) : encodeInt32(value))
   }
 
   private async request(...bytes: number[]): Promise<void> {
     const response = await this.channel.call(Uint8Array.from(bytes))
     if (response[0] !== 0) throw fail('the keyboard did not accept the request')
-  }
-
-  private async number(key: string): Promise<number> {
-    const value = await this.settings.read(this.owner, key)
-    if (typeof value !== 'number') throw fail(`${key} is missing`)
-    return value
   }
 }

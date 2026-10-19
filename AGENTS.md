@@ -36,6 +36,12 @@ pilot keyboard is dax6 (`wadackel/zmk-config-dax6`).
 - **Keymap edits are RAM until saved; encoder bindings hit flash on write.**
   The two must stay visibly different in the UI (immediate apply + Save/Discard
   versus a draft with an explicit "Write to keyboard").
+- **The sensor resolution and the gesture settings are RAM until saved, a reset included.** They
+  are typed dax settings, listed and written through `dax_settings` by owner and key. The keys and
+  their forms are at the top of `proto/modules/dax/settings/settings.proto`; the fake owners
+  (`trackballSettings`, `dax6GestureSettings`) follow it, and the keyboard contract compares them
+  with what the keyboard lists. A refusal carries a code (`DaxSettingsError.code`), never read from
+  its sentence.
 - **Combos are RAM until saved, a reset and a delete included.** Each slot is
   one record (keys, binding and name), and a save writes only the records that
   changed. The keyboard resolves a stored binding when the combo is read, so a
@@ -183,9 +189,6 @@ Found on hardware; each has a guard or a test, so check here before "simplifying
   notifications instead, and the fake reproduces the omission.
 - A renamed layer is not counted as unsaved and is not undone by discard; an over-long name gets
   no answer at all (`StudioApi.setLayerName`, `KeyboardStore`).
-- The dax gesture module keeps its devicetree defaults out of flash: it writes them into unset
-  slots in memory after boot and again after a discard, from a work item. A read straight after a
-  discard can see the slots empty for a moment (`loadGestures` in `test/keyboard-scenarios.ts` waits).
 - Layer bitmasks in the runtime input processor, the combos and the gesture profiles count layer
   positions in keymap order, not layer ids.
 - Studio notifications raised while no program holds the serial port open pile up in the firmware's
@@ -203,10 +206,6 @@ Found on hardware; each has a guard or a test, so check here before "simplifying
   or later (`CONFIG_ZMK_DAX_MACRO_DEFAULTS`); older firmware leaves the edit in place and still
   clears the unsaved flag, and fails the macro-step scenario of the keyboard contract. A macro
   created at runtime and never stored is left as it is by either.
-- The custom settings registry answers a failure with a sentence and no code. "Setting not found"
-  is the only one `CustomSettingsApi.read` takes for a missing setting; the gesture screen walks
-  keys until one is missing, so any other refusal read as missing would show fewer sets or gestures
-  instead of an error.
 - A settings reset reassigns behavior local ids. Never store a behavior id outside the keyboard;
   read it from the connected keyboard each time.
 - With both halves on USB there are two `usbmodem` ports; only the central answers Studio RPC.

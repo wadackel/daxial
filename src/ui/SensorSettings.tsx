@@ -2,10 +2,10 @@ import { type CSSProperties, useContext, useEffect, useEffectEvent, useRef, useS
 import { sensorSettings as connect } from '../app/features'
 import type { KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
-import type { NumberSetting } from '../subsystems/custom-settings'
-import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER } from '../subsystems/dax-trackball'
+import { DAX_TRACKBALL_IDENTIFIER, readResolution, resetResolution, type SensorResolution, writeResolution } from '../subsystems/dax-trackball'
 import { FieldEpoch } from './field-epoch'
-import { Inspector, NumberField, ResetButton } from './kit'
+import { ResetIcon } from './icons'
+import { Inspector, NumberField } from './kit'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -14,16 +14,13 @@ interface Props {
   revision: number
 }
 
-const loadCpi = (session: DeviceSession) => {
-  const { api, owner } = connect(session)
-  return api.getNumber(owner, DAX_TRACKBALL_CPI_KEY)
-}
+const loadCpi = (session: DeviceSession) => readResolution(connect(session))
 
 /**
  * The resolution as a slider. It moves freely while dragged and writes once, on release (or once per
  * arrow key press), and otherwise follows what the keyboard holds, as `NumberField` does.
  */
-function SensorSlider({ cpi, min, max, busy, onCommit }: { cpi: NumberSetting; min: number; max: number; busy: boolean; onCommit(value: number): void }) {
+function SensorSlider({ cpi, min, max, busy, onCommit }: { cpi: SensorResolution; min: number; max: number; busy: boolean; onCommit(value: number): void }) {
   const input = useRef<HTMLInputElement>(null)
   const [position, setPosition] = useState(cpi.value)
   const [dragging, setDragging] = useState(false)
@@ -83,44 +80,45 @@ export function SensorSettings({ store, busy, revision }: Props) {
 
   const change = (value: number) =>
     write(async (session) => {
-      const { api, owner } = connect(session)
-      await api.writeNumber(owner, DAX_TRACKBALL_CPI_KEY, value)
+      await writeResolution(connect(session), value)
       store.markPending(DAX_TRACKBALL_IDENTIFIER)
     })
   const reset = () =>
     write(async (session) => {
-      const { api, owner } = connect(session)
-      await api.reset(owner, DAX_TRACKBALL_CPI_KEY)
-      store.clearPending(DAX_TRACKBALL_IDENTIFIER)
-      store.bumpRevision()
+      await resetResolution(connect(session))
+      store.markPending(DAX_TRACKBALL_IDENTIFIER)
     })
-
-  const range = cpi.min !== null && cpi.max !== null ? `Between ${cpi.min} and ${cpi.max}` : undefined
   return (
     <Inspector
       label="Sensor"
       title="Sensor"
       subtitle="The trackball sensor itself, before pointer or scroll speed is applied"
       footer={
-        <div className="hstack">
-          <span className="ml-auto">
-            <ResetButton disabled={busy} onConfirm={() => void reset()} />
-          </span>
-        </div>
+        cpi.written && (
+          <>
+            <div className="hstack">
+              <button type="button" className="btn" disabled={busy} onClick={() => void reset()}>
+                <ResetIcon size={14} />
+                Reset
+              </button>
+            </div>
+            <span>Reset brings back the resolution the firmware comes with. Applies at once. Save keeps it after a restart.</span>
+          </>
+        )
       }
     >
       <NumberField
         label="Resolution"
         unit="CPI"
         value={cpi.value}
-        min={cpi.min ?? undefined}
-        max={cpi.max ?? undefined}
+        min={cpi.min}
+        max={cpi.max}
         defaultValue={cpi.defaultValue}
-        hint={range}
+        hint={`Between ${cpi.min} and ${cpi.max}`}
         disabled={busy}
         onCommit={(value) => void change(value)}
       />
-      {cpi.min !== null && cpi.max !== null && <SensorSlider cpi={cpi} min={cpi.min} max={cpi.max} busy={busy} onCommit={(value) => void change(value)} />}
+      <SensorSlider cpi={cpi} min={cpi.min} max={cpi.max} busy={busy} onCommit={(value) => void change(value)} />
       <p className="help">How finely the sensor reports movement. A higher value moves the pointer further for the same roll.</p>
     </Inspector>
   )

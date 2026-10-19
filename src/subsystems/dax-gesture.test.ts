@@ -3,29 +3,27 @@ import { describe, expect, it } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { SubsystemChannel } from './channel'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
-import * as wire from '../gen/cormoran/zmk/custom_settings/custom_settings_pb.js'
-import { CustomSettingsApi } from './custom-settings'
-import { createFakeCustomSettings } from './custom-settings-fake'
+import * as wire from '../gen/dax/settings/settings_pb.js'
 import { DaxGestureApi, decodeGesture, encodeGesture, type Gesture, type GestureEvent, isValidPattern } from './dax-gesture'
 import { createFakeDaxGesture, dax6GestureSettings } from './dax-gesture-fake'
-
-const OWNER = 5
+import { DaxSettingsApi } from './dax-settings'
+import { createFakeDaxSettings } from './dax-settings-fake'
 
 const REFUSAL = toBinary(
   wire.ResponseSchema,
-  create(wire.ResponseSchema, { responseType: { case: 'error', value: { message: 'Failed to process request' } } }),
+  create(wire.ResponseSchema, { responseType: { case: 'error', value: { message: 'Failed to list' } } }),
 )
 
-/** `refusedKey` names a setting the keyboard will not read out, as distinct from one it does not have. */
-function connect(refusedKey?: string) {
+/** From `refusedOffset` on, the keyboard refuses to list, as when a page is lost. */
+function connect(refusedOffset?: number) {
   const { behaviors } = fromSnapshot(snapshot as DeviceSnapshot)
-  const settings = createFakeCustomSettings(dax6GestureSettings(behaviors), () => OWNER)
+  const settings = createFakeDaxSettings([dax6GestureSettings(behaviors)])
   const gesture = createFakeDaxGesture(['down', 'left'])
   const listeners = new Set<(payload: Uint8Array) => void>()
   const settingsChannel: SubsystemChannel = {
     call: async (payload) => {
       const { requestType } = fromBinary(wire.RequestSchema, payload)
-      if (refusedKey !== undefined && requestType.case === 'getSetting' && requestType.value.setting?.key === refusedKey) return REFUSAL
+      if (refusedOffset !== undefined && requestType.case === 'list' && requestType.value.offset >= refusedOffset) return REFUSAL
       return settings.handle(payload, () => undefined)
     },
     onNotification: () => () => undefined,
@@ -38,7 +36,7 @@ function connect(refusedKey?: string) {
       return () => listeners.delete(listener)
     },
   }
-  return new DaxGestureApi(new CustomSettingsApi(settingsChannel), OWNER, gestureChannel)
+  return new DaxGestureApi(new DaxSettingsApi(settingsChannel), gestureChannel)
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0))
@@ -55,7 +53,7 @@ describe('gesture slot encoding', () => {
   })
 
   it('reads a free or removed slot and a malformed value as no gesture', () => {
-    expect(decodeGesture(Uint8Array.of(0xff))).toBeNull()
+    expect(decodeGesture(new Uint8Array())).toBeNull()
     expect(decodeGesture(Uint8Array.of(0xfe))).toBeNull()
     const badStroke = encodeGesture(sample)
     badStroke[1] = 0x07
@@ -86,9 +84,8 @@ describe('DaxGestureApi against the fake', () => {
     expect(config.slots[9]).toBeNull()
   })
 
-  it('fails to load when the keyboard refuses a setting, and does not show fewer sets or gestures', async () => {
-    await expect(connect('p0/name').load()).rejects.toThrow('Failed to process request')
-    await expect(connect('g3').load()).rejects.toThrow('Failed to process request')
+  it('fails to load when the keyboard refuses a later page, and does not show fewer gestures', async () => {
+    await expect(connect(16).load()).rejects.toThrow('Failed to list')
   })
 
   it('applies edits at once and reverts them, defaults included, on discard', async () => {
@@ -127,7 +124,8 @@ describe('DaxGestureApi against the fake', () => {
   it('refuses a pattern the firmware would ignore, and a value outside its range', async () => {
     const api = connect()
     expect(() => api.setSlot(9, { ...sample, pattern: ['up', 'up'] })).toThrow('never repeats')
-    await expect(api.setTuning('strokeSize', 5)).rejects.toThrow('Invalid setting value')
+    await expect(api.setTuning('strokeSize', 5)).rejects.toThrow('Not a value of this setting')
+    await expect(api.setSlot(9, { ...sample, profile: 3 })).rejects.toThrow('Not a value of this setting')
   })
 
   it('reports each captured stroke and then the finished pattern', async () => {

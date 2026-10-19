@@ -1,6 +1,6 @@
 import { DeviceSession } from '../src/device/session.ts'
-import { CUSTOM_SETTINGS_IDENTIFIER, CustomSettingsApi } from '../src/subsystems/custom-settings.ts'
 import { DAX_GESTURE_IDENTIFIER, DaxGestureApi } from '../src/subsystems/dax-gesture.ts'
+import { DAX_SETTINGS_IDENTIFIER, DaxSettingsApi } from '../src/subsystems/dax-settings.ts'
 import { findStudioPort, openSerialTransport } from './serial-transport.ts'
 
 // Prints what the keyboard recognizes for a while, then asks it to capture drawings, so a person at
@@ -11,11 +11,7 @@ const captures = Number(process.argv[3] ?? 2)
 const ARROWS = { up: '↑', down: '↓', left: '←', right: '→' } as const
 
 const session = await DeviceSession.open(await openSerialTransport(await findStudioPort()))
-const api = new DaxGestureApi(
-  new CustomSettingsApi(session.subsystem(CUSTOM_SETTINGS_IDENTIFIER)!),
-  session.subsystemIndex(DAX_GESTURE_IDENTIFIER)!,
-  session.subsystem(DAX_GESTURE_IDENTIFIER)!,
-)
+const api = new DaxGestureApi(new DaxSettingsApi(session.subsystem(DAX_SETTINGS_IDENTIFIER)!), session.subsystem(DAX_GESTURE_IDENTIFIER)!)
 const config = await api.load()
 let captureDone: (() => void) | null = null
 const started = Date.now()

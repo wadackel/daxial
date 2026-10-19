@@ -4,9 +4,20 @@ import { type KeyboardModel, loadKeyboard } from '../src/device/model'
 import { DeviceSession } from '../src/device/session'
 import { StudioRequestError } from '../src/rpc/studio'
 import type { Transport } from '../src/rpc/transport'
-import { CUSTOM_SETTINGS_IDENTIFIER } from '../src/subsystems/custom-settings'
-import { DAX_GESTURE_IDENTIFIER, type GestureConfig, type GestureDirection } from '../src/subsystems/dax-gesture'
-import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER } from '../src/subsystems/dax-trackball'
+import { DAX_GESTURE_IDENTIFIER, encodeGesture, type Gesture, type GestureDirection } from '../src/subsystems/dax-gesture'
+import { dax6GestureSettings } from '../src/subsystems/dax-gesture-fake'
+import {
+  DAX_SETTINGS_IDENTIFIER,
+  type DaxSetting,
+  DaxSettingsApi,
+  DaxSettingsError,
+  DaxSettingsErrorCode,
+  encodeBool,
+  encodeInt32,
+} from '../src/subsystems/dax-settings'
+import type { FakeSettingsOwner } from '../src/subsystems/dax-settings-fake'
+import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER, readResolution, resetResolution, type SensorResolution, writeResolution } from '../src/subsystems/dax-trackball'
+import { trackballSettings } from '../src/subsystems/fakes'
 import { RIP_IDENTIFIER } from '../src/subsystems/rip'
 import { RSR_IDENTIFIER } from '../src/subsystems/rsr'
 import { DAX_SYSTEM_IDENTIFIER } from '../src/subsystems/dax-system'
@@ -33,7 +44,7 @@ export interface ScenarioOptions {
 export const FEATURE_SUBSYSTEMS = [
   RSR_IDENTIFIER,
   RIP_IDENTIFIER,
-  CUSTOM_SETTINGS_IDENTIFIER,
+  DAX_SETTINGS_IDENTIFIER,
   DAX_TRACKBALL_IDENTIFIER,
   DAX_GESTURE_IDENTIFIER,
   RUNTIME_COMBO_IDENTIFIER,
@@ -125,21 +136,32 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       if (missing.length > 0) skip()
     }
 
-    /**
-     * The firmware writes its default gestures back from a work item after a discard, so a read
-     * straight after one can find slots empty. This reads until `settled` holds, or gives up and
-     * returns what it last read for the caller's assertion to judge.
-     */
-    const loadGestures = async (settled: (config: GestureConfig) => boolean): Promise<GestureConfig> => {
-      const api = gestureApi(session)
-      const deadline = Date.now() + 2000
-      for (;;) {
-        const config = await api.load()
-        if (settled(config) || Date.now() >= deadline) return config
-        await new Promise((resolve) => setTimeout(resolve, 50))
-      }
+    const settingsApi = () => new DaxSettingsApi(session.subsystem(DAX_SETTINGS_IDENTIFIER)!)
+
+    /** A resolution away from the default, so a value that survives a restart cannot be the default showing through. */
+    const otherResolution = (cpi: SensorResolution) => ((cpi.defaultValue ?? cpi.value) === cpi.min ? cpi.max : cpi.min)
+
+    /** Puts the resolution back as the scenario found it, and saves that. */
+    const restoreResolution = async (cpi: SensorResolution) => {
+      const api = sensorSettings(session)
+      await (cpi.written ? writeResolution(api, cpi.value) : resetResolution(api)).catch(() => undefined)
+      await api.save(DAX_TRACKBALL_IDENTIFIER).catch(() => undefined)
     }
-    const hasGestures = (config: GestureConfig) => config.slots.some((gesture) => gesture !== null)
+
+    /** A gesture slot nothing was written to and that has no default, so a reset leaves it exactly as found. */
+    const blankGestureSlot = async () =>
+      (await settingsApi().list(DAX_GESTURE_IDENTIFIER)).find(
+        (setting) => setting.key === 'gesture' && !setting.written && setting.defaultValue === null,
+      )?.slot
+
+    const refusal = (request: Promise<unknown>) =>
+      request.then(
+        () => 'accepted',
+        (error: unknown) => {
+          if (error instanceof DaxSettingsError) return error.code
+          throw error
+        },
+      )
 
     const pickKey = () => {
       const layer = model.keymap.layers[0]
@@ -288,37 +310,125 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     })
 
     it('applies a sensor resolution at once, reports it as unsaved, and reverts it on discard', async ({ skip }) => {
-      need(skip, DAX_TRACKBALL_IDENTIFIER, CUSTOM_SETTINGS_IDENTIFIER)
-      const { api, owner } = sensorSettings(session)
-      const cpi = await api.getNumber(owner, DAX_TRACKBALL_CPI_KEY)
-      expect(cpi).toMatchObject({ unsaved: false, min: expect.any(Number), max: expect.any(Number) })
-      expect(cpi.value).toBeGreaterThanOrEqual(cpi.min!)
-      expect(cpi.value).toBeLessThanOrEqual(cpi.max!)
-      // The keyboard names the default only while the value is away from it.
-      expect(cpi.defaultValue).not.toBe(cpi.value)
-      const next = cpi.value === cpi.min ? cpi.max! : cpi.min!
+      need(skip, DAX_TRACKBALL_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+      const api = sensorSettings(session)
+      const cpi = await readResolution(api)
+      expect(cpi).toMatchObject({ unsaved: false })
+      expect(cpi.value).toBeGreaterThanOrEqual(cpi.min)
+      expect(cpi.value).toBeLessThanOrEqual(cpi.max)
+      const next = cpi.value === cpi.min ? cpi.max : cpi.min
       try {
-        await api.writeNumber(owner, DAX_TRACKBALL_CPI_KEY, next)
-        const fallback = cpi.defaultValue ?? cpi.value
-        expect(await api.getNumber(owner, DAX_TRACKBALL_CPI_KEY)).toMatchObject({
-          value: next,
-          unsaved: true,
-          defaultValue: next === fallback ? null : fallback,
-        })
+        await writeResolution(api, next)
+        expect(await readResolution(api)).toMatchObject({ value: next, written: true, unsaved: true })
       } finally {
-        await api.discard(owner)
+        await api.discard(DAX_TRACKBALL_IDENTIFIER)
       }
-      expect(await api.getNumber(owner, DAX_TRACKBALL_CPI_KEY)).toMatchObject({
-        value: cpi.value,
-        unsaved: false,
-        defaultValue: cpi.defaultValue,
-      })
+      expect(await readResolution(api)).toEqual(cpi)
+    })
+
+    it.runIf(flashWrites)('brings the default resolution back on reset, and the saved one back on discard', async ({ skip }) => {
+      need(skip, DAX_TRACKBALL_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+      const api = sensorSettings(session)
+      const cpi = await readResolution(api)
+      const next = otherResolution(cpi)
+      try {
+        await writeResolution(api, next)
+        await api.save(DAX_TRACKBALL_IDENTIFIER)
+        await resetResolution(api)
+        expect(await readResolution(api)).toMatchObject({ value: cpi.defaultValue ?? cpi.value, written: false, unsaved: true })
+        await api.discard(DAX_TRACKBALL_IDENTIFIER)
+        expect(await readResolution(api)).toMatchObject({ value: next, written: true, unsaved: false })
+      } finally {
+        await restoreResolution(cpi)
+      }
+    })
+
+    it.runIf(flashWrites)('keeps a saved resolution and gesture across a restart, and drops what was not saved', async ({ skip }) => {
+      need(skip, DAX_TRACKBALL_IDENTIFIER, DAX_GESTURE_IDENTIFIER, DAX_SETTINGS_IDENTIFIER, DAX_SYSTEM_IDENTIFIER)
+      const cpi = await readResolution(sensorSettings(session))
+      const config = await gestureApi(session).load()
+      const slot = await blankGestureSlot()
+      const first = config.slots.find((gesture) => gesture !== null)
+      if (!restart || slot === undefined || !first) return skip()
+      const gesture: Gesture = { ...first, pattern: ['up', 'down', 'up'] }
+      try {
+        await writeResolution(sensorSettings(session), otherResolution(cpi))
+        await gestureApi(session).setSlot(slot, gesture)
+        await sensorSettings(session).save(DAX_TRACKBALL_IDENTIFIER)
+        await gestureApi(session).save()
+        // Left unsaved, so the restart is seen to happen: it must be gone afterwards.
+        await gestureApi(session).setTuning('strokeSize', config.tuning.strokeSize + 10)
+        await restartKeyboard()
+        expect(await readResolution(sensorSettings(session))).toMatchObject({ value: otherResolution(cpi), written: true, unsaved: false })
+        const restarted = await gestureApi(session).load()
+        expect(restarted.slots[slot]).toEqual(gesture)
+        expect(restarted.tuning.strokeSize).toBe(config.tuning.strokeSize)
+        const stored = (await settingsApi().list(DAX_GESTURE_IDENTIFIER)).find((setting) => setting.key === 'gesture' && setting.slot === slot)
+        expect(stored).toMatchObject({ written: true, unsaved: false })
+      } finally {
+        await restoreResolution(cpi)
+        // A discard first: if the restart never happened, the tuning edit must not be saved with the reset.
+        await gestureApi(session).discard().catch(() => undefined)
+        if (slot !== undefined) await settingsApi().reset(DAX_GESTURE_IDENTIFIER, 'gesture', slot).catch(() => undefined)
+        await gestureApi(session).save().catch(() => undefined)
+      }
+      // A reboot waits up to 5 s for the port to go and 60 s for the keyboard to come back.
+    }, 90_000)
+
+    it('refuses what a setting cannot hold, and lists every setting past one page', async ({ skip }) => {
+      need(skip, DAX_TRACKBALL_IDENTIFIER, DAX_GESTURE_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+      const api = settingsApi()
+      const cpi = await readResolution(sensorSettings(session))
+      const config = await gestureApi(session).load()
+      const first = config.slots.find((gesture) => gesture !== null)
+      expect(first).toBeDefined()
+      const { INVALID, NOT_FOUND, READ_ONLY } = DaxSettingsErrorCode
+      expect(await refusal(api.write(DAX_TRACKBALL_IDENTIFIER, DAX_TRACKBALL_CPI_KEY, 0, encodeInt32(cpi.max + 1)))).toBe(INVALID)
+      expect(await refusal(api.write(DAX_TRACKBALL_IDENTIFIER, DAX_TRACKBALL_CPI_KEY, 0, encodeBool(true)))).toBe(INVALID)
+      expect(await refusal(api.write(DAX_GESTURE_IDENTIFIER, 'eager', 0, Uint8Array.of(2)))).toBe(INVALID)
+      expect(await refusal(api.write(DAX_GESTURE_IDENTIFIER, 'profile_name', 0, new TextEncoder().encode('renamed')))).toBe(READ_ONLY)
+      expect(await refusal(api.reset(DAX_GESTURE_IDENTIFIER, 'profile_name', 0))).toBe(READ_ONLY)
+      const outside = encodeGesture({ ...first!, profile: config.profiles.length })
+      expect(await refusal(api.write(DAX_GESTURE_IDENTIFIER, 'gesture', 0, outside))).toBe(INVALID)
+      expect(await refusal(api.write(DAX_GESTURE_IDENTIFIER, 'no_such_key', 0, encodeBool(true)))).toBe(NOT_FOUND)
+      expect(await refusal(api.write(DAX_GESTURE_IDENTIFIER, 'eager', 1, encodeBool(true)))).toBe(NOT_FOUND)
+      expect(await refusal(api.list('no_such_owner'))).toBe(NOT_FOUND)
+      // The combos are dax settings too, but untyped ones: only the combo subsystem reaches them.
+      if (session.subsystemIdentifiers.includes(RUNTIME_COMBO_IDENTIFIER)) {
+        expect(await refusal(api.list(RUNTIME_COMBO_IDENTIFIER))).toBe(NOT_FOUND)
+      }
+
+      const listed = await api.list(DAX_GESTURE_IDENTIFIER)
+      expect(listed.length).toBeGreaterThan(16)
+      expect(new Set(listed.map((setting) => `${setting.key}/${setting.slot}`)).size).toBe(listed.length)
+      // Nothing above was taken.
+      expect(listed.filter((setting) => setting.unsaved)).toEqual([])
+    })
+
+    it('lists the trackball and gesture settings in the shape the fake declares', async ({ skip }) => {
+      need(skip, DAX_TRACKBALL_IDENTIFIER, DAX_GESTURE_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+      // A fake whose keys or kinds drift from the firmware would pass the scenarios above while the app breaks.
+      const shape = (settings: { key: string; kind: number; slots: number; readOnly: boolean; min: number; max: number }[]) =>
+        settings.toSorted((a, b) => a.key.localeCompare(b.key))
+      const listedShape = (listed: DaxSetting[]) =>
+        shape(
+          [...new Set(listed.map((setting) => setting.key))].map((key) => {
+            const slots = listed.filter((setting) => setting.key === key)
+            const { kind, readOnly, min, max } = slots[0]
+            return { key, kind, slots: slots.length, readOnly, min, max }
+          }),
+        )
+      const declaredShape = ({ settings }: FakeSettingsOwner) =>
+        shape(settings.map(({ key, kind, slots, readOnly, min, max }) => ({ key, kind, slots, readOnly: readOnly ?? false, min: min ?? 0, max: max ?? 0 })))
+      for (const declared of [trackballSettings, dax6GestureSettings(model.behaviors)]) {
+        expect(listedShape(await settingsApi().list(declared.owner))).toEqual(declaredShape(declared))
+      }
     })
 
     it('applies gesture edits at once and puts the defaults back on discard', async ({ skip }) => {
-      need(skip, DAX_GESTURE_IDENTIFIER, CUSTOM_SETTINGS_IDENTIFIER)
+      need(skip, DAX_GESTURE_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
       const api = gestureApi(session)
-      const config = await loadGestures(hasGestures)
+      const config = await api.load()
       expect(config.profiles.length).toBeGreaterThan(0)
       const first = config.slots.find((gesture) => gesture !== null)
       const free = config.slots.findIndex((gesture) => gesture === null)
@@ -334,12 +444,12 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       } finally {
         await api.discard()
       }
-      const same = JSON.stringify(config)
-      expect(await loadGestures((read) => JSON.stringify(read) === same)).toEqual(config)
+      // Read straight after the discard: the defaults are there at once, with no work item to wait for.
+      expect(await api.load()).toEqual(config)
     })
 
     it('ends a cancelled gesture capture with an empty pattern', async ({ skip }) => {
-      need(skip, DAX_GESTURE_IDENTIFIER, CUSTOM_SETTINGS_IDENTIFIER)
+      need(skip, DAX_GESTURE_IDENTIFIER)
       const api = gestureApi(session)
       // Hardware reports only the cancel while nobody draws; the fake plays a drawn pattern first.
       const finished: GestureDirection[][] = []
