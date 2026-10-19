@@ -37,7 +37,6 @@ const key = (name: string) => keys().getByRole('button', { name })
 
 afterEach(cleanup)
 
-
 /** Adds `count` text steps of 64 keys each to the open macro: 66 bytes apiece of the 256 a macro holds. */
 async function addLongTexts(user: ReturnType<typeof userEvent.setup>, count: number) {
   for (let step = 1; step <= count; step++) {
@@ -714,7 +713,6 @@ describe('left open after the exploratory rounds', () => {
   })
 })
 
-
 describe('the key picture of a combo', () => {
   it('moves the focus with the arrows as the keymap does, without changing the combo', async () => {
     const user = await connect('Combos')
@@ -1197,7 +1195,6 @@ describe('a macro from the firmware defaults', () => {
     await screen.findByText('All changes saved')
     await vi.waitFor(() => expect(row('mine').textContent).not.toContain('not saved yet'))
   })
-
 
   it('cannot be deleted, and is brought back by a reset once it was edited and saved', async () => {
     const user = await demoMacros()

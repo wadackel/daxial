@@ -265,8 +265,6 @@
   .kind-tile{display:inline-flex;flex:none;align-items:center;justify-content:center;width:28px;height:28px;border-radius:6px;background:#fff;box-shadow:0 0 0 1px rgba(27,29,39,.08);color:#3d4150}
   .grip{display:flex;align-items:center;flex:none;color:#a2a7b4;cursor:grab;touch-action:none;user-select:none;-webkit-user-select:none}
   .dragging,.dragging *{cursor:grabbing;user-select:none;-webkit-user-select:none}
-  .meter{height:6px;border-radius:3px;background:#e3e5ee;overflow:hidden}
-  .meter i{display:block;height:100%;border-radius:3px;background:#5b5bd6}
 
   /* keyboard operation and detail states */
   .kbd{display:inline-flex;align-items:center;justify-content:center;min-width:20px;height:20px;padding:0 5px;box-sizing:border-box;border-radius:4px;background:#fff;box-shadow:0 0 0 1px rgba(27,29,39,.12),0 1px 0 rgba(27,29,39,.12);font-family:'JetBrains Mono',system-ui,ui-monospace,monospace;font-size:11px;font-weight:600;color:#3d4150}

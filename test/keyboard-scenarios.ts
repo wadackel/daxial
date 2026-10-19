@@ -642,6 +642,12 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
           expect(await names()).toContainEqual([first.slot, 'contract renamed'])
           await api.discard()
         }
+        // Every slot taken, in RAM only: the next one has no room.
+        const { slotCount } = await api.listMacros()
+        for (let made = before.length; made < slotCount; made++) await api.createMacro(`contract ${made}`)
+        expect(await api.createMacro('contract more').then(() => null, macroErrorCode)).toBe(MacroErrorCode.NO_ROOM)
+        await api.discard()
+        expect(await names()).toEqual(shown)
         const created = await api.createMacro('contract')
         await api.deleteMacro(created)
         expect((await names()).map(([each]) => each)).not.toContain(created)
@@ -657,8 +663,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
 
     it.runIf(flashWrites)('keeps a saved macro and its steps across a restart, and drops what was not saved', async ({ skip }) => {
       need(skip, DAX_MACRO_IDENTIFIER, DAX_SYSTEM_IDENTIFIER)
-      const keyPress = model.behaviors.find((behavior) => behavior.displayName === 'Key Press')
-      if (!restart || !keyPress) return skip()
+      if (!restart) return skip()
       let slot: number | undefined
       try {
         const api = macroApi(session)

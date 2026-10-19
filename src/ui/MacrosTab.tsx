@@ -677,7 +677,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
                     className="btn"
                     disabled={busy || stillPlayed(macro.slot) !== ''}
                     onClick={() =>
-                      void run((macros) => macros.deleteMacro(macro.slot)).then((done) => {
+                      void run((macros) => macros.deleteMacro(macro.slot).then(() => true)).then((done) => {
                         if (done === undefined) return
                         select(null)
                         focusRail()

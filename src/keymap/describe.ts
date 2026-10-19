@@ -12,7 +12,7 @@ export interface DescribeContext {
   macros?: Map<number, string>
 }
 
-/** The runtime macro module names the parameter that holds a macro's slot "Macro". */
+/** The dax macro behaviors name the parameter that holds a macro's slot "Macro". */
 export const isMacroSlot = (descriptor: ParamDescriptor) => descriptor.valueType.case === 'range' && descriptor.name === 'Macro'
 
 const NO_MACRO = 'No macro'

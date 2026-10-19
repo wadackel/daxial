@@ -118,19 +118,21 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
     value: create(macro.StatusResponseSchema, { affectedCount }),
   })
 
+  /** A refusal, or null when this build can play the step. */
+  const checkStep = (each: macro.MacroStep): macro.Response['responseType'] | null => {
+    const binding = bindingOf(each)
+    if (binding) return behaviorIds.has(binding.behaviorId) ? null : refuse(ErrorCode.INVALID, 'No such behavior')
+    if (each.step.case === 'keyTapSequence') {
+      const playable = each.step.value.packedKeys.every((packed) => (packed & 0x7f) >= 0x04 && (packed & 0x7f) <= 0x38)
+      return playable ? null : refuse(ErrorCode.INVALID, 'Not a key a sequence can tap')
+    }
+    return each.step.case === 'delay' ? null : refuse(ErrorCode.INVALID, 'Unknown step')
+  }
   /** A refusal, or null when the steps are a body the firmware would store. */
   const checkSteps = (steps: macro.MacroStep[]): macro.Response['responseType'] | null => {
     for (const each of steps) {
-      const binding = bindingOf(each)
-      if (binding) {
-        if (!behaviorIds.has(binding.behaviorId)) return refuse(ErrorCode.INVALID, 'No such behavior')
-      } else if (each.step.case === 'keyTapSequence') {
-        if (each.step.value.packedKeys.some((packed) => (packed & 0x7f) < 0x04 || (packed & 0x7f) > 0x38)) {
-          return refuse(ErrorCode.INVALID, 'Not a key a sequence can tap')
-        }
-      } else if (each.step.case !== 'delay') {
-        return refuse(ErrorCode.INVALID, 'Unknown step')
-      }
+      const refused = checkStep(each)
+      if (refused) return refused
     }
     return bodySize(steps) > MAX_BYTES ? refuse(ErrorCode.TOO_LONG, 'Macro too long') : null
   }
@@ -210,17 +212,22 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
       }
       case 'setMacroStep': {
         const { slot, stepIndex, step } = type.value
+        // As the firmware, the step is checked before the slot it goes to.
+        if (!step) return refuse(ErrorCode.INVALID, 'No step')
+        const refused = checkStep(step)
+        if (refused) return refused
         const current = inRange(slot) ? shown(slot) : null
         if (!current) return refuse(ErrorCode.NOT_FOUND, 'No macro in that slot')
-        if (!step) return refuse(ErrorCode.INVALID, 'No step')
         if (stepIndex >= current.steps.length) return refuse(ErrorCode.NOT_FOUND, 'No such step')
         return rewrite(slot, current.steps.map((each, index) => (index === stepIndex ? clone(macro.MacroStepSchema, step) : clone(macro.MacroStepSchema, each))))
       }
       case 'appendMacroStep': {
         const { slot, step } = type.value
+        if (!step) return refuse(ErrorCode.INVALID, 'No step')
+        const refused = checkStep(step)
+        if (refused) return refused
         const current = inRange(slot) ? shown(slot) : null
         if (!current) return refuse(ErrorCode.NOT_FOUND, 'No macro in that slot')
-        if (!step) return refuse(ErrorCode.INVALID, 'No step')
         return rewrite(slot, [...copy(current).steps, clone(macro.MacroStepSchema, step)])
       }
       case 'setMacroStepCount': {

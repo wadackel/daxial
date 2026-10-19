@@ -188,12 +188,12 @@ export class DaxMacroApi {
     await this.call({ case: 'setTapMs', value: { tapMs } })
   }
 
-  /** How many slots it wrote. */
+  /** How many records it wrote: macro slots and the tap time. */
   async save(): Promise<number> {
     return this.status(await this.call({ case: 'saveMacros', value: {} }))
   }
 
-  /** How many slots it put back. */
+  /** How many records it put back: macro slots and the tap time. */
   async discard(): Promise<number> {
     return this.status(await this.call({ case: 'discardMacros', value: {} }))
   }
