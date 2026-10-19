@@ -40,6 +40,8 @@ interface FakeOptions {
   defaults?: FakeComboDefault[]
   /** CONFIG_ZMK_DAX_COMBO_MAX_COMBOS. */
   maxCombos?: number
+  /** Slots holding a saved record this firmware cannot read, as one written by another version would be. */
+  unreadable?: number[]
 }
 
 interface Body {
@@ -55,6 +57,7 @@ const EINVAL = -22
 const ENOENT = -2
 const ENODEV = -19
 const ERANGE = -34
+const EBADMSG = -74
 const ENOTSUP = -134
 
 const MAX_POSITIONS = 16
@@ -74,13 +77,18 @@ interface ComboRecord {
   name: string
 }
 
+/** The three global settings; one nothing was written to follows its default. */
 interface Globals {
-  timeoutMs: number
-  slowRelease: boolean
-  requirePriorIdleMs: number
+  timeoutMs?: number
+  slowRelease?: boolean
+  requirePriorIdleMs?: number
 }
 
-const sameRecord = (a: ComboRecord | undefined, b: ComboRecord | undefined) => JSON.stringify(a) === JSON.stringify(b)
+/** A record the firmware keeps but cannot decode: listed as an empty slot until it is written or reset. */
+const UNREADABLE = 'unreadable'
+type Slot = ComboRecord | typeof UNREADABLE | undefined
+
+const sameSlot = (a: Slot, b: Slot) => JSON.stringify(a) === JSON.stringify(b)
 
 /**
  * The firmware keeps one record per slot (keys, binding and name together) plus three global settings,
@@ -92,11 +100,12 @@ export function createFakeRuntimeCombo(options: FakeOptions): FakeSubsystem {
   const maxCombos = options.maxCombos ?? 8
   const defaults = new Map((options.defaults ?? []).map((each) => [each.slot, each]))
 
-  let live: (ComboRecord | undefined)[] = []
-  let saved: (ComboRecord | undefined)[] = []
-  const moduleGlobals: Globals = { timeoutMs: 50, slowRelease: false, requirePriorIdleMs: 0 }
-  let globals = { ...moduleGlobals }
-  let savedGlobals = { ...moduleGlobals }
+  let saved: Slot[] = []
+  for (const slot of options.unreadable ?? []) saved[slot] = UNREADABLE
+  let live = [...saved]
+  const moduleGlobals = { timeoutMs: 50, slowRelease: false, requirePriorIdleMs: 0 }
+  let globals: Globals = {}
+  let savedGlobals: Globals = {}
 
   const defaultBody = (each: FakeComboDefault): Body => ({
     enabled: true,
@@ -111,6 +120,7 @@ export function createFakeRuntimeCombo(options: FakeOptions): FakeSubsystem {
   const read = (index: number): ComboRecord | number => {
     if (index >= maxCombos) return EINVAL
     const written = live[index]
+    if (written === UNREADABLE) return EBADMSG
     if (written) return written
     const fallback = defaults.get(index)
     return fallback ? { body: defaultBody(fallback), behavior: fallback.behavior, name: '' } : ENOENT
@@ -126,6 +136,7 @@ export function createFakeRuntimeCombo(options: FakeOptions): FakeSubsystem {
 
   const message = (index: number): MessageInitShape<typeof combo.ComboSchema> | number => {
     const found = read(index)
+    if (found === EBADMSG) return { index, behavior: {}, source: combo.ComboSource.EMPTY }
     if (typeof found === 'number') return found
     const fallback = defaults.get(index)
     const written = !!live[index]
@@ -156,10 +167,10 @@ export function createFakeRuntimeCombo(options: FakeOptions): FakeSubsystem {
   })
 
   /** The records and global settings that differ between two states, as the firmware counts them. */
-  const differences = (a: (ComboRecord | undefined)[], b: (ComboRecord | undefined)[], ga: Globals, gb: Globals) => {
+  const differences = (a: Slot[], b: Slot[], ga: Globals, gb: Globals) => {
     let count = 0
-    for (let index = 0; index < maxCombos; index++) if (!sameRecord(a[index], b[index])) count++
-    for (const key of Object.keys(ga) as (keyof Globals)[]) if (ga[key] !== gb[key]) count++
+    for (let index = 0; index < maxCombos; index++) if (!sameSlot(a[index], b[index])) count++
+    for (const key of Object.keys(moduleGlobals) as (keyof Globals)[]) if (ga[key] !== gb[key]) count++
     return count
   }
 
@@ -203,7 +214,8 @@ export function createFakeRuntimeCombo(options: FakeOptions): FakeSubsystem {
         }
         const { behaviorId, param1, param2 } = value.behavior
         // The name stays: it is written on its own.
-        const name = live[value.index]?.name ?? ''
+        const current = live[value.index]
+        const name = current && current !== UNREADABLE ? current.name : ''
         return write(value.index, { body, behavior: { behaviorId, param1, param2 }, name }) || status('Combo written')
       }
       case 'setComboName': {
@@ -221,7 +233,7 @@ export function createFakeRuntimeCombo(options: FakeOptions): FakeSubsystem {
         live[type.value.index] = undefined
         return status('Combo reset to default')
       case 'getGlobalSettings': {
-        const settings = { ...globals, maxCombo: maxCombos }
+        const settings = { ...moduleGlobals, ...globals, maxCombo: maxCombos }
         return { case: 'getGlobalSettings', value: create(combo.GetGlobalSettingsResponseSchema, { settings }) }
       }
       case 'setTimeoutMs':

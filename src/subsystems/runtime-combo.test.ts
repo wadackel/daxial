@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { SubsystemChannel } from './channel'
-import { type ComboConfig, ComboSource, RuntimeComboApi, SlowReleaseOverride } from './runtime-combo'
+import { type ComboConfig, ComboSource, isEmptyCombo, RuntimeComboApi, SlowReleaseOverride } from './runtime-combo'
 import { createFakeRuntimeCombo, dax6ComboDefaults } from './runtime-combo-fake'
 
 const BEHAVIORS = [
@@ -9,8 +9,8 @@ const BEHAVIORS = [
   { id: 17, displayName: 'Toggle Layer' },
 ]
 
-function connect(maxCombos?: number) {
-  const fake = createFakeRuntimeCombo({ behaviorIds: BEHAVIORS.map(({ id }) => id), defaults: dax6ComboDefaults(BEHAVIORS), maxCombos })
+function connect(maxCombos?: number, unreadable?: number[]) {
+  const fake = createFakeRuntimeCombo({ behaviorIds: BEHAVIORS.map(({ id }) => id), defaults: dax6ComboDefaults(BEHAVIORS), maxCombos, unreadable })
   const channel: SubsystemChannel = {
     call: async (payload) => fake.handle(payload, () => undefined),
     onNotification: () => () => undefined,
@@ -112,6 +112,19 @@ describe('RuntimeComboApi against the fake', () => {
     await api.discard()
     expect(await api.getCombo(5)).toMatchObject({ keyPositions: [1, 2], source: ComboSource.RUNTIME })
     expect(await api.getCombo(0)).toMatchObject({ keyPositions: [5, 6], source: ComboSource.OVERRIDDEN })
+  })
+
+  it('lists a record it cannot read as a free slot, which a write or a reset clears', async () => {
+    const api = connect(undefined, [6, 7])
+    const { slots } = await api.listSlots()
+    expect(slots[6]).toMatchObject({ keyPositions: [], source: ComboSource.EMPTY })
+    expect(isEmptyCombo(slots[6])).toBe(true)
+    await expect(api.setComboName(6, 'jk')).rejects.toThrow('-74')
+    await api.setCombo(6, config())
+    expect(await api.getCombo(6)).toMatchObject({ keyPositions: [1, 2], source: ComboSource.RUNTIME })
+    await api.resetCombo(7)
+    expect(await api.getCombo(7)).toBeNull()
+    expect(await api.save()).toBe(2)
   })
 
   it('counts only the records a save wrote', async () => {

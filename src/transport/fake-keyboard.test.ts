@@ -4,6 +4,7 @@ import { describeKeyboard, FEATURE_SUBSYSTEMS } from '../../test/keyboard-scenar
 import { loadKeyboard } from '../device/model'
 import { DeviceSession } from '../device/session'
 import { type DeviceSnapshot, fromSnapshot, toSnapshot } from '../device/snapshot'
+import { DAX_SYSTEM_IDENTIFIER, DaxSystemApi, RebootMode } from '../subsystems/dax-system'
 import { defaultFakeSubsystems } from '../subsystems/fakes'
 import { dax6MacroDefaults } from '../subsystems/runtime-macro-fake'
 import { createFakeDevice, createFakeKeyboard, type FakeDevice } from './fake-keyboard'
@@ -20,9 +21,12 @@ const fakeKeyboard = (subsystems: () => ReturnType<typeof dax6Subsystems>) => {
   let device: FakeDevice | undefined
   return {
     open: async () => (device = createFakeDevice(seed(), subsystems())).connect(),
+    // Through dax_system, as on hardware: the fake restarts when it is asked to.
     restart: async () => {
       if (!device) throw new Error('the fake keyboard was never opened')
-      device.restart()
+      const session = await DeviceSession.open(device.connect())
+      await new DaxSystemApi(session.subsystem(DAX_SYSTEM_IDENTIFIER)!).reboot(RebootMode.RESTART)
+      await session.close()
       return device.connect()
     },
     flashWrites: true,

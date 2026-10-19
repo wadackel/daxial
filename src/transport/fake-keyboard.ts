@@ -17,7 +17,7 @@ type ResponseBody = studio.RequestResponse['subsystem']
 export interface FakeDevice {
   /** A new connection to the same keyboard, as when a port is opened again. */
   connect(): Transport
-  /** What a power cycle does: everything not saved is gone, in the keymap and in every subsystem. */
+  /** What a power cycle does: what was not saved is gone from the keymap and from every subsystem that implements `restart`. */
   restart(): void
 }
 
@@ -40,6 +40,7 @@ export function createFakeDevice(seed: KeyboardModel, subsystems: FakeSubsystem[
   const renamed = new Set<number>()
   const behaviorIds = new Set(seed.behaviors.map((behavior) => behavior.id))
 
+  // The connection opened last; an earlier one is closed by then, as a real port is before it opens again.
   let output!: ReadableStreamDefaultController<Uint8Array>
   const send = (type: studio.Response['type']) =>
     output.enqueue(encodeFrame(toBinary(studio.ResponseSchema, create(studio.ResponseSchema, { type }))))
@@ -230,7 +231,8 @@ export function createFakeDevice(seed: KeyboardModel, subsystems: FakeSubsystem[
   }
 
   const connect = (): Transport => {
-    const readable = new ReadableStream<Uint8Array>({ start: (controller) => void (output = controller) })
+    let own!: ReadableStreamDefaultController<Uint8Array>
+    const readable = new ReadableStream<Uint8Array>({ start: (controller) => void (output = own = controller) })
     const decoder = new FrameDecoder()
     const writable = new WritableStream<Uint8Array>({
       write(chunk) {
@@ -250,7 +252,7 @@ export function createFakeDevice(seed: KeyboardModel, subsystems: FakeSubsystem[
       close: async () => {
         if (closed) return
         closed = true
-        output.close()
+        own.close()
       },
     }
   }
@@ -260,6 +262,7 @@ export function createFakeDevice(seed: KeyboardModel, subsystems: FakeSubsystem[
     renamed.clear()
     for (const subsystem of subsystems) subsystem.restart?.()
   }
+  for (const subsystem of subsystems) subsystem.bindRestart?.(restart)
 
   return { connect, restart }
 }

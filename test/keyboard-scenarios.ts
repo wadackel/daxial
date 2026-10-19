@@ -10,7 +10,7 @@ import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER } from '../src/subsyste
 import { RIP_IDENTIFIER } from '../src/subsystems/rip'
 import { RSR_IDENTIFIER } from '../src/subsystems/rsr'
 import { DAX_SYSTEM_IDENTIFIER } from '../src/subsystems/dax-system'
-import { type ComboConfig, comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER, SlowReleaseOverride } from '../src/subsystems/runtime-combo'
+import { type ComboConfig, ComboSource, comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER, SlowReleaseOverride } from '../src/subsystems/runtime-combo'
 import { RUNTIME_MACRO_IDENTIFIER } from '../src/subsystems/runtime-macro'
 
 export interface ScenarioOptions {
@@ -101,6 +101,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     const restartKeyboard = async () => {
       if (!restart) throw new Error('no way to restart this keyboard')
       const keyboardName = session.identity.name
+      await releaseFeatures()
       await session.close()
       session = await DeviceSession.open(await restart(keyboardName))
       session.studio.onUnsavedChanged((unsaved) => unsavedNotifications.push(unsaved))
@@ -405,7 +406,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         await api.setCombo(slot, config)
         const started = performance.now()
         expect(await api.save()).toBe(1)
-        // A save rewrote every combo before, which took over three seconds for eight of them.
+        // Rewriting every combo took over three seconds for eight of them; one changed record must not.
         expect(performance.now() - started).toBeLessThan(1000)
         await api.resetCombo(slot)
         expect(await api.getCombo(slot)).toBeNull()
@@ -417,7 +418,27 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       }
     })
 
-    it.runIf(flashWrites)('keeps a saved combo and its binding across a restart', async ({ skip }) => {
+    it.runIf(flashWrites)('brings a default back on reset, and the saved override back on discard', async ({ skip }) => {
+      need(skip, RUNTIME_COMBO_IDENTIFIER)
+      const api = comboApi(session)
+      const original = (await api.listSlots()).slots.find((combo) => combo?.source === ComboSource.DEFAULT)
+      if (!original) return skip()
+      // The same keys and binding, only switched off, so typing is unchanged while it is saved.
+      const override = { ...comboConfigOf(original), enabled: !original.enabled }
+      try {
+        await api.setCombo(original.index, override)
+        await api.save()
+        await api.resetCombo(original.index)
+        expect(await api.getCombo(original.index)).toMatchObject({ source: ComboSource.DEFAULT, enabled: original.enabled })
+        await api.discard()
+        expect(await api.getCombo(original.index)).toMatchObject({ source: ComboSource.OVERRIDDEN, enabled: override.enabled })
+      } finally {
+        await api.resetCombo(original.index).catch(() => undefined)
+        await api.save().catch(() => undefined)
+      }
+    })
+
+    it.runIf(flashWrites)('keeps a saved combo and its binding across a restart, and drops what was not saved', async ({ skip }) => {
       need(skip, RUNTIME_COMBO_IDENTIFIER, DAX_SYSTEM_IDENTIFIER)
       const keyPress = model.behaviors.find((behavior) => behavior.displayName === 'Key Press')
       const slot = (await comboApi(session).listSlots()).slots.findIndex((combo) => combo === null)
@@ -428,6 +449,8 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         await api.setCombo(slot, config)
         await api.setComboName(slot, 'contract')
         await api.save()
+        // Left unsaved, so the restart is seen to happen: it must be gone afterwards.
+        await api.setComboName(slot, 'not saved')
         await restartKeyboard()
         expect(await comboApi(session).getCombo(slot)).toMatchObject({
           keyPositions: config.keyPositions,
@@ -441,7 +464,8 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         await api.resetCombo(slot).catch(() => undefined)
         await api.save().catch(() => undefined)
       }
-    })
+      // A reboot waits up to 5 s for the port to go and 60 s for the keyboard to come back.
+    }, 90_000)
 
     it('applies the macro tap time at once and reverts it on discard', async ({ skip }) => {
       need(skip, RUNTIME_MACRO_IDENTIFIER)

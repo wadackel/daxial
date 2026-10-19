@@ -40,7 +40,7 @@ export interface ComboConfig {
 
 export interface ComboSlots {
   settings: ComboGlobalSettings
-  /** One entry per slot the firmware has; null where nothing was ever stored and no default exists. */
+  /** One entry per slot the firmware has; null where nothing is written and no default exists. */
   slots: (Combo | null)[]
 }
 
@@ -61,7 +61,7 @@ export const comboConfigOf = (source: Combo): ComboConfig => ({
   slowReleaseOverride: source.slowReleaseOverride,
 })
 
-/** A slot the firmware lists but that holds no combo: an erased record with no default behind it. */
+/** A slot that holds no combo: nothing there, or a stored record this firmware cannot read. Either is free to use. */
 export const isEmptyCombo = (source: Combo | null): boolean => !source || source.keyPositions.length === 0
 
 const byteLength = (text: string) => new TextEncoder().encode(text).length
