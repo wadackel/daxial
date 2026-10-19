@@ -25,8 +25,11 @@ const fakeKeyboard = (subsystems: () => ReturnType<typeof dax6Subsystems>) => {
     restart: async () => {
       if (!device) throw new Error('the fake keyboard was never opened')
       const session = await DeviceSession.open(device.connect())
-      await new DaxSystemApi(session.subsystem(DAX_SYSTEM_IDENTIFIER)!).reboot(RebootMode.RESTART)
-      await session.close()
+      try {
+        await new DaxSystemApi(session.subsystem(DAX_SYSTEM_IDENTIFIER)!).reboot(RebootMode.RESTART)
+      } finally {
+        await session.close()
+      }
       return device.connect()
     },
     flashWrites: true,

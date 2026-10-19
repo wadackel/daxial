@@ -19,7 +19,7 @@ export const COMBO_LIMITS = {
   nameBytes: 63,
   minKeyPositions: 2,
   maxKeyPositions: 16,
-  /** A list response holds this many; the firmware does not check before filling it. */
+  /** A list response holds this many; the firmware build refuses more slots than this. */
   combosPerList: 16,
   maxMs: 65535,
 } as const

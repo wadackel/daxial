@@ -23,9 +23,8 @@ export interface ScenarioOptions {
    */
   requiredSubsystems: readonly string[]
   /**
-   * Restarts the keyboard, whose port the scenario has already closed, and opens it again. Hardware
-   * reboots over dax_system; the fake drops what was not saved. Without it, the scenarios that need
-   * a restart are skipped.
+   * Restarts the keyboard over dax_system, whose port the scenario has already closed, and opens it
+   * again. Without it, the scenarios that need a restart are skipped.
    */
   restart?(keyboardName: string): Promise<Transport>
 }
