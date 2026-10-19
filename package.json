@@ -12,6 +12,7 @@
     "test": "vitest run",
     "test:device": "vitest run --config vitest.device.config.ts",
     "snapshot": "tsx dev/snapshot.ts",
+    "flash": "tsx dev/flash.ts",
     "preview": "vite preview",
     "prepare": "buf generate",
     "bridge": "tsx dev/bridge.ts",

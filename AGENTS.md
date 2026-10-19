@@ -144,6 +144,12 @@ can be changed in RAM and discarded. What a feature writes to flash at once (a
 combo reset, creating, renaming or deleting a macro) is checked against the
 fake only.
 
+To put a new firmware on the keyboard without its bootloader key, run `pnpm flash <file.uf2>` (the
+keyboard name the UF2 is for comes from its file name; `--keyboard` overrides it), and to restart it,
+`pnpm flash --restart --keyboard <name>`. Both need `dax_system` in the firmware already on the
+keyboard, and only the half with the Studio port is written. The serial port must be free, as for
+`pnpm test:device`.
+
 After editing the dax6 keymap or firmware, refresh the seed:
 `pnpm snapshot fixtures/dax6.snapshot.json`.
 
