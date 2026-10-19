@@ -14,9 +14,9 @@ import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
 
 /**
- * A connected app, and how many requests the settings registry has had so far. Reading the gestures
- * is some thirty of them, so their number says how often the gestures were read. The trackball
- * screen is left alone here: the sensor's resolution is read from the same registry.
+ * A connected app, and how many requests the settings subsystem has had so far. Reading the gestures
+ * is a few pages of its list, so their number says how often the gestures were read. The trackball
+ * screen is left alone here: the sensor's resolution is read from the same subsystem.
  */
 async function connect() {
   const model = fromSnapshot(snapshot as DeviceSnapshot)

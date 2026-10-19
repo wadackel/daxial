@@ -2,7 +2,7 @@ import type { GetBehaviorDetailsResponse } from '../gen/behaviors_pb.js'
 import { KEYCODES, withModifiers } from '../keys/keycodes'
 import { DaxSettingKind, encodeBool, encodeInt32 } from './dax-settings'
 import type { FakeSettingDefinition, FakeSettingsOwner } from './dax-settings-fake'
-import { DAX_GESTURE_IDENTIFIER, decodeGesture, encodeGesture, type Gesture, type GestureDirection, packPattern } from './dax-gesture'
+import { DAX_GESTURE_IDENTIFIER, decodeGesture, encodeGesture, type Gesture, type GestureDirection, isValidPattern, packPattern } from './dax-gesture'
 import type { FakeSubsystem } from './fake'
 
 const SLOT_COUNT = 16
@@ -81,8 +81,17 @@ export function dax6GestureSettings(behaviors: GetBehaviorDetailsResponse[]): Fa
       kind: DaxSettingKind.BYTES,
       size: 15,
       defaultValue: (slot) => (defaults[slot] ? encodeGesture(defaults[slot]) : null),
-      accepts: (_, value) =>
-        value.length === 1 ? value[0] === SLOT_DELETED : (decodeGesture(value)?.profile ?? profiles.length) < profiles.length,
+      // As the firmware's gesture_validate, short of checking the parameters against the behavior.
+      accepts: (_, value) => {
+        if (value.length === 1) return value[0] === SLOT_DELETED
+        const decoded = decodeGesture(value)
+        return (
+          decoded !== null &&
+          decoded.profile < profiles.length &&
+          isValidPattern(decoded.pattern) &&
+          behaviors.some((behavior) => behavior.id === decoded.binding.behaviorId)
+        )
+      },
     },
   ]
   return { owner: DAX_GESTURE_IDENTIFIER, settings }

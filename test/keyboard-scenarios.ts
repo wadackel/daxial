@@ -390,6 +390,10 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       expect(await refusal(api.reset(DAX_GESTURE_IDENTIFIER, 'profile_name', 0))).toBe(READ_ONLY)
       const outside = encodeGesture({ ...first!, profile: config.profiles.length })
       expect(await refusal(api.write(DAX_GESTURE_IDENTIFIER, 'gesture', 0, outside))).toBe(INVALID)
+      const repeated = encodeGesture({ ...first!, pattern: ['up', 'up'] })
+      expect(await refusal(api.write(DAX_GESTURE_IDENTIFIER, 'gesture', 0, repeated))).toBe(INVALID)
+      const unknownBehavior = encodeGesture({ ...first!, binding: { ...first!.binding, behaviorId: 0xfffe } })
+      expect(await refusal(api.write(DAX_GESTURE_IDENTIFIER, 'gesture', 0, unknownBehavior))).toBe(INVALID)
       expect(await refusal(api.write(DAX_GESTURE_IDENTIFIER, 'no_such_key', 0, encodeBool(true)))).toBe(NOT_FOUND)
       expect(await refusal(api.write(DAX_GESTURE_IDENTIFIER, 'eager', 1, encodeBool(true)))).toBe(NOT_FOUND)
       expect(await refusal(api.list('no_such_owner'))).toBe(NOT_FOUND)
@@ -444,12 +448,12 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       } finally {
         await api.discard()
       }
-      // Read straight after the discard: the defaults are there at once, with no work item to wait for.
+      // Read straight after the discard: the keyboard lists the defaults at once.
       expect(await api.load()).toEqual(config)
     })
 
     it('ends a cancelled gesture capture with an empty pattern', async ({ skip }) => {
-      need(skip, DAX_GESTURE_IDENTIFIER)
+      need(skip, DAX_GESTURE_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
       const api = gestureApi(session)
       // Hardware reports only the cancel while nobody draws; the fake plays a drawn pattern first.
       const finished: GestureDirection[][] = []

@@ -39,7 +39,7 @@ const fakeKeyboard = (subsystems: () => ReturnType<typeof dax6Subsystems>) => {
 
 describeKeyboard('fake keyboard seeded from the dax6 snapshot', fakeKeyboard(dax6Subsystems))
 
-// Reversed in place: the settings fake finds its owners in this very array.
+// Reversed, so every subsystem sits at another index: the app must find each one by its identifier.
 describeKeyboard('fake keyboard with its subsystems in another order', fakeKeyboard(() => dax6Subsystems().reverse()))
 
 describe('fake keyboard', () => {

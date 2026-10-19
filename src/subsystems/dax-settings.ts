@@ -120,6 +120,7 @@ export class DaxSettingsApi {
     return answer.value.affectedCount
   }
 
+  /** Not `oneofCaller`: it carries only the refusal's sentence, and a caller here needs its code. */
   private async call(requestType: RequestType): Promise<settings.Response['responseType']> {
     const request = create(settings.RequestSchema, { requestType })
     const reply = await this.channel.call(toBinary(settings.RequestSchema, request))

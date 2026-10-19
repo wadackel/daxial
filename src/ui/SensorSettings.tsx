@@ -94,17 +94,20 @@ export function SensorSettings({ store, busy, revision }: Props) {
       title="Sensor"
       subtitle="The trackball sensor itself, before pointer or scroll speed is applied"
       footer={
-        cpi.written && (
-          <>
+        <>
+          {cpi.written && (
             <div className="hstack">
               <button type="button" className="btn" disabled={busy} onClick={() => void reset()}>
                 <ResetIcon size={14} />
                 Reset
               </button>
             </div>
-            <span>Reset brings back the resolution the firmware comes with. Applies at once. Save keeps it after a restart.</span>
-          </>
-        )
+          )}
+          <span>
+            {cpi.written && 'Reset brings back the resolution the firmware comes with. '}
+            Applies at once. Save keeps it after a restart.
+          </span>
+        </>
       }
     >
       <NumberField
