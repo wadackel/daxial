@@ -16,12 +16,20 @@ const UF2_MARKER = 'INFO_UF2.TXT'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
-const usbmodemPaths = async () =>
-  (await SerialPort.list()).filter((port) => port.path.includes('usbmodem')).map((port) => port.path.replace('/dev/tty.', '/dev/cu.'))
+const toCallout = (path: string) => path.replace('/dev/tty.', '/dev/cu.')
+
+const usbmodemPaths = async () => (await SerialPort.list()).filter((port) => port.path.includes('usbmodem')).map((port) => toCallout(port.path))
 
 const volumes = () => new Set(readdirSync(VOLUMES))
 
-const isUf2Volume = (name: string) => readdirSync(join(VOLUMES, name)).includes(UF2_MARKER)
+/** A drive that is still mounting, or going away, cannot be read yet; it is looked at again. */
+const isUf2Volume = (name: string) => {
+  try {
+    return readdirSync(join(VOLUMES, name)).includes(UF2_MARKER)
+  } catch {
+    return false
+  }
+}
 
 async function waitFor<T>(what: string, timeoutMs: number, intervalMs: number, probe: () => Promise<T | undefined> | T | undefined): Promise<T> {
   const deadline = Date.now() + timeoutMs
@@ -38,9 +46,11 @@ async function waitFor<T>(what: string, timeoutMs: number, intervalMs: number, p
  * can fail although the copy worked. Whether it did is told by the drive going away afterwards.
  */
 async function writeUf2(uf2: Uint8Array, volume: string) {
-  const file = await open(join(VOLUMES, volume, 'firmware.uf2'), 'w')
+  const file = await open(join(VOLUMES, volume, 'firmware.uf2'), 'w').catch((error: Error) => {
+    throw new Error(`Could not open the bootloader drive ${volume} (${error.message}). The keyboard is still in its bootloader: copy the UF2 onto it by hand.`)
+  })
   try {
-    await file.write(uf2)
+    await file.writeFile(uf2)
     await file.sync()
   } catch (error) {
     console.warn(`The copy ended with ${(error as Error).message}; the drive going away will tell whether it worked.`)
@@ -75,23 +85,23 @@ export interface RebootOptions {
  * `uf2`, and waits for the same unit to answer again. Resolves with where it came back.
  */
 export async function rebootAndReconnect({ keyboard, uf2 }: RebootOptions): Promise<{ path: string; subsystems: string[] }> {
-  const path = await findStudioPort()
+  const path = toCallout(await findStudioPort())
+  const before = uf2 ? volumes() : new Set<string>()
   const session = await DeviceSession.open(await openSerialTransport(path), { timeoutMs: 3000 })
   const { name, serialNumber } = session.identity
-  const channel = session.subsystem(DAX_SYSTEM_IDENTIFIER)
-  if (name !== keyboard || !channel) {
-    await session.close()
-    if (name !== keyboard) throw new Error(`The keyboard on ${path} is ${name}, not ${keyboard}. Nothing was sent.`)
-    throw new Error(`${name} on ${path} has no ${DAX_SYSTEM_IDENTIFIER} subsystem. ${BOOTLOADER_BY_HAND}`)
-  }
-  const before = volumes()
   try {
-    await new DaxSystemApi(channel).reboot(uf2 ? RebootMode.BOOTLOADER : RebootMode.RESTART)
-  } catch (error) {
-    // The port can close before the answer leaves; the port going away below is what counts.
-    if (!(error instanceof TimeoutError || error instanceof ClosedError)) throw error
+    const channel = session.subsystem(DAX_SYSTEM_IDENTIFIER)
+    if (name !== keyboard) throw new Error(`The keyboard on ${path} is ${name}, not ${keyboard}. Nothing was sent.`)
+    if (!channel) throw new Error(`${name} on ${path} has no ${DAX_SYSTEM_IDENTIFIER} subsystem. ${BOOTLOADER_BY_HAND}`)
+    try {
+      await new DaxSystemApi(channel).reboot(uf2 ? RebootMode.BOOTLOADER : RebootMode.RESTART)
+    } catch (error) {
+      // The port can close before the answer leaves; the port going away below is what counts.
+      if (!(error instanceof TimeoutError || error instanceof ClosedError)) throw error
+    }
+  } finally {
+    await session.close().catch(() => undefined)
   }
-  await session.close().catch(() => undefined)
 
   await waitFor('the keyboard to restart', 5000, 100, async () => ((await usbmodemPaths()).includes(path) ? undefined : true)).catch(() => {
     throw new Error(`${name} did not restart: its port stayed. ${DAX_SYSTEM_IDENTIFIER} may be off, or the firmware older than this tool.`)
