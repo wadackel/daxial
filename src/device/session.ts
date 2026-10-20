@@ -2,7 +2,6 @@ import { MetaError, RpcClient, type RpcClientOptions } from '../rpc/client'
 import { StudioApi } from '../rpc/studio'
 import type { Transport } from '../rpc/transport'
 import type { SubsystemChannel } from '../subsystems/channel'
-import { RSR_IDENTIFIER, RsrApi } from '../subsystems/rsr'
 
 export interface DeviceIdentity {
   name: string
@@ -75,12 +74,6 @@ export class DeviceSession {
         return () => listeners.delete(listener)
       },
     }
-  }
-
-  /** Null when the firmware was built without the runtime sensor rotate module. */
-  get rsr(): RsrApi | null {
-    const channel = this.subsystem(RSR_IDENTIFIER)
-    return channel ? new RsrApi(channel) : null
   }
 
   close(): Promise<void> {

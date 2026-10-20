@@ -1,4 +1,4 @@
-import type { EncoderModel } from '../device/model'
+import type { EncoderModel } from '../subsystems/dax-encoder'
 import type { KeyPhysicalAttrs, Layer } from '../gen/keymap_pb.js'
 import { type BindingTone, type DescribeContext, describeBinding, phraseOf } from './describe'
 import { sensorLabel } from './names'

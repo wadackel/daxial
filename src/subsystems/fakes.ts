@@ -1,4 +1,5 @@
 import type { KeyboardModel } from '../device/model'
+import { DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, ENCODER_MAX_TAP_MS, ENCODER_SENSOR_NAME_KEY, type EncoderModel, decodeEncoderBinding, encodeEncoderBinding } from './dax-encoder'
 import { createFakeDaxGesture, dax6GestureSettings } from './dax-gesture-fake'
 import { createFakeDaxMacro, type FakeMacroDefault } from './dax-macro-fake'
 import { DAX_POINTER_IDENTIFIER, POINTER_KEYS, POINTER_NAME_KEY } from './dax-pointer'
@@ -7,7 +8,6 @@ import { createFakeDaxSettings, type FakeSettingDefinition, type FakeSettingsOwn
 import { createFakeDaxSystem } from './dax-system-fake'
 import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER } from './dax-trackball'
 import type { FakeSubsystem } from './fake'
-import { createFakeRsr } from './rsr-fake'
 import { createFakeRuntimeCombo, dax6ComboDefaults } from './runtime-combo-fake'
 
 export type { FakeSubsystem } from './fake'
@@ -59,21 +59,61 @@ export function pointerSettings(layerCount: number): FakeSettingsOwner {
   }
 }
 
+/**
+ * The encoder bindings as the firmware declares them: a sensor name per sensor and a binding slot
+ * per sensor, layer id and direction. Only the counts matter to the keyboard contract; a fake
+ * keyboard also gives each turn its default from `seed` and refuses what the firmware refuses.
+ */
+export function encoderSettings({ sensors, layerCount, seed, playable }: { sensors: string[]; layerCount: number; seed?: EncoderModel[]; playable?: (behaviorId: number) => boolean }): FakeSettingsOwner {
+  const turnOf = (slot: number) => {
+    const place = Math.floor(slot / 2)
+    const layer = seed?.find((encoder) => encoder.sensor.index === Math.floor(place / layerCount))?.layers.find((entry) => entry.layer === place % layerCount)
+    return slot % 2 === 0 ? layer?.cwBinding : layer?.ccwBinding
+  }
+  return {
+    owner: DAX_ENCODER_IDENTIFIER,
+    settings: [
+      { key: ENCODER_SENSOR_NAME_KEY, slots: sensors.length, kind: DaxSettingKind.BYTES, size: 24, readOnly: true, defaultValue: (slot) => new TextEncoder().encode(sensors[slot]) },
+      {
+        key: ENCODER_BINDING_KEY,
+        slots: sensors.length * layerCount * 2,
+        kind: DaxSettingKind.BYTES,
+        size: 12,
+        defaultValue: (slot) => {
+          const binding = turnOf(slot)
+          return binding ? encodeEncoderBinding(binding) : null
+        },
+        // A layer that binds the sensor to something else never plays a written binding.
+        accepts: (slot, value) => {
+          const binding = decodeEncoderBinding(value)
+          return !!turnOf(slot) && !!binding && binding.tapMs <= ENCODER_MAX_TAP_MS && (playable?.(binding.behaviorId) ?? true)
+        },
+      },
+    ],
+  }
+}
+
 /** The subsystems a fake keyboard seeded from `seed` carries unless told otherwise. */
 export function defaultFakeSubsystems(seed: KeyboardModel, { macroDefaults }: { macroDefaults?: FakeMacroDefault[] } = {}): FakeSubsystem[] {
   const behaviorIds = seed.behaviors.map((behavior) => behavior.id)
   const subsystems: FakeSubsystem[] = [
-    ...(seed.encoders ? [createFakeRsr(seed.encoders)] : []),
     createFakeRuntimeCombo({ behaviorIds, defaults: dax6ComboDefaults(seed.behaviors) }),
     createFakeDaxMacro({ behaviorIds, defaults: macroDefaults, keyPressBehaviorId: seed.behaviors.find((behavior) => behavior.displayName === 'Key Press')?.id }),
     createFakeDaxSystem(),
   ]
+  const layerCount = seed.keymap.layers.length + seed.keymap.availableLayers
+  // Sensor behaviors play only from a layer's sensor-bindings; a step cannot press one.
+  const presses = new Set(seed.behaviors.filter((behavior) => !/^(rsr|dax_enc)_/.test(behavior.displayName)).map((behavior) => behavior.id))
+  const encoders = seed.encoders
+    ? [encoderSettings({ sensors: seed.encoders.map((encoder) => encoder.sensor.name), layerCount, seed: seed.encoders, playable: (id) => presses.has(id) })]
+    : []
   subsystems.push(
-    // Own the sensor and pointer settings and answer no request of their own.
+    // Own the sensor, pointer and encoder settings and answer no request of their own.
     { identifier: DAX_TRACKBALL_IDENTIFIER, handle: () => new Uint8Array() },
     { identifier: DAX_POINTER_IDENTIFIER, handle: () => new Uint8Array() },
+    ...(seed.encoders ? [{ identifier: DAX_ENCODER_IDENTIFIER, handle: () => new Uint8Array() }] : []),
     createFakeDaxGesture(),
-    createFakeDaxSettings([trackballSettings, pointerSettings(seed.keymap.layers.length), dax6GestureSettings(seed.behaviors)]),
+    createFakeDaxSettings([trackballSettings, pointerSettings(layerCount), ...encoders, dax6GestureSettings(seed.behaviors)]),
   )
   return subsystems
 }

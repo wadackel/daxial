@@ -147,8 +147,11 @@ function TwoAxisParam(props: { kind: TwoAxisKind; value: number; disabled?: bool
   )
 }
 
-/** zmk-behavior-runtime-sensor-rotate nodes carry no display name, and by convention are named `rsr_*`. */
-const isEncoderOnly = (displayName: string) => displayName.startsWith('rsr_')
+/**
+ * Encoder behaviors carry no display name, and by convention are named `dax_enc_*` (zmk-dax-modules)
+ * or `rsr_*` (cormoran's runtime sensor rotate, still in the dax6 fixture).
+ */
+const isEncoderOnly = (displayName: string) => /^(dax_enc|rsr)_/.test(displayName)
 
 export function BindingEditor({ value, behaviors, layers, macros, disabled, liveNumbers, onChange }: Props) {
   const behaviorFieldId = useId()

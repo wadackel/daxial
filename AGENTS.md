@@ -30,16 +30,21 @@ pilot keyboard is dax6 (`wadackel/zmk-config-dax6`).
   kept until the next write; the store forgets it when a write starts. A write that bypassed the
   store would leave the screens showing what was read before it, and a read sent through `use`
   makes every screen read again.
-- **Keymap edits are RAM until saved; encoder bindings hit flash on write.**
-  The two must stay visibly different in the UI (immediate apply + Save/Discard
-  versus a draft with an explicit "Write to keyboard").
-- **The sensor resolution, the pointer processors and the gesture settings are RAM until saved, a
-  reset included.** They are typed dax settings, listed and written through `dax_settings` by owner
-  and key; a pointer processor is a slot of the `dax_pointer` owner. The keys and their forms are at
-  the top of `proto/modules/dax/settings/settings.proto`; the fake owners (`trackballSettings`,
-  `pointerSettings`, `dax6GestureSettings`) follow it, and the keyboard contract compares them
-  with what the keyboard lists. A refusal carries a code (`DaxSettingsError.code`), never read from
+- **Every edit is RAM until saved**: the keymap, and every feature screen. Nothing is drafted in
+  the app and written later.
+- **The sensor resolution, the pointer processors, the encoder bindings and the gesture settings
+  are RAM until saved, a reset included.** They are typed dax settings, listed and written through
+  `dax_settings` by owner and key; a pointer processor is a slot of the `dax_pointer` owner. The
+  keys and their forms are at the top of `proto/modules/dax/settings/settings.proto`; the fake
+  owners (`trackballSettings`, `pointerSettings`, `encoderSettings`, `dax6GestureSettings`) follow
+  it, and the keyboard contract compares them with what the keyboard lists, with the counts the
+  keyboard gives (daxs has one encoder, dax6 two). A refusal carries a code (`DaxSettingsError.code`), never read from
   its sentence.
+- **An encoder binding is a slot per sensor, layer id and direction**, not per layer position:
+  the firmware plays a sensor by layer id. The number of layers in that count is the firmware's
+  (`layers.length + availableLayers` of the keymap, or the listing), which the keymap lists fewer of
+  once a layer is removed in ZMK Studio. The encoders are part of the keyboard the store keeps
+  (`keyboard.encoders`), so the store reads them again after every write, reset, save and discard.
 - **Combos are RAM until saved, a reset and a delete included.** Each slot is
   one record (keys, binding and name), and a save writes only the records that
   changed. The keyboard resolves a stored binding when the combo is read, so a
@@ -102,7 +107,8 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   While that is null no key is marked: the keyboard only says whether anything is unsaved.
 - **Two sentences say when a change lasts**, word for word, wherever a screen says it: "Applies at
   once. Save keeps it after a restart." for edits that wait for Save, and "Stored for good as soon
-  as it is written. Discard does not undo it." for the ones the keyboard stores itself.
+  as it is written. Discard does not undo it." for the ones the keyboard stores itself. No screen
+  has an edit of the second kind now.
 - **Anything Discard cannot undo asks first**, with `ConfirmButton`. After such an action the
   screen calls `store.clearPending` if nothing of its own is left in RAM only, so the save state
   does not claim changes that are already stored.

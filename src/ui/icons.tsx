@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Cable, Check, Circle, CircleDot, CircleQuestionMark, Clock, Combine, Eye, GripVertical, HardDriveDownload, Keyboard, Layers, List, ListVideo, type LucideIcon, Mouse, MousePointer2, MousePointerClick, Play, RefreshCcw, RotateCcw, RotateCw, Search, SlidersHorizontal, Spline, Sun, Type, Undo2, Unplug, Usb, Volume2 } from 'lucide-react'
+import { ArrowDownToLine, ArrowRight, ArrowUpFromLine, Cable, Check, Circle, CircleDot, CircleQuestionMark, Clock, Combine, Eye, GripVertical, Keyboard, Layers, List, ListVideo, type LucideIcon, Mouse, MousePointer2, MousePointerClick, Play, RefreshCcw, RotateCcw, RotateCw, Search, SlidersHorizontal, Spline, Sun, Type, Undo2, Unplug, Usb, Volume2 } from 'lucide-react'
 
 /**
  * The app's icons, each with the app's size and stroke. They are decorative: an icon carries no text,
@@ -34,7 +34,6 @@ export const WheelIcon = (props: IconProps) => <Glyph icon={Mouse} {...props} />
 export const PointerIcon = (props: IconProps) => <Glyph icon={MousePointer2} {...props} />
 export const VolumeIcon = (props: IconProps) => <Glyph icon={Volume2} {...props} />
 export const BrightnessIcon = (props: IconProps) => <Glyph icon={Sun} {...props} />
-export const WriteIcon = (props: IconProps) => <Glyph icon={HardDriveDownload} {...props} />
 export const ResetIcon = (props: IconProps) => <Glyph icon={RefreshCcw} {...props} />
 export const RecognitionIcon = (props: IconProps) => <Glyph icon={SlidersHorizontal} {...props} />
 export const LiveViewIcon = (props: IconProps) => <Glyph icon={Eye} {...props} />

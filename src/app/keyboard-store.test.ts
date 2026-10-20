@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { ConnectCancelled } from '../rpc/transport'
+import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
 import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { sharedRead } from './features'
@@ -97,16 +98,36 @@ describe('KeyboardStore', () => {
     expect(store.getState().error).toBeNull()
   })
 
-  it('rereads an encoder after writing one of its bindings', async () => {
+  it('applies an encoder binding at once and keeps it waiting for Save, which Discard takes back', async () => {
     const { store, keyboard } = await connected()
     const [encoder] = keyboard().encoders!
     const { layer, cwBinding, ccwBinding } = encoder.layers[2]
+    const turn = { sensorIndex: encoder.sensor.index, layer, direction: 'cw' } as const
     const binding = { behaviorId: cwBinding!.behaviorId, param1: cwBinding!.param1 + 1, param2: 0, tapMs: 30 }
-    await store.setEncoderBinding({ sensorIndex: encoder.sensor.index, layer, direction: 'cw', binding })
-    const after = keyboard().encoders![0].layers[2]
-    expect(after.cwBinding).toMatchObject(binding)
-    expect(after.ccwBinding).toEqual(ccwBinding)
-    expect(keyboard().unsaved).toBe(false)
+    await store.setEncoderBinding(turn, binding)
+    expect(keyboard().encoders![0].layers[2]).toEqual({ layer, cwBinding: binding, ccwBinding })
+    expect(keyboard().encoders![0].states![2].cw).toEqual({ written: true, unsaved: true })
+    expect(store.getState().pending.has(DAX_ENCODER_IDENTIFIER)).toBe(true)
+
+    await store.discardChanges()
+    expect(keyboard().encoders![0].layers[2]).toEqual({ layer, cwBinding, ccwBinding })
+    expect(keyboard().encoders![0].states![2].cw).toEqual({ written: false, unsaved: false })
+  })
+
+  it('keeps a saved encoder binding as written and no longer unsaved', async () => {
+    const { store, keyboard } = await connected()
+    const [encoder] = keyboard().encoders!
+    const { layer, cwBinding } = encoder.layers[2]
+    const turn = { sensorIndex: encoder.sensor.index, layer, direction: 'cw' } as const
+    await store.setEncoderBinding(turn, { ...cwBinding!, tapMs: 40 })
+    await store.saveChanges()
+    expect(keyboard().encoders![0].layers[2].cwBinding).toMatchObject({ tapMs: 40 })
+    expect(keyboard().encoders![0].states![2].cw).toEqual({ written: true, unsaved: false })
+    expect(store.getState().pending.has(DAX_ENCODER_IDENTIFIER)).toBe(false)
+
+    await store.resetEncoderBinding(turn)
+    expect(keyboard().encoders![0].layers[2].cwBinding).toEqual(cwBinding)
+    expect(keyboard().encoders![0].states![2].cw).toEqual({ written: false, unsaved: true })
   })
 
   it('drops the keyboard and says so when the connection ends on its own', async () => {

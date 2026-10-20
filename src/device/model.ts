@@ -1,13 +1,10 @@
 import type { GetBehaviorDetailsResponse } from '../gen/behaviors_pb.js'
-import type { LayerBindings, SensorInfo } from '../gen/cormoran/rsr/custom_pb.js'
 import type { Keymap, PhysicalLayouts } from '../gen/keymap_pb.js'
+import { DAX_ENCODER_IDENTIFIER, type EncoderModel, loadEncoders as listEncoders } from '../subsystems/dax-encoder'
+import { DAX_SETTINGS_IDENTIFIER, DaxSettingsApi } from '../subsystems/dax-settings'
 import type { DeviceIdentity, DeviceSession } from './session'
 
-export interface EncoderModel {
-  sensor: SensorInfo
-  /** Keyed by layer id in the firmware's own order. */
-  layers: LayerBindings[]
-}
+export type { EncoderModel } from '../subsystems/dax-encoder'
 
 /** Everything the screens need, read once after connecting. Numbers stay as the firmware reports them. */
 export interface KeyboardModel {
@@ -19,14 +16,15 @@ export interface KeyboardModel {
   encoders: EncoderModel[] | null
 }
 
+/** Null when the firmware has no dax encoder bindings. */
+export const encoderSettings = (session: DeviceSession): DaxSettingsApi | null => {
+  const channel = session.subsystem(DAX_SETTINGS_IDENTIFIER)
+  return channel && session.subsystemIndex(DAX_ENCODER_IDENTIFIER) !== null ? new DaxSettingsApi(channel) : null
+}
+
 export async function loadEncoders(session: DeviceSession): Promise<EncoderModel[] | null> {
-  const { rsr } = session
-  if (!rsr) return null
-  const encoders: EncoderModel[] = []
-  for (const sensor of await rsr.getSensors()) {
-    encoders.push({ sensor, layers: await rsr.getAllLayerBindings(sensor.index) })
-  }
-  return encoders
+  const api = encoderSettings(session)
+  return api ? listEncoders(api) : null
 }
 
 export async function loadKeyboard(session: DeviceSession): Promise<KeyboardModel> {

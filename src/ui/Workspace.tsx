@@ -4,6 +4,7 @@ import { comboSlots, gestureConfig } from '../app/features'
 import type { DeviceSession } from '../device/session'
 import { bindingKeywords, describeBinding } from '../keymap/describe'
 import type { BindingValue } from '../keymap/params'
+import type { EncoderTurn } from '../subsystems/dax-encoder'
 import { DAX_GESTURE_IDENTIFIER } from '../subsystems/dax-gesture'
 import { DAX_POINTER_IDENTIFIER } from '../subsystems/dax-pointer'
 import { isEmptyCombo, RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
@@ -11,7 +12,7 @@ import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { CombosTab } from './CombosTab'
 import { type Command, CommandPalette } from './CommandPalette'
 import { describeContext, type Jump, layerLabels } from './context'
-import { type EncoderEdit, EncodersTab } from './EncodersTab'
+import { EncodersTab } from './EncodersTab'
 import { FieldEpoch } from './field-epoch'
 import { GesturesTab } from './GesturesTab'
 import { CheckIcon, ComboIcon, EncoderIcon, GestureIcon, HelpIcon, KeymapIcon, MacroIcon, SearchIcon, TrackballIcon, UndoIcon, UnplugIcon } from './icons'
@@ -65,7 +66,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   const layers = layerLabels(keyboard)
   const [keymapLayer, setKeymapLayer] = useState(layers[0]?.id ?? 0)
   const [keyClipboard, setKeyClipboard] = useState<Map<number, BindingValue> | null>(null)
-  const [encoderEdit, setEncoderEdit] = useState<EncoderEdit | null>(null)
+  const [encoderTurn, setEncoderTurn] = useState<EncoderTurn | null>(null)
   const [jump, setJump] = useState<(Jump & { tab: Tab }) | null>(null)
   // Counted apart from `jump`, which a tab click clears: a screen left on show still remembers the last number it saw.
   const jumps = useRef(0)
@@ -343,7 +344,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       {tab === 'Keymap' && (
         <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} clipboard={keyClipboard} onCopy={setKeyClipboard} onExport={() => openOverlay('export')} jump={jumpTo('Keymap')} />
       )}
-      {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} edit={encoderEdit} onEdit={setEncoderEdit} />}
+      {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} selection={encoderTurn} onSelect={setEncoderTurn} />}
       {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
       {tab === 'Gestures' && <GesturesTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Gestures')} />}
       {tab === 'Combos' && <CombosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Combos')} />}

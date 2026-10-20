@@ -139,25 +139,24 @@ describe('App', () => {
     expect(await screen.findByRole('button', { name: 'Key 1: Layer 4, Hold' })).toBeDefined()
   })
 
-  it('writes an encoder binding only when asked, and warns about a tap too short to scroll', async () => {
+  it('applies an encoder binding at once, marks it unsaved, and warns about a tap too short to scroll', async () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Encoders' }))
     const cell = () => screen.getByRole('button', { name: /^Left encoder, Layer 2, Clockwise/ })
     await user.click(cell())
+    expect(screen.queryByRole('button', { name: 'Write to keyboard' })).toBeNull()
 
     const tap = screen.getByRole('spinbutton', { name: 'Hold time' })
     await user.clear(tap)
-    await user.type(tap, '10')
+    await user.type(tap, '10{Enter}')
+    await screen.findByRole('button', { name: /^Left encoder, Layer 2, Clockwise.*held 10 ms.*not saved yet/ })
     expect(screen.getByText(/Below 16 ms/)).toBeDefined()
-    expect(cell().getAttribute('aria-label')).toContain('held 20 ms')
+    expect(screen.getByText('Unsaved changes')).toBeDefined()
 
     await user.clear(tap)
-    await user.type(tap, '30')
-    expect(screen.queryByText(/Below 16 ms/)).toBeNull()
-    await user.click(screen.getByRole('button', { name: 'Write to keyboard' }))
+    await user.type(tap, '30{Enter}')
     await screen.findByRole('button', { name: /^Left encoder, Layer 2, Clockwise.*held 30 ms/ })
-    expect(screen.queryByText('Unsaved changes')).toBeNull()
-    expect(screen.getByRole('button', { name: 'Write to keyboard' })).toHaveProperty('disabled', true)
+    expect(screen.queryByText(/Below 16 ms/)).toBeNull()
   })
 
   it('shows the picker for the newly selected key, not the previous one', async () => {
@@ -183,18 +182,15 @@ describe('App', () => {
     await user.clear(tap)
     await user.type(tap, '5000')
     expect(screen.getByText('A whole number between 0 and 1000')).toBeDefined()
-    // This field feeds its draft as it is typed, but never with part of a refused number: the draft
-    // went back to where the edit began, and on leaving the field shows that.
-    expect(screen.getByRole('button', { name: 'Write to keyboard' })).toHaveProperty('disabled', true)
+    // A refused number stays with its reason, and is not written.
     await user.tab()
-    expect(tap).toHaveProperty('value', '20')
-    // Escape goes back to where the edit began.
+    expect(tap).toHaveProperty('value', '5000')
+    expect(tap.getAttribute('aria-invalid')).toBe('true')
+    // Escape puts the real value back.
     await user.click(tap)
-    await user.keyboard('1')
-    expect(screen.getByRole('button', { name: 'Write to keyboard' })).toHaveProperty('disabled', false)
     await user.keyboard('{Escape}')
     expect(tap).toHaveProperty('value', '20')
-    expect(screen.getByRole('button', { name: 'Write to keyboard' })).toHaveProperty('disabled', true)
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
   })
 
   it('renames the selected layer and offers to save it', async () => {

@@ -11,8 +11,7 @@ halves on USB the browser lists two ports; only the central answers. "Open the
 demo keyboard" runs the same screens against a simulated dax6.
 
 Changes apply to the keyboard at once and stay in its memory until Save;
-Discard puts back what was last saved. Encoder bindings are the exception: they
-are drafted in the app and stored the moment they are written.
+Discard puts back what was last saved.
 
 ## Requirements
 
@@ -24,7 +23,7 @@ are drafted in the app and stored the moment they are written.
   | Screen | Firmware module | Custom subsystem |
   |---|---|---|
   | Keymap | ZMK Studio itself | - |
-  | Encoders | `zmk-behavior-runtime-sensor-rotate` | `cormoran_rsr` |
+  | Encoders | `zmk-dax-modules` | `dax_encoder` and `dax_settings` |
   | Trackball | `zmk-dax-modules` | `dax_pointer`, `dax_trackball` (the sensor CPI) and `dax_settings` |
   | Gestures | `zmk-dax-modules` | `dax_gesture` and `dax_settings` |
   | Combos | `zmk-dax-modules` | `dax_combo` |

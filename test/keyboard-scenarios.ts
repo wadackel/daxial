@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { comboApi, FEATURE_CHANGES, FEATURE_RELEASE, gestureApi, macroApi, sensorSettings, trackballApi } from '../src/app/features'
+import { comboApi, encoderApi, FEATURE_CHANGES, FEATURE_RELEASE, gestureApi, macroApi, sensorSettings, trackballApi } from '../src/app/features'
 import { type KeyboardModel, loadKeyboard } from '../src/device/model'
 import { DeviceSession } from '../src/device/session'
 import { StudioRequestError } from '../src/rpc/studio'
@@ -19,15 +19,15 @@ import {
 } from '../src/subsystems/dax-settings'
 import type { FakeSettingsOwner } from '../src/subsystems/dax-settings-fake'
 import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER, readResolution, resetResolution, type SensorResolution, writeResolution } from '../src/subsystems/dax-trackball'
-import { pointerSettings, trackballSettings } from '../src/subsystems/fakes'
-import { RSR_IDENTIFIER } from '../src/subsystems/rsr'
+import { encoderSettings, pointerSettings, trackballSettings } from '../src/subsystems/fakes'
+import { DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, ENCODER_SENSOR_NAME_KEY, type EncoderModel, type EncoderTurn, encoderSlot, loadEncoders, writeEncoderBinding } from '../src/subsystems/dax-encoder'
 import { DAX_SYSTEM_IDENTIFIER } from '../src/subsystems/dax-system'
 import { type ComboConfig, ComboSource, comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER, SlowReleaseOverride } from '../src/subsystems/runtime-combo'
 import { DAX_MACRO_IDENTIFIER, MacroErrorCode, macroErrorCode, MacroSource } from '../src/subsystems/dax-macro'
 
 export interface ScenarioOptions {
   open(): Promise<Transport>
-  /** Saving the keymap and setting an encoder binding write to flash; real hardware opts in. */
+  /** A save writes flash, and the steps that save run only where flash writes are allowed (real hardware opts in). */
   flashWrites: boolean
   /**
    * Identifiers of the custom subsystems the keyboard is known to carry. A missing subsystem named
@@ -43,7 +43,7 @@ export interface ScenarioOptions {
 
 /** Every custom subsystem the scenarios cover. */
 export const FEATURE_SUBSYSTEMS = [
-  RSR_IDENTIFIER,
+  DAX_ENCODER_IDENTIFIER,
   DAX_POINTER_IDENTIFIER,
   DAX_SETTINGS_IDENTIFIER,
   DAX_TRACKBALL_IDENTIFIER,
@@ -147,6 +147,24 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       const api = sensorSettings(session)
       await (cpi.written ? writeResolution(api, cpi.value) : resetResolution(api)).catch(() => undefined)
       await api.save(DAX_TRACKBALL_IDENTIFIER).catch(() => undefined)
+    }
+
+    /** The firmware's number of layers, which Studio splits into those listed and those it could add. */
+    const layerCount = () => model.keymap.layers.length + model.keymap.availableLayers
+
+    /** The first encoder turning clockwise on the keymap's last layer. */
+    const lastTurn = (encoders: EncoderModel[]): EncoderTurn => ({ sensorIndex: encoders[0].sensor.index, layer: model.keymap.layers.at(-1)!.id, direction: 'cw' })
+
+    /** A turn's slot as listed, so a scenario can put it back as it found it. */
+    const encoderSlotListed = async (turn: EncoderTurn) =>
+      (await settingsApi().list(DAX_ENCODER_IDENTIFIER)).find((setting) => setting.key === ENCODER_BINDING_KEY && setting.slot === encoderSlot(turn, layerCount()))!
+
+    /** Drops what a scenario left unsaved, puts the slot back as found, and saves that. */
+    const restoreEncoderSlot = async (found: DaxSetting) => {
+      const api = encoderApi(session)
+      await api.discard(DAX_ENCODER_IDENTIFIER).catch(() => undefined)
+      await (found.written ? api.write(DAX_ENCODER_IDENTIFIER, found.key, found.slot, found.value) : api.reset(DAX_ENCODER_IDENTIFIER, found.key, found.slot)).catch(() => undefined)
+      await api.save(DAX_ENCODER_IDENTIFIER).catch(() => undefined)
     }
 
     /** The first pointer processor's speed as listed, so a scenario can put it back as it found it. */
@@ -272,40 +290,59 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       expect(await bindingAt(layerId, keyPosition)).toMatchObject({ behaviorId: original.behaviorId })
     })
 
-    it('lists encoders with a binding pair for every layer', async ({ skip }) => {
-      need(skip, RSR_IDENTIFIER)
-      const rsr = session.rsr!
-      const layerIds = model.keymap.layers.map((layer) => layer.id).sort()
-      const sensors = await rsr.getSensors()
-      expect(sensors.length).toBeGreaterThan(0)
-      for (const sensor of sensors) {
-        const bindings = await rsr.getAllLayerBindings(sensor.index)
-        expect(bindings.map((binding) => binding.layer).sort()).toEqual(layerIds)
-        for (const binding of bindings) {
-          expect(binding.cwBinding).toBeDefined()
-          expect(binding.ccwBinding).toBeDefined()
+    it('lists encoders with a binding pair for every layer of the keymap', async ({ skip }) => {
+      need(skip, DAX_ENCODER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+      const encoders = await loadEncoders(encoderApi(session))
+      expect(encoders.length).toBeGreaterThan(0)
+      for (const encoder of encoders) {
+        expect(encoder.layers).toHaveLength(layerCount())
+        for (const { id } of model.keymap.layers) {
+          expect(encoder.layers[id]).toMatchObject({ layer: id, cwBinding: expect.any(Object), ccwBinding: expect.any(Object) })
         }
       }
     })
 
-    it.runIf(flashWrites)('stores an encoder binding per layer and direction', async ({ skip }) => {
-      need(skip, RSR_IDENTIFIER)
-      const rsr = session.rsr!
-      const [sensor] = await rsr.getSensors()
-      const read = async () => (await rsr.getAllLayerBindings(sensor.index)).at(-1)!
-      const before = await read()
-      const original = before.cwBinding!
-      const changed = { behaviorId: original.behaviorId, param1: original.param1 + 1, param2: original.param2, tapMs: original.tapMs }
+    it('applies an encoder binding at once, reports it as unsaved, and reverts it on discard', async ({ skip }) => {
+      need(skip, DAX_ENCODER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+      const api = encoderApi(session)
+      const before = await loadEncoders(api)
+      const turn = lastTurn(before)
+      const original = before[0].layers[turn.layer].cwBinding!
+      const changed = { ...original, param1: original.param1 + 1 }
       try {
-        await rsr.setBinding({ sensorIndex: sensor.index, layer: before.layer, direction: 'cw', binding: changed })
-        const after = await read()
-        expect(after.cwBinding).toMatchObject(changed)
-        expect(after.ccwBinding).toEqual(before.ccwBinding)
+        await writeEncoderBinding(api, turn, layerCount(), changed)
+        const after = await loadEncoders(api)
+        expect(after[0].layers[turn.layer].cwBinding).toEqual(changed)
+        expect(after[0].layers[turn.layer].ccwBinding).toEqual(before[0].layers[turn.layer].ccwBinding)
+        expect(after[0].states?.[turn.layer].cw).toMatchObject({ written: true, unsaved: true })
       } finally {
-        await rsr.setBinding({ sensorIndex: sensor.index, layer: before.layer, direction: 'cw', binding: original })
+        await api.discard(DAX_ENCODER_IDENTIFIER)
       }
-      expect(await read()).toEqual(before)
+      expect(await loadEncoders(api)).toEqual(before)
     })
+
+    it.runIf(flashWrites)('keeps a saved encoder binding across a restart, and drops what was not saved', async ({ skip }) => {
+      need(skip, DAX_ENCODER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER, DAX_SYSTEM_IDENTIFIER)
+      if (!restart) return skip()
+      const before = await loadEncoders(encoderApi(session))
+      const turn = lastTurn(before)
+      const found = await encoderSlotListed(turn)
+      const original = before[0].layers[turn.layer]
+      const changed = { ...original.cwBinding!, param1: original.cwBinding!.param1 + 1 }
+      try {
+        await writeEncoderBinding(encoderApi(session), turn, layerCount(), changed)
+        await encoderApi(session).save(DAX_ENCODER_IDENTIFIER)
+        // Left unsaved, so the restart is seen to happen: it must be gone afterwards.
+        await writeEncoderBinding(encoderApi(session), { ...turn, direction: 'ccw' }, layerCount(), { ...original.ccwBinding!, tapMs: original.ccwBinding!.tapMs + 1 })
+        await restartKeyboard()
+        const restarted = await loadEncoders(encoderApi(session))
+        expect(restarted[0].layers[turn.layer]).toEqual({ ...original, cwBinding: changed })
+        expect(restarted[0].states?.[turn.layer].cw).toMatchObject({ written: true, unsaved: false })
+      } finally {
+        await restoreEncoderSlot(found)
+      }
+      // A reboot waits up to 5 s for the port to go and 60 s for the keyboard to come back.
+    }, 90_000)
 
     it('applies a pointer setting at once, reports it as unsaved, and reverts it on discard', async ({ skip }) => {
       need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
@@ -479,7 +516,13 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         )
       const declaredShape = ({ settings }: FakeSettingsOwner) =>
         shape(settings.map(({ key, kind, slots, readOnly, min, max }) => ({ key, kind, slots, readOnly: readOnly ?? false, min: min ?? 0, max: max ?? 0 })))
-      for (const declared of [trackballSettings, pointerSettings(model.keymap.layers.length), dax6GestureSettings(model.behaviors)]) {
+      // The counts come from the keyboard, so daxs (one encoder) and dax6 (two) are both checked.
+      const sensors = (await settingsApi().list(DAX_ENCODER_IDENTIFIER).catch(() => []))
+        .filter((setting) => setting.key === ENCODER_SENSOR_NAME_KEY)
+        .map((setting) => new TextDecoder().decode(setting.value))
+      const encoders = session.subsystemIdentifiers.includes(DAX_ENCODER_IDENTIFIER) ? [encoderSettings({ sensors, layerCount: layerCount() })] : []
+      if (encoders.length > 0) expect(sensors.length).toBeGreaterThan(0)
+      for (const declared of [trackballSettings, pointerSettings(layerCount()), ...encoders, dax6GestureSettings(model.behaviors)]) {
         expect(listedShape(await settingsApi().list(declared.owner))).toEqual(declaredShape(declared))
       }
     })

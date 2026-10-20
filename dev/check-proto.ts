@@ -12,7 +12,6 @@ if (!workspace) throw new Error('usage: tsx dev/check-proto.ts <firmware workspa
 /** Where each vendored directory comes from: the upstream checkout in the workspace, and the path in it. */
 const SOURCES = [
   { vendored: 'zmk-studio', repository: 'modules/msgs/zmk-studio-messages', path: 'proto/zmk' },
-  { vendored: 'modules/cormoran/rsr', repository: 'zmk-behavior-runtime-sensor-rotate', path: 'proto/cormoran/rsr' },
   { vendored: 'modules/dax/combo', repository: 'zmk-dax-modules', path: 'proto/dax/combo' },
   { vendored: 'modules/dax/system', repository: 'zmk-dax-modules', path: 'proto/dax/system' },
   { vendored: 'modules/dax/settings', repository: 'zmk-dax-modules', path: 'proto/dax/settings' },

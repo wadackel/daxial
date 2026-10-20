@@ -1,10 +1,11 @@
 import { clone, create } from '@bufbuild/protobuf'
-import { type EncoderModel, type KeyboardModel, loadKeyboard } from '../device/model'
+import { encoderSettings, type KeyboardModel, loadEncoders, loadKeyboard } from '../device/model'
 import { DeviceSession } from '../device/session'
 import { BehaviorBindingSchema, type Keymap, KeymapSchema } from '../gen/keymap_pb.js'
 import type { BindingValue } from '../keymap/params'
 import { ConnectCancelled, type Transport } from '../rpc/transport'
-import type { RsrBindingTarget } from '../subsystems/rsr'
+import { DAX_ENCODER_IDENTIFIER, type EncoderBinding, type EncoderTurn, resetEncoderBinding, writeEncoderBinding } from '../subsystems/dax-encoder'
+import type { DaxSettingsApi } from '../subsystems/dax-settings'
 import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { FEATURE_CHANGES, FEATURE_RELEASE, forgetReads, macroApi } from './features'
 
@@ -278,7 +279,11 @@ export class KeyboardStore {
       this.patchKeyboard({ savedKeymap: keyboard.keymap })
       // Only what this visit edited: a save also fixes a feature's current values in flash, where
       // they would outlive a later change to the firmware's defaults.
-      await this.settleFeatures([...this.pendingParts.keys()], (changes) => changes.save(session))
+      try {
+        await this.settleFeatures([...this.pendingParts.keys()], (changes) => changes.save(session))
+      } finally {
+        await this.rereadEncoders(session)
+      }
     })
   }
 
@@ -297,7 +302,11 @@ export class KeyboardStore {
       this.patchKeyboard({ savedKeymap: restored })
       // Every feature the keyboard has: edits left by an earlier visit are still on it, and the
       // firmware does not tell whether trackball or combo edits are waiting.
-      await this.settleFeatures(keyboard.subsystems, (changes) => changes.discard(session))
+      try {
+        await this.settleFeatures(keyboard.subsystems, (changes) => changes.discard(session))
+      } finally {
+        await this.rereadEncoders(session)
+      }
       if (stuck.length > 0) {
         throw new Error(
           `The firmware cannot clear a layer name once set, so ${stuck.join(', ')} stays until you save it or restart the keyboard.`,
@@ -306,26 +315,36 @@ export class KeyboardStore {
     })
   }
 
-  /** Written to flash by the firmware at once; there is nothing to save or discard afterwards. */
-  setEncoderBinding(target: RsrBindingTarget): Promise<void> {
+  /** Applies at once and waits for Save, like every dax setting. */
+  setEncoderBinding(turn: EncoderTurn, binding: EncoderBinding): Promise<void> {
+    return this.changeEncoders((api, layerCount) => writeEncoderBinding(api, turn, layerCount, binding))
+  }
+
+  /** Back to the keymap's binding for the turn, until Discard. */
+  resetEncoderBinding(turn: EncoderTurn): Promise<void> {
+    return this.changeEncoders((api, layerCount) => resetEncoderBinding(api, turn, layerCount))
+  }
+
+  private changeEncoders(change: (api: DaxSettingsApi, layerCount: number) => Promise<void>): Promise<void> {
     return this.run(async (session, keyboard) => {
-      const { rsr } = session
-      if (!rsr || !keyboard.encoders) throw new Error('This keyboard has no runtime encoder bindings.')
-      const reread = async () => {
-        const layers = await rsr.getAllLayerBindings(target.sensorIndex)
-        const encoders: EncoderModel[] = keyboard.encoders!.map((encoder) =>
-          encoder.sensor.index === target.sensorIndex ? { ...encoder, layers } : encoder,
-        )
-        this.patchKeyboard({ encoders })
-      }
+      const api = encoderSettings(session)
+      const layerCount = keyboard.encoders?.[0]?.layers.length
+      if (!api || !layerCount) throw new Error('This keyboard has no runtime encoder bindings.')
       try {
-        await rsr.setBinding(target)
-      } catch (error) {
-        await reread().catch(() => undefined)
-        throw error
+        await change(api, layerCount)
+        this.markPending(DAX_ENCODER_IDENTIFIER)
+      } finally {
+        // Refused or not: the screen shows what the keyboard holds.
+        await this.rereadEncoders(session)
       }
-      await reread()
     })
+  }
+
+  /** The encoders are part of the keyboard the store keeps, so a feature's settle does not reach them. */
+  private async rereadEncoders(session: DeviceSession): Promise<void> {
+    if (!this.state.keyboard?.encoders) return
+    const encoders = await loadEncoders(session).catch(() => undefined)
+    if (encoders && this.session === session) this.patchKeyboard({ encoders })
   }
 
   /** Operations run one at a time, each against the state the previous one left. */
