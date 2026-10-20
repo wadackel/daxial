@@ -37,7 +37,7 @@ async function connect() {
         const { subsystemIndex, payload } = subsystem.value.requestType.value
         if (subsystemIndex !== settings) continue
         const { requestType } = fromBinary(daxSettings.RequestSchema, payload)
-        if (!('owner' in requestType.value!) || requestType.value.owner !== DAX_ENCODER_IDENTIFIER) requests++
+        if (!requestType.value || !('owner' in requestType.value) || requestType.value.owner !== DAX_ENCODER_IDENTIFIER) requests++
       }
       await forward.write(chunk)
     },

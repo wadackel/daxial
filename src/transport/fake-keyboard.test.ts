@@ -1,10 +1,10 @@
-import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
 import { describe, expect, it } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { describeKeyboard, FEATURE_SUBSYSTEMS } from '../../test/keyboard-scenarios'
 import { loadKeyboard } from '../device/model'
 import { DeviceSession } from '../device/session'
 import { type DeviceSnapshot, fromSnapshot, toSnapshot } from '../device/snapshot'
+import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
 import { DAX_SYSTEM_IDENTIFIER, DaxSystemApi, RebootMode } from '../subsystems/dax-system'
 import { defaultFakeSubsystems } from '../subsystems/fakes'
 import { dax6MacroDefaults } from '../subsystems/dax-macro-fake'

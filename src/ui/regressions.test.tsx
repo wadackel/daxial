@@ -251,6 +251,36 @@ describe('arrow keys outside the keymap', () => {
     expect(screen.getByRole('button', { name: /^Left encoder, Layer 1, Counterclockwise/ }).getAttribute('aria-pressed')).toBe('true')
   })
 
+  it('passes over a turn the keymap sets when moving up and down', async () => {
+    // Layer 2 binds the left encoder to a behavior the app cannot edit.
+    const model = fromSnapshot(snapshot as DeviceSnapshot)
+    model.encoders![0].layers[2] = { layer: 2 }
+    const user = userEvent.setup()
+    render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(model) }]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await user.click(await screen.findByRole('tab', { name: 'Encoders' }))
+    expect(screen.getAllByText('Set in the keymap')).toHaveLength(2)
+    await user.click(await screen.findByRole('button', { name: /^Left encoder, Layer 1, Clockwise/ }))
+    await user.keyboard('{ArrowDown}')
+    expect(screen.getByRole('button', { name: /^Left encoder, Layer 3, Clockwise/ }).getAttribute('aria-pressed')).toBe('true')
+  })
+
+  it('drops a refused hold time when the turn is reset, though its value did not change', async () => {
+    const user = await connect('Encoders')
+    await user.click(await screen.findByRole('button', { name: /^Left encoder, Layer 3, Clockwise/ }))
+    // Something written that leaves the hold time as it was, so the turn offers a reset.
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Runtime Macro')
+    await screen.findByRole('button', { name: 'Reset' })
+    const hold = screen.getByRole('spinbutton', { name: 'Hold time' })
+    await user.clear(hold)
+    await user.type(hold, '5000')
+    await user.tab()
+    expect(hold).toHaveProperty('value', '5000')
+    await user.click(screen.getByRole('button', { name: 'Reset' }))
+    await vi.waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Hold time' })).toHaveProperty('value', '20'))
+    expect(screen.getByRole('spinbutton', { name: 'Hold time' }).getAttribute('aria-invalid')).toBe('false')
+  })
+
   it('walks along a row of keys before leaving it', async () => {
     const user = await connect()
     await user.click(key('Key 5: T'))

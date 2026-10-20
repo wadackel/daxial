@@ -93,10 +93,13 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
             const at = cells.indexOf(event.target)
             // Left and right stay within the row.
             if ((step === -1 && at % 2 === 0) || (step === 1 && at % 2 === 1)) return
-            const next = cells[at + step]
+            // A turn the keymap sets cannot be chosen: up and down pass over it, left and right stop.
+            let target = at + step
+            while (Math.abs(step) === 2 && cells[target] && !(cells[target] instanceof HTMLButtonElement)) target += step
+            const next = cells[target]
             // At the last row there is nowhere to go, and the panel must not scroll instead.
             event.preventDefault()
-            if (!next) return
+            if (!(next instanceof HTMLButtonElement)) return
             next.focus()
             next.click()
           }}

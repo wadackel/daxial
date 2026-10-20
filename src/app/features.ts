@@ -1,4 +1,4 @@
-import { encoderSettings } from '../device/model'
+import { encoderSettingsApi } from '../device/model'
 import type { DeviceSession } from '../device/session'
 import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
 import { DAX_GESTURE_IDENTIFIER, DaxGestureApi } from '../subsystems/dax-gesture'
@@ -21,7 +21,7 @@ export const sensorSettings = (session: DeviceSession) => {
 }
 
 export const encoderApi = (session: DeviceSession) => {
-  const api = encoderSettings(session)
+  const api = encoderSettingsApi(session)
   if (!api) throw new Error('This keyboard has no runtime encoder bindings.')
   return api
 }

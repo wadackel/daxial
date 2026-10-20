@@ -228,13 +228,6 @@
   .cell .warn{color:#b3261e;font-weight:600}
   .cell.on .warn{color:#fff}
   .cell.on{background:#5b5bd6;color:#fff;box-shadow:0 6px 16px rgba(91,91,214,.3)}
-  .draft-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .draft-tile{display:flex;flex-direction:column;gap:4px;min-width:0;padding:11px 12px;border-radius:6px;background:#f7f8fa}
-  .draft-tile.on{background:#fff;box-shadow:0 0 0 2px #5b5bd6}
-  .draft-label{font-size:11px;font-weight:700;color:#646a7a}
-  .draft-tile.on .draft-label{color:#5b5bd6}
-  .draft-value{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:13px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .draft-held{font-size:12px;color:#646a7a}
   .preview{display:grid;grid-template-columns:auto auto auto;align-items:center;gap:10px;padding:12px;border-radius:6px;background:#fff}
   .preview-box{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:600;color:#646a7a}
   .preview-axis{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:8px;fill:#646a7a}

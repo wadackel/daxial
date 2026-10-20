@@ -1,5 +1,5 @@
 import type { KeyboardModel } from '../device/model'
-import { DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, ENCODER_MAX_TAP_MS, ENCODER_SENSOR_NAME_KEY, type EncoderModel, decodeEncoderBinding, encodeEncoderBinding } from './dax-encoder'
+import { DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, ENCODER_MAX_TAP_MS, ENCODER_SENSOR_NAME_KEY, type EncoderModel, decodeEncoderBinding, encodeEncoderBinding, isEncoderOnlyBehavior } from './dax-encoder'
 import { createFakeDaxGesture, dax6GestureSettings } from './dax-gesture-fake'
 import { createFakeDaxMacro, type FakeMacroDefault } from './dax-macro-fake'
 import { DAX_POINTER_IDENTIFIER, POINTER_KEYS, POINTER_NAME_KEY } from './dax-pointer'
@@ -103,7 +103,7 @@ export function defaultFakeSubsystems(seed: KeyboardModel, { macroDefaults }: { 
   ]
   const layerCount = seed.keymap.layers.length + seed.keymap.availableLayers
   // Sensor behaviors play only from a layer's sensor-bindings; a step cannot press one.
-  const presses = new Set(seed.behaviors.filter((behavior) => !/^(rsr|dax_enc)_/.test(behavior.displayName)).map((behavior) => behavior.id))
+  const presses = new Set(seed.behaviors.filter((behavior) => !isEncoderOnlyBehavior(behavior.displayName)).map((behavior) => behavior.id))
   const encoders = seed.encoders
     ? [encoderSettings({ sensors: seed.encoders.map((encoder) => encoder.sensor.name), layerCount, seed: seed.encoders, playable: (id) => presses.has(id) })]
     : []

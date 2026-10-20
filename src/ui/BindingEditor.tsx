@@ -15,6 +15,7 @@ import type { LayerLabel } from './context'
 import { KeycodePicker } from './KeycodePicker'
 import { NumberField } from './kit'
 import { humanize } from './text'
+import { isEncoderOnlyBehavior } from '../subsystems/dax-encoder'
 
 interface Props {
   value: BindingValue
@@ -23,8 +24,6 @@ interface Props {
   /** The macros a key can play, by slot. Without it a macro is picked by its number. */
   macros?: MacroName[]
   disabled?: boolean
-  /** Number fields update on every keystroke; for callers that hold a draft rather than writing through. */
-  liveNumbers?: boolean
   onChange(binding: BindingValue): void
 }
 
@@ -34,7 +33,6 @@ const of = (descriptors: ParamDescriptor[], kind: ParamDescriptor['valueType']['
 export { NumberField }
 
 function DescribedParam(props: {
-  live?: boolean
   title: string
   /** Show `title` rather than the name the firmware gives the parameter. */
   named?: boolean
@@ -122,7 +120,6 @@ function DescribedParam(props: {
             min={range.min}
             max={range.max}
             disabled={props.disabled}
-            live={props.live}
             onCommit={props.onChange}
           />
         )
@@ -137,30 +134,25 @@ function DescribedParam(props: {
   )
 }
 
-function TwoAxisParam(props: { kind: TwoAxisKind; value: number; disabled?: boolean; live?: boolean; onChange(value: number): void }) {
+function TwoAxisParam(props: { kind: TwoAxisKind; value: number; disabled?: boolean; onChange(value: number): void }) {
   const { x, y } = decodeTwoAxis(props.value)
   return (
     <div className="two">
-      <NumberField label="Sideways" hint="Right is positive" value={x} min={-32768} max={32767} disabled={props.disabled} live={props.live} onCommit={(next) => props.onChange(encodeTwoAxis({ x: next, y }))} />
-      <NumberField label="Up and down" hint={`${props.kind.positiveY === 'up' ? 'Up' : 'Down'} is positive`} value={y} min={-32768} max={32767} disabled={props.disabled} live={props.live} onCommit={(next) => props.onChange(encodeTwoAxis({ x, y: next }))} />
+      <NumberField label="Sideways" hint="Right is positive" value={x} min={-32768} max={32767} disabled={props.disabled} onCommit={(next) => props.onChange(encodeTwoAxis({ x: next, y }))} />
+      <NumberField label="Up and down" hint={`${props.kind.positiveY === 'up' ? 'Up' : 'Down'} is positive`} value={y} min={-32768} max={32767} disabled={props.disabled} onCommit={(next) => props.onChange(encodeTwoAxis({ x, y: next }))} />
     </div>
   )
 }
 
-/**
- * Encoder behaviors carry no display name, and by convention are named `dax_enc_*` (zmk-dax-modules)
- * or `rsr_*` (cormoran's runtime sensor rotate, still in the dax6 fixture).
- */
-const isEncoderOnly = (displayName: string) => /^(dax_enc|rsr)_/.test(displayName)
 
-export function BindingEditor({ value, behaviors, layers, macros, disabled, liveNumbers, onChange }: Props) {
+export function BindingEditor({ value, behaviors, layers, macros, disabled, onChange }: Props) {
   const behaviorFieldId = useId()
   const context = { layerIds: layers.map((layer) => layer.id) }
   const behavior = behaviors.find((candidate) => candidate.id === value.behaviorId)
   // The firmware tells nothing apart about a behavior that only an encoder turn can run, and bound
   // anywhere else it does nothing. The one already chosen stays, so the select can show it.
   const sorted = behaviors
-    .filter((candidate) => !isEncoderOnly(candidate.displayName) || candidate.id === value.behaviorId)
+    .filter((candidate) => !isEncoderOnlyBehavior(candidate.displayName) || candidate.id === value.behaviorId)
     .sort((a, b) => humanize(a.displayName).localeCompare(humanize(b.displayName)))
 
   const change = (next: BindingValue) => {
@@ -207,7 +199,6 @@ export function BindingEditor({ value, behaviors, layers, macros, disabled, live
           min={0}
           max={0xffffffff}
           disabled={disabled}
-          live={liveNumbers}
           onCommit={(next) => change({ ...value, [slot]: next >>> 0 })}
         />
       )
@@ -222,7 +213,6 @@ export function BindingEditor({ value, behaviors, layers, macros, disabled, live
         layers={layers}
         macros={macros}
         disabled={disabled}
-        live={liveNumbers}
         onChange={(next) => change({ ...value, [slot]: next })}
       />
     )
@@ -250,7 +240,7 @@ export function BindingEditor({ value, behaviors, layers, macros, disabled, live
         </select>
       </div>
       {twoAxis ? (
-        <TwoAxisParam kind={twoAxis} value={value.param1} disabled={disabled} live={liveNumbers} onChange={(param1) => change({ ...value, param1 })} />
+        <TwoAxisParam kind={twoAxis} value={value.param1} disabled={disabled} onChange={(param1) => change({ ...value, param1 })} />
       ) : (
         editors && (
           <>

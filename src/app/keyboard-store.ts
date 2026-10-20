@@ -1,5 +1,5 @@
 import { clone, create } from '@bufbuild/protobuf'
-import { encoderSettings, type KeyboardModel, loadEncoders, loadKeyboard } from '../device/model'
+import { encoderSettingsApi, type KeyboardModel, loadEncoders, loadKeyboard } from '../device/model'
 import { DeviceSession } from '../device/session'
 import { BehaviorBindingSchema, type Keymap, KeymapSchema } from '../gen/keymap_pb.js'
 import type { BindingValue } from '../keymap/params'
@@ -321,13 +321,15 @@ export class KeyboardStore {
   }
 
   /** Back to the keymap's binding for the turn, until Discard. */
-  resetEncoderBinding(turn: EncoderTurn): Promise<void> {
-    return this.changeEncoders((api, layerCount) => resetEncoderBinding(api, turn, layerCount))
+  async resetEncoderBinding(turn: EncoderTurn): Promise<void> {
+    await this.changeEncoders((api, layerCount) => resetEncoderBinding(api, turn, layerCount))
+    // A field left holding a refused number shows the keymap's value again, changed or not.
+    this.bumpRevision()
   }
 
   private changeEncoders(change: (api: DaxSettingsApi, layerCount: number) => Promise<void>): Promise<void> {
     return this.run(async (session, keyboard) => {
-      const api = encoderSettings(session)
+      const api = encoderSettingsApi(session)
       const layerCount = keyboard.encoders?.[0]?.layers.length
       if (!api || !layerCount) throw new Error('This keyboard has no runtime encoder bindings.')
       try {

@@ -153,8 +153,6 @@ interface NumberFieldProps {
   defaultValue?: number | null
   hint?: ReactNode
   disabled?: boolean
-  /** Commit every valid keystroke instead of waiting for blur or Enter. */
-  live?: boolean
   onCommit(value: number): void
 }
 
@@ -163,11 +161,9 @@ interface NumberFieldProps {
  * out of range stays with its reason; one the keyboard normalizes is replaced by the real value.
  * Shift with Up or Down steps by ten; Escape puts the real value back.
  */
-export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, live, onCommit }: NumberFieldProps) {
+export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, onCommit }: NumberFieldProps) {
   const id = useId()
   const [typed, setTyped] = useState<string | null>(null)
-  // A live field has already passed on what was typed, so the value to go back to is the one the edit began with.
-  const before = useRef(value)
   const [focused, setFocused] = useState(false)
   // A value that changes from outside, or a save, discard or reset, replaces whatever was left in the field.
   const epoch = useContext(FieldEpoch)
@@ -189,7 +185,6 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
     const from = parse(typed ?? String(value)) ?? value
     const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, from + by))
     setTyped(String(next))
-    if (live) commit(String(next))
   }
   const changed = defaultValue !== undefined && defaultValue !== null && defaultValue !== value
   const invalid = typed !== null && parse(typed) === null
@@ -207,40 +202,25 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
           value={typed ?? String(value)}
           disabled={disabled}
           aria-invalid={invalid}
-          onFocus={() => {
-            setFocused(true)
-            // Nothing typed yet: the field goes on showing the real value, and follows it if it changes.
-            if (typed === null) before.current = value
-          }}
-          onChange={(event) => {
-            if (typed === null) before.current = value
-            setTyped(event.target.value)
-            if (!live) return
-            // What is in use always matches a number the field accepts: while the text is refused,
-            // that is the value the edit began with, never the last digits that happened to fit.
-            commit(parse(event.target.value) === null ? String(before.current) : event.target.value)
-          }}
+          onFocus={() => setFocused(true)}
+          onChange={(event) => setTyped(event.target.value)}
           onBlur={(event) => {
             setFocused(false)
             // A number that cannot be sent stays, with its reason, until it is fixed or Escape drops it.
-            // An emptied field is an edit given up, and gets its value back. So does a live field: its
-            // last good keystroke is already in use, and the field must show what is in use.
-            if (!live && parse(event.target.value) === null && event.target.value.trim() !== '') return
+            // An emptied field is an edit given up, and gets its value back.
+            if (parse(event.target.value) === null && event.target.value.trim() !== '') return
             setTyped(null)
-            if (!live) commit(event.target.value)
+            commit(event.target.value)
           }}
           onKeyDown={(event) => {
             // Enter applies in place: the focus stays where the user is working. With nothing typed
             // left over, the field shows the real value again, so a later discard or a value the
             // keyboard adjusted is what the user sees, and leaving the field writes nothing.
-            if (event.key === 'Enter' && !live && parse(event.currentTarget.value) !== null) {
+            if (event.key === 'Enter' && parse(event.currentTarget.value) !== null) {
               commit(event.currentTarget.value)
               setTyped(null)
             }
-            if (event.key === 'Escape') {
-              if (live) commit(String(before.current))
-              setTyped(null)
-            }
+            if (event.key === 'Escape') setTyped(null)
             // The browser steps by one on its own; Shift makes it ten.
             if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
               event.preventDefault()

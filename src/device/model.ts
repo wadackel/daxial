@@ -17,13 +17,13 @@ export interface KeyboardModel {
 }
 
 /** Null when the firmware has no dax encoder bindings. */
-export const encoderSettings = (session: DeviceSession): DaxSettingsApi | null => {
+export const encoderSettingsApi = (session: DeviceSession): DaxSettingsApi | null => {
   const channel = session.subsystem(DAX_SETTINGS_IDENTIFIER)
   return channel && session.subsystemIndex(DAX_ENCODER_IDENTIFIER) !== null ? new DaxSettingsApi(channel) : null
 }
 
 export async function loadEncoders(session: DeviceSession): Promise<EncoderModel[] | null> {
-  const api = encoderSettings(session)
+  const api = encoderSettingsApi(session)
   return api ? listEncoders(api) : null
 }
 
