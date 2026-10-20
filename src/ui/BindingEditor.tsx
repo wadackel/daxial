@@ -11,11 +11,11 @@ import {
 import { decodeTwoAxis, encodeTwoAxis, type TwoAxisKind, twoAxisKind } from '../keymap/two-axis'
 import type { MacroName } from '../app/keyboard-store'
 import { isMacroSlot, macroLabel } from '../keymap/describe'
+import { isEncoderOnlyBehavior } from '../subsystems/dax-encoder'
 import type { LayerLabel } from './context'
 import { KeycodePicker } from './KeycodePicker'
 import { NumberField } from './kit'
 import { humanize } from './text'
-import { isEncoderOnlyBehavior } from '../subsystems/dax-encoder'
 
 interface Props {
   value: BindingValue
@@ -143,7 +143,6 @@ function TwoAxisParam(props: { kind: TwoAxisKind; value: number; disabled?: bool
     </div>
   )
 }
-
 
 export function BindingEditor({ value, behaviors, layers, macros, disabled, onChange }: Props) {
   const behaviorFieldId = useId()

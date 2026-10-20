@@ -123,8 +123,8 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   every panel that scrolls is `position: relative` (see `index.css`). After a change, check
   `document.documentElement.scrollHeight === innerHeight` with a long inspector open.
 - **Arrows work where there is a list or a grid**: Up and Down in a `Rail` select the neighbor,
-  and the encoder table moves by cell. On the keymap they move across keys except while the focus
-  is in the rail.
+  and the encoder table moves by cell, Up and Down passing over a turn the keymap sets. On the
+  keymap they move across keys except while the focus is in the rail.
 
 ## Verifying a change
 
