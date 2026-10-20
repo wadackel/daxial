@@ -1,6 +1,5 @@
 import { type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react'
 import { FieldEpoch } from './field-epoch'
-import { ResetIcon } from './icons'
 import type { LayerLabel } from './context'
 
 /**
@@ -141,21 +140,6 @@ export function UndoToast(props: { removed: Removed | null; revision: number; di
         </div>
       )}
     </div>
-  )
-}
-
-/** Back to what the firmware was built with. The keyboard stores a reset at once, so it asks first. */
-export function ResetButton(props: { disabled: boolean; onConfirm(): void }) {
-  return (
-    <ConfirmButton
-      label="Reset"
-      confirmLabel="Reset for good"
-      className="btn sm ghost"
-      description="Back to the values the firmware ships with. Stored for good as soon as it is written. Discard does not undo it."
-      icon={<ResetIcon size={14} />}
-      disabled={props.disabled}
-      onConfirm={props.onConfirm}
-    />
   )
 }
 

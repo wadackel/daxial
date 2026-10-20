@@ -1,11 +1,11 @@
 import { trackballApi as api } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
+import { DAX_POINTER_IDENTIFIER, listProcessors, type Processor, type ProcessorSetting, type ProcessorSettings, resetProcessor, writeProcessor } from '../subsystems/dax-pointer'
 import { hasSensorSettings } from '../subsystems/dax-trackball'
-import { type Processor, type ProcessorSetting, type ProcessorSettings, RIP_IDENTIFIER } from '../subsystems/rip'
 import { layerLabels } from './context'
-import { ArrowIcon } from './icons'
-import { LayerPicker, NumberField, ResetButton, ScreenHead, Section, SelectField, Switch } from './kit'
+import { ArrowIcon, ResetIcon } from './icons'
+import { LayerPicker, NumberField, ScreenHead, Section, SelectField, Switch } from './kit'
 import { SensorSettings } from './SensorSettings'
 import { SENSOR_MOVE, sentAs } from './trackball-preview'
 import { useDeviceData } from './use-device-data'
@@ -17,7 +17,7 @@ interface Props {
   revision: number
 }
 
-const loadProcessors = (session: DeviceSession) => api(session).listProcessors()
+const loadProcessors = (session: DeviceSession) => listProcessors(api(session))
 
 /** Three significant digits below a thousand, so a small ratio still reads as a number: 1/3000 is ×0.000333. */
 const ratio = (processor: Processor) => {
@@ -90,16 +90,16 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
     )
   }
 
-  const change = <K extends ProcessorSetting>(id: number, setting: K, value: ProcessorSettings[K]) =>
+  const change = <K extends ProcessorSetting>(slot: number, setting: K, value: ProcessorSettings[K]) =>
     write(async (session) => {
-      await api(session).set(id, setting, value)
-      store.markPending(RIP_IDENTIFIER, String(id))
+      await writeProcessor(api(session), slot, setting, value)
+      store.markPending(DAX_POINTER_IDENTIFIER)
     })
-  const reset = (id: number) =>
+  const reset = (slot: number) =>
     write(async (session) => {
-      await api(session).reset(id)
-      // A reset is stored at once; the other card may still hold an edit.
-      store.clearPending(RIP_IDENTIFIER, String(id))
+      await resetProcessor(api(session), slot)
+      store.markPending(DAX_POINTER_IDENTIFIER)
+      // A field left holding a refused number shows the firmware value again, changed or not.
       store.bumpRevision()
     })
 
@@ -109,18 +109,23 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
         <ScreenHead title="Trackball">Roll the ball while you change a value. Applies at once. Save keeps it after a restart.</ScreenHead>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-x-[14px] gap-y-0">
           {processors.map((processor) => (
-            <section key={processor.id} aria-label={humanize(processor.name)} className="card !grid row-span-6 min-w-0 grid-rows-subgrid">
+            <section key={processor.slot} aria-label={humanize(processor.name)} className="card !grid row-span-6 min-w-0 grid-rows-subgrid">
               <div className="hstack">
                 <h2>{humanize(processor.name)}</h2>
-                <span className="ml-auto">
-                  <ResetButton disabled={busy} onConfirm={() => void reset(processor.id)} />
-                </span>
+                {processor.written && (
+                  <span className="ml-auto">
+                    <button type="button" className="btn sm ghost" disabled={busy} onClick={() => void reset(processor.slot)}>
+                      <ResetIcon size={14} />
+                      Reset
+                    </button>
+                  </span>
+                )}
               </div>
 
               <Section title="Speed">
                 <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
-                  <NumberField label="Multiply by" value={processor.scaleMultiplier} min={1} max={65535} disabled={busy} onCommit={(value) => void change(processor.id, 'scaleMultiplier', value)} />
-                  <NumberField label="Divide by" value={processor.scaleDivisor} min={1} max={65535} disabled={busy} onCommit={(value) => void change(processor.id, 'scaleDivisor', value)} />
+                  <NumberField label="Multiply by" value={processor.scaleMultiplier} {...processor.ranges.scaleMultiplier} disabled={busy} onCommit={(value) => void change(processor.slot, 'scaleMultiplier', value)} />
+                  <NumberField label="Divide by" value={processor.scaleDivisor} {...processor.ranges.scaleDivisor} disabled={busy} onCommit={(value) => void change(processor.slot, 'scaleDivisor', value)} />
                   <span className="mono leading-[38px] font-semibold">= {ratio(processor)}</span>
                 </div>
               </Section>
@@ -128,11 +133,11 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
               <Section title="Direction">
                 <div className="flex flex-wrap items-center gap-3">
                   <div className="stack min-w-[220px] flex-1">
-                    <Switch label="Swap left-right with up-down" checked={processor.xySwapEnabled} disabled={busy} onChange={(value) => void change(processor.id, 'xySwapEnabled', value)} />
-                    <Switch label="Reverse left-right" checked={processor.xInvert} disabled={busy} onChange={(value) => void change(processor.id, 'xInvert', value)} />
-                    <Switch label="Reverse up-down" checked={processor.yInvert} disabled={busy} onChange={(value) => void change(processor.id, 'yInvert', value)} />
+                    <Switch label="Swap left-right with up-down" checked={processor.xySwapEnabled} disabled={busy} onChange={(value) => void change(processor.slot, 'xySwapEnabled', value)} />
+                    <Switch label="Reverse left-right" checked={processor.xInvert} disabled={busy} onChange={(value) => void change(processor.slot, 'xInvert', value)} />
+                    <Switch label="Reverse up-down" checked={processor.yInvert} disabled={busy} onChange={(value) => void change(processor.slot, 'yInvert', value)} />
                     <div className="max-w-[160px]">
-                      <NumberField label="Rotate by" unit="degrees" value={processor.rotationDegrees} min={-360} max={360} disabled={busy} onCommit={(value) => void change(processor.id, 'rotationDegrees', value)} />
+                      <NumberField label="Rotate by" unit="degrees" value={processor.rotationDegrees} {...processor.ranges.rotationDegrees} disabled={busy} onCommit={(value) => void change(processor.slot, 'rotationDegrees', value)} />
                     </div>
                   </div>
                   <DirectionPreview processor={processor} />
@@ -141,7 +146,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
               </Section>
 
               <Section title="Scrolling">
-                <Switch label="Turn movement into scrolling" checked={processor.xyToScrollEnabled} disabled={busy} onChange={(value) => void change(processor.id, 'xyToScrollEnabled', value)} />
+                <Switch label="Turn movement into scrolling" checked={processor.xyToScrollEnabled} disabled={busy} onChange={(value) => void change(processor.slot, 'xyToScrollEnabled', value)} />
               </Section>
 
               <LayerPicker
@@ -150,23 +155,23 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
                 mask={processor.activeLayers}
                 layers={layers}
                 disabled={busy}
-                onChange={(mask) => void change(processor.id, 'activeLayers', mask)}
+                onChange={(mask) => void change(processor.slot, 'activeLayers', mask)}
               />
 
               <Section title="While the ball moves">
-                <Switch label="Switch to a layer" checked={processor.tempLayerEnabled} disabled={busy} onChange={(value) => void change(processor.id, 'tempLayerEnabled', value)} />
+                <Switch label="Switch to a layer" checked={processor.tempLayerEnabled} disabled={busy} onChange={(value) => void change(processor.slot, 'tempLayerEnabled', value)} />
                 {processor.tempLayerEnabled ? (
                   <>
                     <SelectField
                       label="Layer"
                       value={processor.tempLayerLayer}
-                      options={layers.map((layer) => ({ value: layer.id, label: layer.label }))}
+                      options={layers.map((layer, position) => ({ value: position, label: layer.label }))}
                       disabled={busy}
-                      onChange={(value) => void change(processor.id, 'tempLayerLayer', value)}
+                      onChange={(value) => void change(processor.slot, 'tempLayerLayer', value)}
                     />
                     <div className="two">
-                      <NumberField label="Switch after" unit="ms" value={processor.tempLayerActivationDelayMs} min={0} max={60000} disabled={busy} onCommit={(value) => void change(processor.id, 'tempLayerActivationDelayMs', value)} />
-                      <NumberField label="Switch back after" unit="ms" value={processor.tempLayerDeactivationDelayMs} min={0} max={60000} disabled={busy} onCommit={(value) => void change(processor.id, 'tempLayerDeactivationDelayMs', value)} />
+                      <NumberField label="Switch after" unit="ms" value={processor.tempLayerActivationDelayMs} {...processor.ranges.tempLayerActivationDelayMs} disabled={busy} onCommit={(value) => void change(processor.slot, 'tempLayerActivationDelayMs', value)} />
+                      <NumberField label="Switch back after" unit="ms" value={processor.tempLayerDeactivationDelayMs} {...processor.ranges.tempLayerDeactivationDelayMs} disabled={busy} onCommit={(value) => void change(processor.slot, 'tempLayerDeactivationDelayMs', value)} />
                     </div>
                   </>
                 ) : (

@@ -1,15 +1,15 @@
 import type { DeviceSession } from '../device/session'
 import { DAX_GESTURE_IDENTIFIER, DaxGestureApi } from '../subsystems/dax-gesture'
 import { DAX_SETTINGS_IDENTIFIER, DaxSettingsApi } from '../subsystems/dax-settings'
+import { DAX_POINTER_IDENTIFIER } from '../subsystems/dax-pointer'
 import { DAX_TRACKBALL_IDENTIFIER } from '../subsystems/dax-trackball'
-import { RIP_IDENTIFIER, RipApi } from '../subsystems/rip'
 import { RUNTIME_COMBO_IDENTIFIER, RuntimeComboApi } from '../subsystems/runtime-combo'
 import { DAX_MACRO_IDENTIFIER, DaxMacroApi } from '../subsystems/dax-macro'
 
 export const trackballApi = (session: DeviceSession) => {
-  const channel = session.subsystem(RIP_IDENTIFIER)
-  if (!channel) throw new Error('This keyboard has no runtime trackball settings.')
-  return new RipApi(channel)
+  const channel = session.subsystem(DAX_SETTINGS_IDENTIFIER)
+  if (!channel || session.subsystemIndex(DAX_POINTER_IDENTIFIER) === null) throw new Error('This keyboard has no runtime trackball settings.')
+  return new DaxSettingsApi(channel)
 }
 
 export const sensorSettings = (session: DeviceSession) => {
@@ -77,9 +77,9 @@ interface FeatureChanges {
  * because Discard goes to every feature the keyboard has, edited in this visit or not.
  */
 export const FEATURE_CHANGES: Record<string, FeatureChanges> = {
-  [RIP_IDENTIFIER]: {
-    save: (session) => trackballApi(session).saveAll(),
-    discard: (session) => trackballApi(session).discardAll(),
+  [DAX_POINTER_IDENTIFIER]: {
+    save: (session) => trackballApi(session).save(DAX_POINTER_IDENTIFIER),
+    discard: (session) => trackballApi(session).discard(DAX_POINTER_IDENTIFIER),
   },
   [DAX_TRACKBALL_IDENTIFIER]: {
     save: (session) => sensorSettings(session).save(DAX_TRACKBALL_IDENTIFIER),

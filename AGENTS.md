@@ -33,10 +33,11 @@ pilot keyboard is dax6 (`wadackel/zmk-config-dax6`).
 - **Keymap edits are RAM until saved; encoder bindings hit flash on write.**
   The two must stay visibly different in the UI (immediate apply + Save/Discard
   versus a draft with an explicit "Write to keyboard").
-- **The sensor resolution and the gesture settings are RAM until saved, a reset included.** They
-  are typed dax settings, listed and written through `dax_settings` by owner and key. The keys and
-  their forms are at the top of `proto/modules/dax/settings/settings.proto`; the fake owners
-  (`trackballSettings`, `dax6GestureSettings`) follow it, and the keyboard contract compares them
+- **The sensor resolution, the pointer processors and the gesture settings are RAM until saved, a
+  reset included.** They are typed dax settings, listed and written through `dax_settings` by owner
+  and key; a pointer processor is a slot of the `dax_pointer` owner. The keys and their forms are at
+  the top of `proto/modules/dax/settings/settings.proto`; the fake owners (`trackballSettings`,
+  `pointerSettings`, `dax6GestureSettings`) follow it, and the keyboard contract compares them
   with what the keyboard lists. A refusal carries a code (`DaxSettingsError.code`), never read from
   its sentence.
 - **Combos are RAM until saved, a reset and a delete included.** Each slot is
@@ -102,9 +103,9 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
 - **Two sentences say when a change lasts**, word for word, wherever a screen says it: "Applies at
   once. Save keeps it after a restart." for edits that wait for Save, and "Stored for good as soon
   as it is written. Discard does not undo it." for the ones the keyboard stores itself.
-- **Anything Discard cannot undo asks first**, with `ConfirmButton` (`ResetButton` for a return to
-  the firmware's values). After such an action the screen calls `store.clearPending` if nothing of
-  its own is left in RAM only, so the save state does not claim changes that are already stored.
+- **Anything Discard cannot undo asks first**, with `ConfirmButton`. After such an action the
+  screen calls `store.clearPending` if nothing of its own is left in RAM only, so the save state
+  does not claim changes that are already stored.
 - **A text or number field never applies what it shows as wrong**: a refused text or number stays
   with its reason, Escape puts the real value back, and a value that changes from outside (a
   discard, a reset) replaces what was left in the field. The save shortcut first applies a field
@@ -181,13 +182,11 @@ To check something that needs a hand on the keyboard (gesture recognition, drawi
 
 Found on hardware; each has a guard or a test, so check here before "simplifying" one away.
 
-- The runtime input processor's get request leaves out `xy_swap_enabled` and
-  `xy_to_scroll_enabled`. `RipApi.listProcessors` reads processors from the list
-  notifications instead, and the fake reproduces the omission.
 - A renamed layer is not counted as unsaved and is not undone by discard; an over-long name gets
   no answer at all (`StudioApi.setLayerName`, `KeyboardStore`).
-- Layer bitmasks in the runtime input processor, the combos and the gesture profiles count layer
-  positions in keymap order, not layer ids.
+- Layer bitmasks in the pointer processors, the combos and the gesture profiles count layer
+  positions in keymap order, not layer ids. So does the layer a pointer processor holds while it
+  moves (`tempLayerLayer`).
 - Studio notifications raised while no program holds the serial port open pile up in the firmware's
   256-byte transmit buffer, and the firmware waits forever once it is full, which stops the whole
   keyboard. So the app must turn gesture events off before it lets go of the port, and a firmware

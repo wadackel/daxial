@@ -5,6 +5,7 @@ import { DeviceSession } from '../src/device/session'
 import { StudioRequestError } from '../src/rpc/studio'
 import type { Transport } from '../src/rpc/transport'
 import { DAX_GESTURE_IDENTIFIER, encodeGesture, type Gesture, type GestureDirection } from '../src/subsystems/dax-gesture'
+import { DAX_POINTER_IDENTIFIER, listProcessors, POINTER_KEYS, resetProcessor, writeProcessor } from '../src/subsystems/dax-pointer'
 import { dax6GestureSettings } from '../src/subsystems/dax-gesture-fake'
 import {
   DAX_SETTINGS_IDENTIFIER,
@@ -12,13 +13,13 @@ import {
   DaxSettingsApi,
   DaxSettingsError,
   DaxSettingsErrorCode,
+  decodeInt32,
   encodeBool,
   encodeInt32,
 } from '../src/subsystems/dax-settings'
 import type { FakeSettingsOwner } from '../src/subsystems/dax-settings-fake'
 import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER, readResolution, resetResolution, type SensorResolution, writeResolution } from '../src/subsystems/dax-trackball'
-import { trackballSettings } from '../src/subsystems/fakes'
-import { RIP_IDENTIFIER } from '../src/subsystems/rip'
+import { pointerSettings, trackballSettings } from '../src/subsystems/fakes'
 import { RSR_IDENTIFIER } from '../src/subsystems/rsr'
 import { DAX_SYSTEM_IDENTIFIER } from '../src/subsystems/dax-system'
 import { type ComboConfig, ComboSource, comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER, SlowReleaseOverride } from '../src/subsystems/runtime-combo'
@@ -43,7 +44,7 @@ export interface ScenarioOptions {
 /** Every custom subsystem the scenarios cover. */
 export const FEATURE_SUBSYSTEMS = [
   RSR_IDENTIFIER,
-  RIP_IDENTIFIER,
+  DAX_POINTER_IDENTIFIER,
   DAX_SETTINGS_IDENTIFIER,
   DAX_TRACKBALL_IDENTIFIER,
   DAX_GESTURE_IDENTIFIER,
@@ -146,6 +147,18 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       const api = sensorSettings(session)
       await (cpi.written ? writeResolution(api, cpi.value) : resetResolution(api)).catch(() => undefined)
       await api.save(DAX_TRACKBALL_IDENTIFIER).catch(() => undefined)
+    }
+
+    /** The first pointer processor's speed as listed, so a scenario can put it back as it found it. */
+    const pointerSpeed = async () =>
+      (await settingsApi().list(DAX_POINTER_IDENTIFIER)).find((setting) => setting.key === POINTER_KEYS.scaleMultiplier && setting.slot === 0)!
+
+    /** Drops what a scenario left unsaved, puts the speed back as found, and saves that. */
+    const restorePointerSpeed = async (found: DaxSetting) => {
+      const api = trackballApi(session)
+      await api.discard(DAX_POINTER_IDENTIFIER).catch(() => undefined)
+      await (found.written ? api.write(DAX_POINTER_IDENTIFIER, found.key, found.slot, found.value) : api.reset(DAX_POINTER_IDENTIFIER, found.key, found.slot)).catch(() => undefined)
+      await api.save(DAX_POINTER_IDENTIFIER).catch(() => undefined)
     }
 
     /** A gesture slot nothing was written to and that has no default, so a reset leaves it exactly as found. */
@@ -294,20 +307,62 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       expect(await read()).toEqual(before)
     })
 
-    it('applies a trackball setting at once and reverts it on discard', async ({ skip }) => {
-      need(skip, RIP_IDENTIFIER)
+    it('applies a pointer setting at once, reports it as unsaved, and reverts it on discard', async ({ skip }) => {
+      need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
       const api = trackballApi(session)
-      const processors = await api.listProcessors()
+      const processors = await listProcessors(api)
       expect(processors.length).toBeGreaterThan(0)
       const [first] = processors
       try {
-        await api.set(first.id, 'scaleMultiplier', first.scaleMultiplier + 1)
-        expect(await api.getProcessor(first.id)).toMatchObject({ scaleMultiplier: first.scaleMultiplier + 1 })
+        await writeProcessor(api, first.slot, 'scaleMultiplier', first.scaleMultiplier + 1)
+        expect((await listProcessors(api))[0]).toMatchObject({ scaleMultiplier: first.scaleMultiplier + 1, written: true })
+        expect(await pointerSpeed()).toMatchObject({ unsaved: true })
       } finally {
-        await api.discardAll()
+        await api.discard(DAX_POINTER_IDENTIFIER)
       }
-      expect(await api.getProcessor(first.id)).toMatchObject({ scaleMultiplier: first.scaleMultiplier })
+      expect(await listProcessors(api)).toEqual(processors)
+      expect(await pointerSpeed()).toMatchObject({ unsaved: false })
     })
+
+    it.runIf(flashWrites)('brings the devicetree values back on a pointer reset, and the saved edit back on discard', async ({ skip }) => {
+      need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+      const api = trackballApi(session)
+      const found = await pointerSpeed()
+      const devicetree = decodeInt32(found.defaultValue)!
+      const edited = devicetree + 1
+      try {
+        await writeProcessor(api, 0, 'scaleMultiplier', edited)
+        await api.save(DAX_POINTER_IDENTIFIER)
+        await resetProcessor(api, 0)
+        expect((await listProcessors(api))[0]).toMatchObject({ scaleMultiplier: devicetree, written: false })
+        expect(await pointerSpeed()).toMatchObject({ unsaved: true })
+        await api.discard(DAX_POINTER_IDENTIFIER)
+        expect((await listProcessors(api))[0]).toMatchObject({ scaleMultiplier: edited, written: true })
+        expect(await pointerSpeed()).toMatchObject({ unsaved: false })
+      } finally {
+        await restorePointerSpeed(found)
+      }
+    })
+
+    it.runIf(flashWrites)('keeps a saved pointer setting across a restart, and drops what was not saved', async ({ skip }) => {
+      need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER, DAX_SYSTEM_IDENTIFIER)
+      if (!restart) return skip()
+      const found = await pointerSpeed()
+      const [first] = await listProcessors(trackballApi(session))
+      const edited = first.scaleMultiplier + 1
+      try {
+        await writeProcessor(trackballApi(session), 0, 'scaleMultiplier', edited)
+        await trackballApi(session).save(DAX_POINTER_IDENTIFIER)
+        // Left unsaved, so the restart is seen to happen: it must be gone afterwards.
+        await writeProcessor(trackballApi(session), 0, 'xInvert', !first.xInvert)
+        await restartKeyboard()
+        expect((await listProcessors(trackballApi(session)))[0]).toMatchObject({ scaleMultiplier: edited, xInvert: first.xInvert })
+        expect(await pointerSpeed()).toMatchObject({ written: true, unsaved: false })
+      } finally {
+        await restorePointerSpeed(found)
+      }
+      // A reboot waits up to 5 s for the port to go and 60 s for the keyboard to come back.
+    }, 90_000)
 
     it('applies a sensor resolution at once, reports it as unsaved, and reverts it on discard', async ({ skip }) => {
       need(skip, DAX_TRACKBALL_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
@@ -409,8 +464,8 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       expect(listed.filter((setting) => setting.unsaved)).toEqual([])
     })
 
-    it('lists the trackball and gesture settings in the shape the fake declares', async ({ skip }) => {
-      need(skip, DAX_TRACKBALL_IDENTIFIER, DAX_GESTURE_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+    it('lists the trackball, pointer and gesture settings in the shape the fake declares', async ({ skip }) => {
+      need(skip, DAX_TRACKBALL_IDENTIFIER, DAX_POINTER_IDENTIFIER, DAX_GESTURE_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
       // A fake whose keys or kinds drift from the firmware would pass the scenarios above while the app breaks.
       const shape = (settings: { key: string; kind: number; slots: number; readOnly: boolean; min: number; max: number }[]) =>
         settings.toSorted((a, b) => a.key.localeCompare(b.key))
@@ -424,7 +479,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         )
       const declaredShape = ({ settings }: FakeSettingsOwner) =>
         shape(settings.map(({ key, kind, slots, readOnly, min, max }) => ({ key, kind, slots, readOnly: readOnly ?? false, min: min ?? 0, max: max ?? 0 })))
-      for (const declared of [trackballSettings, dax6GestureSettings(model.behaviors)]) {
+      for (const declared of [trackballSettings, pointerSettings(model.keymap.layers.length), dax6GestureSettings(model.behaviors)]) {
         expect(listedShape(await settingsApi().list(declared.owner))).toEqual(declaredShape(declared))
       }
     })

@@ -25,7 +25,7 @@ are drafted in the app and stored the moment they are written.
   |---|---|---|
   | Keymap | ZMK Studio itself | - |
   | Encoders | `zmk-behavior-runtime-sensor-rotate` | `cormoran_rsr` |
-  | Trackball | `zmk-module-runtime-input-processor`; the sensor CPI needs `zmk-dax-modules` | `cormoran_rip`, `dax_trackball` and `dax_settings` |
+  | Trackball | `zmk-dax-modules` | `dax_pointer`, `dax_trackball` (the sensor CPI) and `dax_settings` |
   | Gestures | `zmk-dax-modules` | `dax_gesture` and `dax_settings` |
   | Combos | `zmk-dax-modules` | `dax_combo` |
   | Macros | `zmk-dax-modules` | `dax_macro` |

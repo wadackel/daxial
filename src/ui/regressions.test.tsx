@@ -195,18 +195,19 @@ describe('found by exploratory testing', () => {
     expect(moved.getAttribute('aria-current')).toBe('true')
   })
 
-  it('has nothing left to save after the only edited trackball card is reset, and shows small ratios', async () => {
+  it('resets a trackball card to the firmware values without asking, keeps that for Save, and shows small ratios', async () => {
     const user = await connect('Trackball')
     const pointer = () => within(screen.getByRole('region', { name: 'Pointer' }))
+    expect(pointer().queryByRole('button', { name: 'Reset' })).toBeNull()
     const divisor = (await screen.findAllByRole('spinbutton', { name: 'Divide by' }))[0]
     await user.clear(divisor)
     await user.type(divisor, '3000{Enter}')
     await screen.findByText('Unsaved changes')
     expect(pointer().getByText(/×0\.000333/)).toBeDefined()
     await user.click(pointer().getByRole('button', { name: 'Reset' }))
-    await user.click(pointer().getByRole('button', { name: 'Reset for good' }))
-    await vi.waitFor(() => expect(screen.queryByText('Unsaved changes')).toBeNull())
-    expect(pointer().getByText('= ×1')).toBeDefined()
+    await vi.waitFor(() => expect(pointer().getByText('= ×1')).toBeDefined())
+    expect(pointer().queryByRole('button', { name: 'Reset' })).toBeNull()
+    expect(screen.getByText('Unsaved changes')).toBeDefined()
   })
 
   it('gives a new gesture a shape the set does not have yet, and flags two with the same shape', async () => {
@@ -261,16 +262,18 @@ describe('arrow keys outside the keymap', () => {
 describe('what is still unsaved survives a visit to another screen', () => {
   it('keeps one trackball card unsaved when the other is reset after coming back', async () => {
     const user = await connect('Trackball')
-    const divisor = (await screen.findAllByRole('spinbutton', { name: 'Divide by' }))[0]
-    await user.clear(divisor)
-    await user.type(divisor, '3{Enter}')
+    const [pointerDivisor, scrollDivisor] = await screen.findAllByRole('spinbutton', { name: 'Divide by' })
+    await user.clear(pointerDivisor)
+    await user.type(pointerDivisor, '3{Enter}')
     await screen.findByText('Unsaved changes')
+    await user.clear(scrollDivisor)
+    await user.type(scrollDivisor, '32{Enter}')
     await user.click(screen.getByRole('tab', { name: 'Keymap' }))
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
     const scroll = within(await screen.findByRole('region', { name: 'Scroll' }))
-    await user.click(scroll.getByRole('button', { name: 'Reset' }))
-    await user.click(scroll.getByRole('button', { name: 'Reset for good' }))
-    await vi.waitFor(() => expect(scroll.queryByRole('button', { name: 'Reset for good' })).toBeNull())
+    await user.click(await scroll.findByRole('button', { name: 'Reset' }))
+    await vi.waitFor(() => expect(scroll.queryByRole('button', { name: 'Reset' })).toBeNull())
+    expect(within(screen.getByRole('region', { name: 'Pointer' })).getByRole('spinbutton', { name: 'Divide by' })).toHaveProperty('value', '3')
     expect(screen.getByText('Unsaved changes')).toBeDefined()
   })
 
@@ -437,13 +440,17 @@ describe('found by the third exploratory pass', () => {
   it('drops a refused number when the card is reset, though its value did not change', async () => {
     const user = await connect('Trackball')
     const pointer = () => within(screen.getByRole('region', { name: 'Pointer' }))
-    const divisor = (await screen.findAllByRole('spinbutton', { name: 'Divide by' }))[0]
+    // Something written, so the card offers a reset.
+    const multiplier = pointer().getByRole('spinbutton', { name: 'Multiply by' })
+    await user.clear(multiplier)
+    await user.type(multiplier, '2{Enter}')
+    await pointer().findByRole('button', { name: 'Reset' })
+    const divisor = pointer().getByRole('spinbutton', { name: 'Divide by' })
     await user.clear(divisor)
     await user.type(divisor, '0{Enter}')
     await user.tab()
     expect(divisor).toHaveProperty('value', '0')
     await user.click(pointer().getByRole('button', { name: 'Reset' }))
-    await user.click(pointer().getByRole('button', { name: 'Reset for good' }))
     await vi.waitFor(() => expect(pointer().getByRole('spinbutton', { name: 'Divide by' })).toHaveProperty('value', '1'))
     expect(pointer().getByRole('spinbutton', { name: 'Divide by' }).getAttribute('aria-invalid')).toBe('false')
   })

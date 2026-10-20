@@ -5,7 +5,7 @@ import type { DeviceSession } from '../device/session'
 import { bindingKeywords, describeBinding } from '../keymap/describe'
 import type { BindingValue } from '../keymap/params'
 import { DAX_GESTURE_IDENTIFIER } from '../subsystems/dax-gesture'
-import { RIP_IDENTIFIER } from '../subsystems/rip'
+import { DAX_POINTER_IDENTIFIER } from '../subsystems/dax-pointer'
 import { isEmptyCombo, RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
 import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { CombosTab } from './CombosTab'
@@ -36,7 +36,7 @@ interface Props {
 const SCREENS = [
   { name: 'Keymap', subsystem: null, Icon: KeymapIcon },
   { name: 'Encoders', subsystem: null, Icon: EncoderIcon },
-  { name: 'Trackball', subsystem: RIP_IDENTIFIER, Icon: TrackballIcon },
+  { name: 'Trackball', subsystem: DAX_POINTER_IDENTIFIER, Icon: TrackballIcon },
   { name: 'Gestures', subsystem: DAX_GESTURE_IDENTIFIER, Icon: GestureIcon },
   { name: 'Combos', subsystem: RUNTIME_COMBO_IDENTIFIER, Icon: ComboIcon },
   { name: 'Macros', subsystem: DAX_MACRO_IDENTIFIER, Icon: MacroIcon },

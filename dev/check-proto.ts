@@ -13,7 +13,6 @@ if (!workspace) throw new Error('usage: tsx dev/check-proto.ts <firmware workspa
 const SOURCES = [
   { vendored: 'zmk-studio', repository: 'modules/msgs/zmk-studio-messages', path: 'proto/zmk' },
   { vendored: 'modules/cormoran/rsr', repository: 'zmk-behavior-runtime-sensor-rotate', path: 'proto/cormoran/rsr' },
-  { vendored: 'modules/cormoran/rip', repository: 'zmk-module-runtime-input-processor', path: 'proto/cormoran/rip' },
   { vendored: 'modules/dax/combo', repository: 'zmk-dax-modules', path: 'proto/dax/combo' },
   { vendored: 'modules/dax/system', repository: 'zmk-dax-modules', path: 'proto/dax/system' },
   { vendored: 'modules/dax/settings', repository: 'zmk-dax-modules', path: 'proto/dax/settings' },
