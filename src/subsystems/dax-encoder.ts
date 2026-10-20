@@ -52,16 +52,16 @@ export interface EncoderTurn {
 }
 
 /**
- * The slot of a turn. The number of layers is the firmware's (ZMK_KEYMAP_LAYERS_LEN), which a
- * keymap lists fewer of once a layer was removed in ZMK Studio, so it comes from the listing.
- */
-/**
  * A behavior only an encoder step can run: bound to a key it does nothing. Encoder behaviors carry
  * no display name, and by convention are named `dax_enc_*` (zmk-dax-modules) or `rsr_*`
  * (cormoran's runtime sensor rotate, still in the dax6 fixture).
  */
 export const isEncoderOnlyBehavior = (displayName: string) => /^(dax_enc|rsr)_/.test(displayName)
 
+/**
+ * The slot of a turn. The number of layers is the firmware's (ZMK_KEYMAP_LAYERS_LEN), which a
+ * keymap lists fewer of once a layer was removed in ZMK Studio, so it comes from the listing.
+ */
 export const encoderSlot = ({ sensorIndex, layer, direction }: EncoderTurn, layerCount: number) =>
   (sensorIndex * layerCount + layer) * 2 + (direction === 'cw' ? 0 : 1)
 
