@@ -79,15 +79,21 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
 
 - **Every screen is the same three parts**: a rail on the left (what you choose among), the main
   area (the thing itself) and an inspector on the right (the editor of what is selected). A
-  screen's root is `<div className="body">`. Settings that apply to everything on a screen are an
-  item in the rail, never a form under the list.
+  screen's root is `<Body>` from `src/ui/kit.tsx`. Settings that apply to everything on a screen are
+  an item in the rail, never a form under the list.
+- **A narrow window lays the side panels over the main area** instead of squeezing it: below
+  1100 px the inspector comes in from the right, and below 720 px (600 px for the keymap's layers)
+  the rail from the left. Closing one only hides it; what is selected stays selected. The buttons
+  that bring them back are in `ScreenHead`; a main area without one places `PanelToggle` itself, or
+  a narrow window leaves no way to its rail. An inspector opens again when its `selection` changes,
+  so pass a string or a number there, never an array or an object built in the render.
 - **A screen changes what it shows through the `write` that `useDeviceData` returns.** It reads the
   data again after the write, refused or not, so a screen cannot forget to. Only a request that
   changes nothing a screen reads, such as turning gesture events on, goes to `store.use` directly.
-- **Use the parts in `src/ui/kit.tsx`** (`Rail`, `Inspector`, `Section`, `NumberField`, `TextField`,
-  `Switch`, `LayerPicker`, `SelectField`, `Segmented`, `Kbd`, `EmptyNote`) and the classes in the
-  components block of `src/index.css`. One-off spacing is a Tailwind utility; a new look is a new
-  class there.
+- **Use the parts in `src/ui/kit.tsx`** (`Body`, `Rail`, `Inspector`, `ScreenHead`, `Section`,
+  `NumberField`, `TextField`, `Switch`, `LayerPicker`, `SelectField`, `Segmented`, `Kbd`,
+  `EmptyNote`) and the classes in the components block of `src/index.css`. One-off spacing is a
+  Tailwind utility; a new look is a new class there.
 - **Icons come from `src/ui/icons.tsx`** and are decorative: `aria-hidden`, no text inside. An
   icon-only button carries an `aria-label`, and a `title` that says the same.
 - **Motion only shows a state change**, in at most about 150 ms. Nothing animates in a loop.

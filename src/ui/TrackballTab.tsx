@@ -5,7 +5,7 @@ import { DAX_POINTER_IDENTIFIER, listProcessors, type Processor, type ProcessorS
 import { hasSensorSettings } from '../subsystems/dax-trackball'
 import { layerLabels } from './context'
 import { ArrowIcon, ResetIcon } from './icons'
-import { LayerPicker, NumberField, ScreenHead, Section, SelectField, Switch } from './kit'
+import { Body, LayerPicker, NumberField, ScreenHead, Section, SelectField, Switch } from './kit'
 import { SensorSettings } from './SensorSettings'
 import { SENSOR_MOVE, sentAs } from './trackball-preview'
 import { useDeviceData } from './use-device-data'
@@ -82,11 +82,11 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
 
   if (!processors || processors.length === 0) {
     return (
-      <div className="body">
+      <Body>
         <main className="panel main center">
           <p className="help">{processors ? 'This keyboard has no trackball settings to change.' : 'Reading trackball settings…'}</p>
         </main>
-      </div>
+      </Body>
     )
   }
 
@@ -104,7 +104,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
     })
 
   return (
-    <div className="body">
+    <Body>
       <main className="panel main">
         <ScreenHead title="Trackball">Roll the ball while you change a value. Applies at once. Save keeps it after a restart.</ScreenHead>
         <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-x-[14px] gap-y-0">
@@ -183,6 +183,6 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
         </div>
       </main>
       {hasSensorSettings(keyboard.subsystems) && <SensorSettings store={store} busy={busy} revision={revision} />}
-    </div>
+    </Body>
   )
 }

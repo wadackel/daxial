@@ -19,7 +19,7 @@ import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, layerLabels } from './context'
 import { GestureShape } from './GestureShape'
 import { GestureIcon, LiveViewIcon, RecognitionIcon, RecordIcon } from './icons'
-import { EmptyNote, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Switch, UndoToast } from './kit'
+import { Body, EmptyNote, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Switch, UndoToast } from './kit'
 import { walkItems } from './walk'
 import { humanize } from './text'
 import { useDeviceData } from './use-device-data'
@@ -182,7 +182,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
   const capturing = selected !== null && capture?.index === selected.index ? capture : null
 
   return (
-    <div className="body">
+    <Body>
       <Rail label="Gesture sets">
         <RailGroup title="Sets">
           {config.profiles.map((each) => (
@@ -370,6 +370,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
         (selected ? (
           <Inspector
             label="Gesture"
+            selection={selected.index}
             title={inWords(selected.gesture.pattern)}
             subtitle={`${setName} set`}
             footer={
@@ -493,6 +494,6 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
           />
         ))}
       <UndoToast removed={removed} revision={revision} disabled={busy} onDismiss={() => setRemoved(null)} />
-    </div>
+    </Body>
   )
 }

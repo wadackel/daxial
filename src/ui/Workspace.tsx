@@ -298,9 +298,9 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
           }}
         >
           {screens.map(({ name, Icon }) => (
-            <button key={name} type="button" role="tab" aria-selected={name === tab} onClick={() => setTab(name)} className={`tab ${name === tab ? 'on' : ''}`}>
+            <button key={name} type="button" role="tab" aria-selected={name === tab} onClick={() => setTab(name)} title={name} className={`tab ${name === tab ? 'on' : ''}`}>
               <Icon size={14} />
-              {name}
+              <span className="tab-label">{name}</span>
             </button>
           ))}
         </div>
@@ -318,9 +318,9 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
             {unsaved ? <i aria-hidden="true" /> : reconciled && <CheckIcon size={14} />}
             <span className="state-words">{stateWords}</span>
           </span>
-          <button type="button" disabled={!canSave} onClick={() => void store.discardChanges()} className="btn ghost">
+          <button type="button" disabled={!canSave} onClick={() => void store.discardChanges()} title="Discard" className="btn ghost discard">
             <UndoIcon size={14} />
-            Discard
+            <span className="discard-label">Discard</span>
           </button>
           <button type="button" disabled={!canSave} onClick={() => void store.saveChanges()} className="btn primary" title="Save to the keyboard (⌘S)">
             <CheckIcon size={14} />

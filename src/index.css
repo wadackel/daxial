@@ -312,10 +312,6 @@
      reference, it sits at its unscrolled spot and stretches the page. */
   .rail,.main,.insp,.ibody,.dialog,.palette .list{position:relative}
   .rail.wide{width:264px}
-  @media (max-width:1320px){.rail{width:200px}.rail.wide{width:224px}.insp{width:340px}.main{padding:22px 20px}.top{gap:12px}.tab{padding:0 8px;gap:4px}.top .btn{padding:0 10px}.top .roomy-only{display:none}}
-  /* A narrow window gives the middle what it can: the keys are the first thing to become unreadable. */
-  @media (max-width:1100px){.rail{width:164px}.rail.wide{width:196px}.insp{width:304px}.main{padding:18px 16px}.top{gap:8px;padding:0 8px 0 14px}}
-  @media (max-width:1100px){.rail.slim{width:56px;padding:18px 8px}.rail.slim .caps,.rail.slim .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rail.slim .row{justify-content:center;padding:4px 0;gap:4px}.rail.slim .row .kbd{margin:0}}
   .rail{flex:none}
   .insp{flex:none;max-width:none}
   .insp{overflow:hidden}
@@ -354,4 +350,78 @@
   @media (prefers-reduced-motion:reduce){.tab,.row,.btn,.sq,.seg button,.act,.opt,.switch,.state,.switch i{transition:none}}
   .banner{display:flex;align-items:center;gap:12px;padding:10px 14px 10px 16px;border-radius:6px;background:rgba(190,50,45,.09);color:#b3261e;font-weight:600}
   .note{padding:10px 12px;border-radius:6px;background:rgba(176,125,28,.12);color:#8a5f0c;font-size:12px;font-weight:600}
+
+  /* What a narrow window needs: the heading that wraps, the buttons that bring back a rail or an
+     inspector laid over the page (placed against the screen's root), and the words it hides. */
+  .body{position:relative}
+  .screen-head{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px 16px}
+  .screen-head .head{flex:1 1 240px}
+  .rail-toggle,.insp-toggle,.iclose{display:none}
+  .rail-toggle{position:relative}
+  .insp-toggle{margin-left:auto}
+  .screen-head > .ml-auto + .insp-toggle{margin-left:0}
+  .main.center > .rail-toggle{position:absolute;top:16px;left:16px}
+  .rail-toggle.on,.insp-toggle.on{background:rgba(91,91,214,.12);color:#5b5bd6}
+  .ihead{position:relative}
+  .iclose{position:absolute;top:16px;right:16px}
+  .tab,.top .discard{position:relative}
+
+  /* A narrower window, step by step. The keys are the first thing to become unreadable, so the
+     inspector leaves the row first and is laid over the page from the right, then the rail from the
+     left. Closing one only hides it: what is selected stays selected. The top bar needs its compact
+     form from 1320 px, not 1280: with every word in it, it wraps at 1280. */
+  @media (max-width:1320px){.rail{width:200px}.rail.wide{width:224px}.insp{width:340px}.main{padding:22px 20px}.top{gap:12px}.tab{padding:0 8px;gap:4px}.top .btn{padding:0 10px}.top .roomy-only{display:none}}
+  @media (max-width:1099px){
+    .top{gap:8px;padding:0 8px 0 14px}
+    .tab:not(.on),.top .discard{width:36px;padding:0}
+    .tab:not(.on) .tab-label,.top .discard-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+    .insp{position:absolute;top:0;right:0;bottom:0;z-index:5;width:min(360px,calc(100% - 48px));box-shadow:0 0 0 1px rgba(27,29,39,.06),0 20px 60px rgba(27,29,39,.28)}
+    .body:not([data-inspector=open]) > .insp,.insp:has(> .empty){display:none}
+    .body:has(> .insp > .ihead) .insp-toggle{display:inline-flex}
+    .iclose{display:inline-flex}
+    .ihead{padding-right:60px}
+  }
+  @media (max-width:899px){
+    .rail{width:180px}
+    .rail.wide{width:196px}
+    .main{padding:18px 16px}
+    .rail.slim{width:56px;padding:18px 8px}
+    .rail.slim .caps,.rail.slim .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+    .rail.slim .row{justify-content:center;padding:4px 0;gap:4px}
+    .rail.slim .row .kbd{margin:0}
+  }
+  /* The tabs take a row of their own, where their names fit again. */
+  @media (max-width:799px){
+    .top{padding:10px 10px 10px 14px;row-gap:10px}
+    .actions{margin-left:auto}
+    .tabs{order:3;flex-basis:100%;margin-right:0}
+    .tabs .tab,.tabs .tab:not(.on){flex:1;width:auto;padding:0 8px}
+    .tabs .tab .tab-label{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+  }
+  @media (max-width:719px){
+    .rail:not(.slim){position:absolute;top:0;left:0;bottom:0;z-index:6;width:min(280px,calc(100% - 48px));box-shadow:0 0 0 1px rgba(27,29,39,.06),0 20px 60px rgba(27,29,39,.28)}
+    .body:not([data-rail=open]) > .rail:not(.slim){display:none}
+    .body:has(> .rail:not(.slim)) .rail-toggle{display:inline-flex}
+    /* The open rail covers the corner its toggle sits in: the toggle stays above it, so it can close
+       the rail again, and the rail's top keeps clear of it. */
+    .body[data-rail=open] .rail-toggle{z-index:7}
+    .rail:not(.slim){padding-top:72px}
+  }
+  @media (max-width:639px){
+    .tabs .tab:not(.on){flex:none;width:40px;padding:0}
+    .tabs .tab:not(.on) .tab-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+    .actions .kbd{display:none}
+  }
+  @media (max-width:599px){
+    .top{gap:8px}
+    .actions{gap:2px}
+    .main{padding:16px}
+    .rail.slim{position:absolute;top:0;left:0;bottom:0;z-index:6;width:min(240px,calc(100% - 48px));padding:72px 10px 18px;box-shadow:0 0 0 1px rgba(27,29,39,.06),0 20px 60px rgba(27,29,39,.28)}
+    .rail.slim .caps,.rail.slim .lbl{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
+    .rail.slim .row{justify-content:flex-start;padding:4px 12px;gap:10px}
+    .rail.slim .row .kbd{margin-left:auto}
+    .body:not([data-rail=open]) > .rail.slim{display:none}
+    .body:has(> .rail.slim) .rail-toggle{display:inline-flex}
+    .body[data-rail=open] .rail-toggle{z-index:7}
+  }
 }

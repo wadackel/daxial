@@ -9,7 +9,7 @@ import { describeContext, type Jump, layerLabels } from './context'
 import { neighborKey, placeBlock } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { KeymapIcon } from './icons'
-import { EmptyNote, Inspector, Kbd, Rail, RailGroup, RailItem, Section, SelectField, TextField, ScreenHead } from './kit'
+import { Body, EmptyNote, Inspector, Kbd, Rail, RailGroup, RailItem, Section, SelectField, TextField, ScreenHead } from './kit'
 import { tooLongFor } from './text'
 
 interface Props {
@@ -392,7 +392,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   )
 
   return (
-    <div ref={screen} className="body">
+    <Body ref={screen}>
       <Rail label="Layers" slim>
         <RailGroup title="Layers">
           {layers.map((each, position) => (
@@ -545,6 +545,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
       {single !== null && binding && description && (
         <Inspector
           label="Key binding"
+          selection={selected.join(',')}
           title={[description.primary, description.secondary].filter(Boolean).join(' / ') || 'Nothing'}
           subtitle={`${layerLabel} · Key ${single}`}
           footer="Applies at once. Save keeps it after a restart."
@@ -614,6 +615,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
       {selected.length > 1 && (
         <Inspector
           label="Key binding"
+          selection={selected.join(',')}
           title={`${selected.length} keys selected`}
           subtitle={layerLabel}
           footer="Shift-click adds or removes a key; Esc lets go of them all. Applies at once. Save keeps it after a restart."
@@ -664,6 +666,6 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
           )}
         </Inspector>
       )}
-    </div>
+    </Body>
   )
 }

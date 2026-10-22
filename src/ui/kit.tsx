@@ -1,5 +1,6 @@
-import { type ReactNode, useContext, useEffect, useId, useRef, useState } from 'react'
+import { createContext, type ReactNode, type Ref, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { FieldEpoch } from './field-epoch'
+import { CloseIcon, InspectorPanelIcon, ListPanelIcon } from './icons'
 import type { LayerLabel } from './context'
 
 /**
@@ -431,12 +432,66 @@ export function Section(props: { title: string; action?: ReactNode; children: Re
   )
 }
 
+interface Panels {
+  rail: boolean
+  inspector: boolean
+  setRail(open: boolean): void
+  setInspector(open: boolean): void
+}
+
+const PanelsContext = createContext<Panels | null>(null)
+
+/**
+ * A screen's root. It remembers whether the rail and the inspector are open; the stylesheet lays them
+ * over the page only in a narrow window, so the state shows nowhere else.
+ */
+export function Body({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
+  const [rail, setRail] = useState(false)
+  const [inspector, setInspector] = useState(true)
+  const panels = useMemo(() => ({ rail, inspector, setRail, setInspector }), [rail, inspector])
+  return (
+    <PanelsContext value={panels}>
+      <div ref={ref} className="body" data-rail={rail ? 'open' : undefined} data-inspector={inspector ? 'open' : undefined}>
+        {children}
+      </div>
+    </PanelsContext>
+  )
+}
+
+/** Opens and closes the rail or the inspector where the narrow window lays them over the page. */
+export function PanelToggle({ side }: { side: 'rail' | 'inspector' }) {
+  const panels = useContext(PanelsContext)
+  if (!panels) return null
+  const open = side === 'rail' ? panels.rail : panels.inspector
+  const label = side === 'rail' ? 'Show the list' : 'Show the inspector'
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      title={label}
+      aria-expanded={open}
+      onClick={() => (side === 'rail' ? panels.setRail(!open) : panels.setInspector(!open))}
+      className={`btn ghost icon ${side === 'rail' ? 'rail-toggle' : 'insp-toggle'} ${open ? 'on' : ''}`}
+    >
+      {side === 'rail' ? <ListPanelIcon size={16} /> : <InspectorPanelIcon size={16} />}
+    </button>
+  )
+}
+
 /** The list on the left: what the screen lets you choose among. */
 export function Rail(props: { label: string; wide?: boolean; slim?: boolean; children: ReactNode }) {
+  const panels = useContext(PanelsContext)
+  // A row the arrows walk to is clicked too, and that click must leave a laid-over list open.
+  const walking = useRef(false)
   return (
     <nav
       aria-label={props.label}
       className={`panel rail ${props.wide ? 'wide' : ''} ${props.slim ? 'slim' : ''}`}
+      onClick={(event) => {
+        if (walking.current || !(event.target instanceof Element)) return
+        const row = event.target.closest('button.row')
+        if (row && !row.hasAttribute('aria-expanded')) panels?.setRail(false)
+      }}
       onKeyDown={(event) => {
         // Up and Down walk the list, and the selection follows the focus.
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
@@ -448,7 +503,10 @@ export function Rail(props: { label: string; wide?: boolean; slim?: boolean; chi
         event.stopPropagation()
         next.focus()
         // A row that opens something, rather than selects, waits for Enter.
-        if (!next.hasAttribute('aria-expanded')) next.click()
+        if (next.hasAttribute('aria-expanded')) return
+        walking.current = true
+        next.click()
+        walking.current = false
       }}
     >
       {props.children}
@@ -536,7 +594,15 @@ export function Inspector(props: {
   footer?: ReactNode
   /** Shown instead of the body when nothing is selected. */
   empty?: ReactNode
+  /**
+   * What is selected, as a string or a number: a new value opens a closed inspector. An array or an
+   * object built in the render would be new every time, and closing would not hold.
+   */
+  selection?: string | number
 }) {
+  const panels = useContext(PanelsContext)
+  const setInspector = panels?.setInspector
+  useEffect(() => setInspector?.(true), [props.selection, setInspector])
   return (
     <section aria-label={props.label} className="panel insp">
       {props.title === undefined ? (
@@ -546,6 +612,21 @@ export function Inspector(props: {
           <div className="ihead">
             <h2 className="text-[18px] font-bold">{props.title}</h2>
             {props.subtitle && <span>{props.subtitle}</span>}
+            {panels && (
+              <button
+                type="button"
+                aria-label="Close the inspector"
+                title="Close the inspector"
+                onClick={(event) => {
+                  panels.setInspector(false)
+                  // The focus would stay on this button, which is about to be hidden.
+                  event.currentTarget.closest('.body')?.querySelector<HTMLButtonElement>('.insp-toggle')?.focus()
+                }}
+                className="btn ghost icon iclose"
+              >
+                <CloseIcon size={16} />
+              </button>
+            )}
           </div>
           <div className="ibody">{props.children}</div>
           {props.footer && <div className="ifoot">{props.footer}</div>}
@@ -558,12 +639,14 @@ export function Inspector(props: {
 /** The main area's heading. */
 export function ScreenHead(props: { title: string; children?: ReactNode; action?: ReactNode }) {
   return (
-    <div className="hstack items-start">
+    <div className="screen-head">
+      <PanelToggle side="rail" />
       <div className="head">
         <h1>{props.title}</h1>
         {props.children && <p className="help">{props.children}</p>}
       </div>
       {props.action && <div className="ml-auto">{props.action}</div>}
+      <PanelToggle side="inspector" />
     </div>
   )
 }

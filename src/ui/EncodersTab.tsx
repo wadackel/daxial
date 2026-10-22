@@ -8,7 +8,7 @@ import { ENCODER_MAX_TAP_MS, type EncoderBinding, type EncoderTurn } from '../su
 import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
 import { BrightnessIcon, ClockwiseIcon, CounterclockwiseIcon, EncoderIcon, PointerIcon, ResetIcon, VolumeIcon, WheelIcon } from './icons'
-import { EmptyNote, Inspector, NumberField, ScreenHead } from './kit'
+import { Body, EmptyNote, Inspector, NumberField, ScreenHead } from './kit'
 
 interface Props {
   keyboard: ConnectedKeyboard
@@ -50,13 +50,13 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
 
   if (!keyboard.encoders) {
     return (
-      <div className="body">
+      <Body>
         <main className="panel main center">
           <p className="help max-w-[420px] text-center">
             This firmware has no runtime encoder bindings. Build it with the encoder behavior of zmk-dax-modules to edit them here.
           </p>
         </main>
-      </div>
+      </Body>
     )
   }
 
@@ -79,7 +79,7 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
   const selectionKey = selection ? `${selection.sensorIndex}:${selection.layer}:${selection.direction}` : ''
 
   return (
-    <div className="body">
+    <Body>
       <main className="panel main">
         <ScreenHead title="Encoders">What each turn does, layer by layer. Turns that match {layers[0].label} are greyed. Select a turn to change it.</ScreenHead>
         <div
@@ -182,6 +182,7 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
       {selection && current ? (
         <Inspector
           label="Encoder binding"
+          selection={selectionKey}
           title={phrase(describeBinding(current, context))}
           subtitle={`${sensorLabel(sensorName(selection.sensorIndex))} · ${layers.find((layer) => layer.id === selection.layer)?.label ?? ''} · ${directionLabel[selection.direction]}${currentState?.unsaved ? ' · not saved yet' : ''}`}
           footer={
@@ -238,6 +239,6 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
           }
         />
       )}
-    </div>
+    </Body>
   )
 }

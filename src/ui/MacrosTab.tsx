@@ -24,7 +24,7 @@ import {
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
 import { ClockIcon, GripIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, ResetIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
-import { EmptyNote, Inspector, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
+import { Body, EmptyNote, Inspector, NumberField, PanelToggle, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
 import { dropIndex, movedIndex } from './reorder'
 import { walkItems } from './walk'
 import { tooLongFor } from './text'
@@ -294,11 +294,11 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
 
   if (!data) {
     return (
-      <div className="body">
+      <Body>
         <main className="panel main center">
           <p className="help">Reading macros…</p>
         </main>
-      </div>
+      </Body>
     )
   }
   const { list, settings, details } = data
@@ -466,7 +466,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const step = macro && editing !== null ? steps[editing] : undefined
 
   return (
-    <div className="body">
+    <Body>
       <Rail label="Macros" wide>
         <RailGroup title={`Macros · ${list.macros.length} of ${settings.maxEntries}`}>
           {list.macros.map((each) => (
@@ -524,6 +524,8 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
 
       {!timing && !macro && (
         <main className="panel main center">
+          {/* No ScreenHead here, and a narrow window hides the rail where New macro is. */}
+          <PanelToggle side="rail" />
           <EmptyNote icon={<MacroIcon size={20} />} title="No macros yet" className="max-w-[420px] text-center">
             <span className="help">
               A macro is a list of steps, such as key taps, pauses and text, that one key plays back in order. Name one under New macro on the left to start.
@@ -710,6 +712,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
           {step && editing !== null ? (
             <Inspector
               label="Step"
+              selection={`${macro.slot}:${editing}`}
               title={`Step ${editing + 1} · ${stepWords(step, context).verb}`}
               subtitle={`${macro.summary.name}${macro.summary.unsaved ? ' · not saved yet' : ''}`}
               footer={
@@ -736,6 +739,6 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
         </>
       )}
       <UndoToast removed={removed} revision={revision} disabled={busy} onDismiss={() => setRemoved(null)} />
-    </div>
+    </Body>
   )
 }

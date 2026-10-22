@@ -18,7 +18,7 @@ import { describeContext, type Jump, layerLabels } from './context'
 import { neighborKey } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { ArrowIcon, ClockIcon, ResetIcon } from './icons'
-import { Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
+import { Body, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
 import { fitBytes, tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
 
@@ -211,7 +211,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   }
 
   return (
-    <div className="body">
+    <Body>
       <Rail label="Combos" wide>
         <RailGroup title={`Combos · ${used} of ${slots.length}`}>
           {slots.map((each, index) =>
@@ -353,6 +353,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
           <Inspector
             key={slot}
             label="Combo"
+            selection={slot}
             title={chosen > 0 ? keysText(shownKeys) : 'No keys yet'}
             subtitle={SOURCE_TEXT[source]}
             footer={
@@ -504,6 +505,6 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
           </Inspector>
         </>
       )}
-    </div>
+    </Body>
   )
 }
