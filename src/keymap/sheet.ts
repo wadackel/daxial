@@ -1,6 +1,7 @@
 import type { EncoderModel } from '../subsystems/dax-encoder'
 import type { KeyPhysicalAttrs, Layer } from '../gen/keymap_pb.js'
 import { type BindingTone, type DescribeContext, describeBinding, phraseOf } from './describe'
+import { type KeyLegend, keyLegend } from './legend'
 import { sensorLabel } from './names'
 
 export interface SheetKey {
@@ -12,9 +13,8 @@ export interface SheetKey {
   /** Degrees clockwise about a point of the sheet. */
   rotation?: { deg: number; ox: number; oy: number }
   tone: BindingTone
-  primary: string
-  secondary?: string
-  /** Font size of the primary legend. */
+  legend: KeyLegend
+  /** Font size of the large legend. */
   size: number
 }
 
@@ -33,8 +33,8 @@ export interface Sheet {
   items: (SheetKey | SheetLabel)[]
 }
 
-/** Physical layouts are in hundredths of a key. */
-const KEY_PX = 56
+/** Physical layouts are in hundredths of a key; a key is as wide as the largest one on screen. */
+const KEY_PX = 62
 const MARGIN = 32
 const TITLE_HEIGHT = 44
 const LABEL_HEIGHT = 30
@@ -99,6 +99,7 @@ export function layoutSheet(input: {
     keys.forEach((key, position) => {
       const binding = layer.bindings[position]
       const description = binding ? describeBinding(binding, context) : { primary: '?', tone: 'unknown' as const }
+      const legend = keyLegend(description)
       items.push({
         kind: 'key',
         x: originX + px(key.x),
@@ -107,9 +108,8 @@ export function layoutSheet(input: {
         h: px(key.height),
         rotation: key.r === 0 ? undefined : { deg: key.r / 100, ox: originX + px(key.rx), oy: originY + px(key.ry) },
         tone: description.tone,
-        primary: description.primary,
-        secondary: description.secondary,
-        size: legendSize(description.primary),
+        legend,
+        size: legendSize(legend.sizeAs),
       })
     })
     y += boardHeight

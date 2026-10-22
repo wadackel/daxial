@@ -32,11 +32,12 @@ describe('the keymap as one sheet', () => {
     expect(labels(layoutSheet({ ...input, encoders }), 'layer')).toContain('Layer 9')
   })
 
-  it('writes the legends the screen shows, with the hold half on a second line', () => {
-    const [tab, q] = keysOf(layoutSheet(input))
-    expect(tab).toMatchObject({ primary: 'Tab', tone: 'key', size: 13 })
-    expect(q).toMatchObject({ primary: 'Q', size: 15 })
-    expect(keysOf(layoutSheet(input))[40]).toMatchObject({ primary: 'Space', secondary: 'Shift' })
+  it('writes the legends the screen shows, with the hold half in the band', () => {
+    const sheetKeys = keysOf(layoutSheet(input))
+    expect(sheetKeys[0]).toMatchObject({ legend: { main: '⇥', sub: 'Tab' }, tone: 'key', size: 15 })
+    expect(sheetKeys[1]).toMatchObject({ legend: { main: 'Q' }, size: 15 })
+    expect(sheetKeys[40]).toMatchObject({ legend: { main: 'Space', band: { text: '⇧ Shift', layer: false } }, size: 11 })
+    expect(sheetKeys[42]).toMatchObject({ legend: { main: '↵', band: { layer: true } } })
   })
 
   it('adds what each encoder turn does on the layer', () => {
