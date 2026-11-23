@@ -64,7 +64,16 @@ export function accepts(descriptor: ParamDescriptor, value: number, context: Par
   }
 }
 
-function defaultFor(descriptor: ParamDescriptor, context: ParamContext): number {
+/** The dax macro behaviors name the parameter that holds a macro's slot "Macro". */
+export const isMacroSlot = (descriptor: ParamDescriptor) => descriptor.valueType.case === 'range' && descriptor.name === 'Macro'
+
+// ZMK's Bluetooth behavior takes 0 for Clear Selected Profile, and its "Clear" actions forget pairings
+// for good, so a parameter that falls back to a default never lands on one, whatever the order of the
+// choices the firmware lists.
+const forgetsPairing = (descriptor: ParamDescriptor) => descriptor.valueType.case === 'constant' && descriptor.name.startsWith('Clear ')
+
+function defaultFor(descriptors: ParamDescriptor[], context: ParamContext): number {
+  const descriptor = descriptors.find((candidate) => !forgetsPairing(candidate)) ?? descriptors[0]
   const type = descriptor.valueType
   switch (type.case) {
     case 'constant':
@@ -112,7 +121,7 @@ function settle(editor: ParamEditor, value: number, context: ParamContext): numb
   if (editor.kind === 'raw') return value
   if (editor.kind === 'none') return 0
   if (editor.descriptors.some((descriptor) => accepts(descriptor, value, context))) return value
-  return defaultFor(editor.descriptors[0], context)
+  return defaultFor(editor.descriptors, context)
 }
 
 /** Keeps every parameter the behavior still accepts and replaces the rest with a valid default. */
@@ -125,4 +134,53 @@ export function normalizeBinding(
   const withFirst = { behaviorId: behavior.id, param1, param2: binding.param2 }
   const param2 = settle(paramEditors(behavior, withFirst, context).param2, binding.param2, context)
   return { behaviorId: behavior.id, param1, param2 }
+}
+
+/** What a parameter is, as far as it means the same thing in every behavior that takes it. */
+type ParamMeaning = 'layer' | 'key' | 'macro'
+
+function meaningOf(editor: ParamEditor): ParamMeaning | undefined {
+  if (editor.kind !== 'described') return undefined
+  if (editor.descriptors.some((descriptor) => descriptor.valueType.case === 'layerId')) return 'layer'
+  if (editor.descriptors.some((descriptor) => descriptor.valueType.case === 'hidUsage')) return 'key'
+  if (editor.descriptors.some(isMacroSlot)) return 'macro'
+  return undefined
+}
+
+const SLOTS: ParamSlot[] = ['param1', 'param2']
+
+function pick(editor: ParamEditor, kept: Map<ParamMeaning, number>, context: ParamContext, taken?: ParamMeaning): number {
+  if (editor.kind !== 'described') return 0
+  const meaning = meaningOf(editor)
+  return (meaning !== taken && meaning !== undefined ? kept.get(meaning) : undefined) ?? defaultFor(editor.descriptors, context)
+}
+
+/**
+ * The binding a key starts from when it switches to `to`. A layer stays a layer, a key stays a key
+ * and a macro stays a macro; every other number means something of its own in each behavior (a mouse
+ * button is not a Bluetooth action), so the rest start from the new behavior's default. A key goes to
+ * the tapped half of a hold-tap, and from a hold-tap the tapped key is the one kept.
+ */
+export function switchBinding(
+  from: GetBehaviorDetailsResponse | undefined,
+  binding: BindingValue,
+  to: GetBehaviorDetailsResponse,
+  context: ParamContext,
+): BindingValue {
+  const kept = new Map<ParamMeaning, number>()
+  if (from) {
+    const editors = paramEditors(from, binding, context)
+    for (const slot of SLOTS) {
+      const meaning = meaningOf(editors[slot])
+      if (meaning) kept.set(meaning, binding[slot])
+    }
+  }
+  const blank = { behaviorId: to.id, param1: 0, param2: 0 }
+  const first = paramEditors(to, blank, context).param1
+  // The second parameter's choices follow the first, so they are read with a first the behavior accepts.
+  const firstDefault = first.kind === 'described' ? defaultFor(first.descriptors, context) : 0
+  const second = paramEditors(to, { ...blank, param1: firstDefault }, context).param2
+  const param1 = pick(first, kept, context, meaningOf(second))
+  const param2 = pick(paramEditors(to, { ...blank, param1 }, context).param2, kept, context)
+  return normalizeBinding(to, { ...blank, param1, param2 }, context)
 }

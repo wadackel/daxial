@@ -2,15 +2,17 @@ import { useId } from 'react'
 import type { GetBehaviorDetailsResponse } from '../gen/behaviors_pb.js'
 import {
   type BindingValue,
+  isMacroSlot,
   normalizeBinding,
   type ParamDescriptor,
   type ParamEditor,
   paramEditors,
   type ParamSlot,
+  switchBinding,
 } from '../keymap/params'
 import { decodeTwoAxis, encodeTwoAxis, type TwoAxisKind, twoAxisKind } from '../keymap/two-axis'
 import type { MacroName } from '../app/keyboard-store'
-import { isMacroSlot, macroLabel } from '../keymap/describe'
+import { macroLabel } from '../keymap/describe'
 import { isEncoderOnlyBehavior } from '../subsystems/dax-encoder'
 import type { LayerLabel } from './context'
 import { KeycodePicker } from './KeycodePicker'
@@ -158,14 +160,10 @@ export function BindingEditor({ value, behaviors, layers, macros, disabled, onCh
     const target = behaviors.find((candidate) => candidate.id === next.behaviorId)
     onChange(target ? normalizeBinding(target, next, context) : next)
   }
-  // A described parameter is checked against what the new behavior accepts. An undescribed one takes
-  // any number, so the old behavior's value would be read as something it never meant.
   const switchBehavior = (behaviorId: number) => {
     const target = behaviors.find((candidate) => candidate.id === behaviorId)
-    const described = target !== undefined && paramEditors(target, value, context).param1.kind === 'described'
-    const next = described ? { ...value, behaviorId } : { behaviorId, param1: 0, param2: 0 }
-    const settled = target ? normalizeBinding(target, next, context) : next
-    // A number carried over from the old behavior is not a choice of macro: start on one that exists.
+    const settled = target ? switchBinding(behavior, value, target, context) : { behaviorId, param1: 0, param2: 0 }
+    // A macro slot kept from the old behavior, or the first of the range, may hold no macro: start on one that does.
     const first = macros?.[0]
     if (target && first) {
       const editors = paramEditors(target, settled, context)

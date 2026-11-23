@@ -1,7 +1,7 @@
 import type { GetBehaviorDetailsResponse } from '../gen/behaviors_pb.js'
 import { baseKeycode, keycodeLabel, MODIFIERS, splitModifiers } from '../keys/keycodes'
 import { humanize } from './names'
-import { accepts, type BindingValue, type ParamDescriptor, type ParamEditor, paramEditors } from './params'
+import { accepts, type BindingValue, isMacroSlot, type ParamDescriptor, type ParamEditor, paramEditors } from './params'
 import { decodeTwoAxis, type TwoAxisKind, twoAxisKind } from './two-axis'
 
 export interface DescribeContext {
@@ -11,9 +11,6 @@ export interface DescribeContext {
   /** Macro names by slot, when the keyboard has runtime macros. */
   macros?: Map<number, string>
 }
-
-/** The dax macro behaviors name the parameter that holds a macro's slot "Macro". */
-export const isMacroSlot = (descriptor: ParamDescriptor) => descriptor.valueType.case === 'range' && descriptor.name === 'Macro'
 
 const NO_MACRO = 'No macro'
 

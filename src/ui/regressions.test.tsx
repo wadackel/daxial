@@ -1296,3 +1296,101 @@ describe('a macro from the firmware defaults', () => {
     await vi.waitFor(() => expect(row('esc_lang2').textContent).not.toContain('not saved yet'))
   })
 })
+
+describe('switching behavior in every binding editor', () => {
+  afterEach(cleanup)
+
+  type User = ReturnType<typeof userEvent.setup>
+  // Each opens its screen on the demo keyboard with one binding in the editor.
+  const editors: Record<string, (user: User) => Promise<void>> = {
+    Keymap: async (user) => user.click(key('Key 1: Q')),
+    Encoders: async (user) => {
+      await user.click(screen.getByRole('tab', { name: 'Encoders' }))
+      await user.click(await screen.findByRole('button', { name: /^Left encoder, Layer 3, Clockwise/ }))
+    },
+    Combos: async (user) => {
+      await user.click(screen.getByRole('tab', { name: 'Combos' }))
+      await screen.findByRole('textbox', { name: 'Name' })
+    },
+    Gestures: async (user) => {
+      await user.click(screen.getByRole('tab', { name: 'Gestures' }))
+      await user.click(await screen.findByRole('button', { name: /^Browse/ }))
+      await user.click(screen.getByRole('button', { name: 'Add gesture' }))
+    },
+  }
+
+  async function open(editor: string) {
+    const user = userEvent.setup()
+    render(<App store={new KeyboardStore()} connectors={[{ id: 'demo', label: 'Demo', description: 'In memory', open: openDemoKeyboard }]} />)
+    await user.click(screen.getByRole('button', { name: /Demo/ }))
+    await screen.findByRole('heading', { name: 'dax6' })
+    await editors[editor](user)
+    await screen.findByRole('combobox', { name: 'Behavior' })
+    return user
+  }
+  const shown = (name: string) => (screen.getByRole('combobox', { name }) as HTMLSelectElement).selectedOptions[0]?.textContent
+  // Every choice is written to the keyboard at once, so each waits for the editor to show it back.
+  const choose = async (user: User, name: string, option: string) => {
+    await user.selectOptions(screen.getByRole('combobox', { name }), option)
+    await vi.waitFor(() => expect(shown(name)).toBe(option))
+  }
+  const pressed = (group: string, area: string) =>
+    within(within(screen.getByRole('group', { name: group })).getByRole('group', { name: area }))
+      .queryAllByRole('button', { pressed: true })
+      .map((button) => button.getAttribute('aria-label') ?? button.textContent)
+
+  for (const editor of Object.keys(editors)) {
+    describe(editor, () => {
+      it('starts Bluetooth on Next Profile from a layer, a mouse button or an empty binding', async () => {
+        const user = await open(editor)
+        for (const layer of ['Layer 4', 'Layer 0']) {
+          await choose(user, 'Behavior', 'To Layer')
+          await choose(user, 'Layer', layer)
+          await choose(user, 'Behavior', 'Bluetooth')
+          expect(shown('Action')).toBe('Next Profile')
+        }
+        await choose(user, 'Behavior', 'Mouse Key Press')
+        await choose(user, 'Action', 'MB3')
+        await choose(user, 'Behavior', 'Bluetooth')
+        expect(shown('Action')).toBe('Next Profile')
+        await choose(user, 'Behavior', 'None')
+        await choose(user, 'Behavior', 'Bluetooth')
+        expect(shown('Action')).toBe('Next Profile')
+      })
+
+      it('starts a named choice from its first rather than from the old number', async () => {
+        const user = await open(editor)
+        for (const layer of ['Layer 1', 'Layer 2', 'Layer 3']) {
+          await choose(user, 'Behavior', 'To Layer')
+          await choose(user, 'Layer', layer)
+          await choose(user, 'Behavior', 'Output Selection')
+          expect(shown('Action')).toBe('Toggle Outputs')
+        }
+        await choose(user, 'Behavior', 'Mouse Key Press')
+        await choose(user, 'Action', 'MB1')
+        await choose(user, 'Behavior', 'To Layer')
+        expect(shown('Layer')).toBe('Layer 0')
+      })
+
+      it('keeps a key as what a Mod-Tap types when tapped', async () => {
+        const user = await open(editor)
+        await choose(user, 'Behavior', 'Key Press')
+        await user.click(screen.getByRole('tab', { name: 'Letters' }))
+        await user.click(within(screen.getByRole('group', { name: 'Key choices' })).getByRole('button', { name: 'T' }))
+        await user.click(within(screen.getByRole('group', { name: 'Modifiers' })).getByRole('button', { name: 'Left GUI' }))
+        await vi.waitFor(() => expect(pressed('Key', 'Modifiers')).toEqual(['Left GUI']))
+        await choose(user, 'Behavior', 'Mod-Tap')
+        expect(pressed('When tapped', 'Key choices')).toEqual(['T'])
+        expect(pressed('When tapped', 'Modifiers')).toEqual(['Left GUI'])
+        expect(pressed('When held', 'Key choices')).toEqual(['A'])
+        expect(pressed('When held', 'Modifiers')).toEqual([])
+      })
+
+      it('offers Bootloader, Reset and Studio Unlock', async () => {
+        await open(editor)
+        const choices = within(screen.getByRole('combobox', { name: 'Behavior' })).getAllByRole('option').map((option) => option.textContent)
+        expect(choices).toEqual(expect.arrayContaining(['Bootloader', 'Reset', 'Studio Unlock']))
+      })
+    })
+  }
+})

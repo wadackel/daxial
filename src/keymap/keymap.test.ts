@@ -3,7 +3,7 @@ import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { KEYCODES, withModifiers } from '../keys/keycodes'
 import { bindingKeywords, describeBinding, layersOf } from './describe'
-import { normalizeBinding, paramEditors } from './params'
+import { normalizeBinding, paramEditors, switchBinding } from './params'
 import { decodeTwoAxis, encodeTwoAxis } from './two-axis'
 
 const model = fromSnapshot(snapshot as DeviceSnapshot)
@@ -66,6 +66,56 @@ describe('normalizeBinding', () => {
 
   it('leaves metadata-less parameters untouched', () => {
     expect(normalize('mouse_scroll', 120, 5)).toEqual(binding('mouse_scroll', 120, 5))
+  })
+})
+
+describe('switchBinding', () => {
+  const action = (displayName: string, name: string) => {
+    const found = behavior(displayName).metadata.flatMap((set) => set.param1).find((descriptor) => descriptor.name === name)
+    if (!found) throw new Error(`${displayName} has no choice named ${name}`)
+    return found.valueType.value as number
+  }
+  const mouse = (name: string) => action('Mouse Key Press', name)
+  const to = (from: ReturnType<typeof binding>, displayName: string) =>
+    switchBinding(model.behaviors.find((candidate) => candidate.id === from.behaviorId), from, behavior(displayName), { layerIds })
+  const nextProfile = binding('Bluetooth', action('Bluetooth', 'Next Profile'))
+
+  it('never lands Bluetooth on a choice that forgets pairings', () => {
+    expect(to(binding('To Layer', layerIds[4]), 'Bluetooth')).toEqual(nextProfile)
+    expect(to(binding('Mouse Key Press', mouse('MB3')), 'Bluetooth')).toEqual(nextProfile)
+    expect(to(binding('To Layer', layerIds[0]), 'Bluetooth')).toEqual(nextProfile)
+    expect(to(binding('None'), 'Bluetooth')).toEqual(nextProfile)
+    expect(to(binding('Key Press', key('Q')), 'Bluetooth')).toEqual(nextProfile)
+  })
+
+  it('starts a named choice from its first, whatever the old number was', () => {
+    for (const layer of [1, 2, 3]) {
+      expect(to(binding('To Layer', layerIds[layer]), 'Output Selection')).toEqual(binding('Output Selection', action('Output Selection', 'Toggle Outputs')))
+    }
+    expect(to(binding('Mouse Key Press', mouse('MB1')), 'To Layer')).toEqual(binding('To Layer', layerIds[0]))
+  })
+
+  it('keeps a layer as a layer and a key as a key', () => {
+    expect(to(binding('To Layer', layerIds[4]), 'Momentary Layer')).toEqual(binding('Momentary Layer', layerIds[4]))
+    expect(to(binding('Layer-Tap', layerIds[3], key('X')), 'Toggle Layer')).toEqual(binding('Toggle Layer', layerIds[3]))
+    expect(to(binding('Key Press', key('Q')), 'Sticky Key')).toEqual(binding('Sticky Key', key('Q')))
+  })
+
+  it('keeps a key as the tapped half of a hold-tap, and the tapped key when leaving one', () => {
+    const commandT = withModifiers(key('T'), 0x08)
+    expect(to(binding('Key Press', commandT), 'Mod-Tap')).toEqual(binding('Mod-Tap', key('A'), commandT))
+    expect(to(binding('Key Press', commandT), 'Layer-Tap')).toEqual(binding('Layer-Tap', layerIds[0], commandT))
+    expect(to(binding('Mod-Tap', key('LEFT_CONTROL'), key('ESCAPE')), 'Key Press')).toEqual(binding('Key Press', key('ESCAPE')))
+    expect(to(binding('Momentary Layer', layerIds[2]), 'Layer-Tap')).toEqual(binding('Layer-Tap', layerIds[2], key('A')))
+  })
+
+  it('keeps a macro as a macro', () => {
+    expect(to(binding('Runtime Macro', 5), 'Layer-Macro')).toEqual(binding('Layer-Macro', layerIds[0], 5))
+  })
+
+  it('starts an undescribed behavior from zero, and reads nothing from one', () => {
+    expect(to(binding('Key Press', key('Q')), 'mouse_move')).toEqual(binding('mouse_move'))
+    expect(to(binding('mouse_move', 4, 9), 'Momentary Layer')).toEqual(binding('Momentary Layer', layerIds[0]))
   })
 })
 

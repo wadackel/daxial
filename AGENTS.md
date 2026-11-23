@@ -123,7 +123,7 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   discard, a reset) replaces what was left in the field. The save shortcut first applies a field
   that is being typed, and does not save if the keyboard refused it.
 - **A macro is named, never numbered**: a binding that plays one shows and chooses it by name
-  (`macros` on `BindingEditor`, `isMacroSlot` in `describe.ts`). The store keeps the names
+  (`macros` on `BindingEditor`, `isMacroSlot` in `params.ts`). The store keeps the names
   (`keyboard.macros`); the macros screen hands it the list it reads.
 - **No hidden element may stretch the page.** A visually hidden element is absolutely placed, so
   every panel that scrolls is `position: relative` (see `index.css`). After a change, check
