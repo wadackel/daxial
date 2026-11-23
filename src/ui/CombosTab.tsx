@@ -19,7 +19,7 @@ import { neighborKey } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { ArrowIcon, ClockIcon } from './icons'
 import { Body, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
-import { fitBytes, tooLongFor } from './text'
+import { cleanName, fitBytes, tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -445,7 +445,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                 placeholder="Unnamed"
                 disabled={busy}
                 check={tooLongFor(COMBO_LIMITS.nameBytes)}
-                onCommit={(name) => setDraft({ ...drafted, name: name.trim() })}
+                onCommit={(name) => setDraft({ ...drafted, name: cleanName(name) })}
               />
             ) : (
               <div className="two">
@@ -456,7 +456,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                   placeholder="Unnamed"
                   disabled={busy}
                   check={tooLongFor(COMBO_LIMITS.nameBytes)}
-                  onCommit={(name) => void write((combos) => combos.setComboName(slot, name.trim()))}
+                  onCommit={(name) => void write((combos) => combos.setComboName(slot, cleanName(name)))}
                 />
                 <div className="field">
                   {/* Takes the room of a label, so the switch lines up with the name field. */}

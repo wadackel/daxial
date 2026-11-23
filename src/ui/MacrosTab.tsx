@@ -27,7 +27,7 @@ import { ClockIcon, GripIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseI
 import { Body, EmptyNote, Inspector, NumberField, PanelToggle, Rail, RailGroup, RailItem, type Removed, ResetButton, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
 import { dropIndex, movedIndex } from './reorder'
 import { walkItems } from './walk'
-import { tooLongFor } from './text'
+import { cleanName, tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -187,7 +187,8 @@ function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; bus
     closed.current = false
     opener.current?.focus()
   }, [open])
-  const problem = name.trim() === '' ? null : props.taken.includes(name.trim()) ? TAKEN : tooLongFor(props.maxBytes)(name)
+  const cleaned = cleanName(name)
+  const problem = cleaned === '' ? null : props.taken.includes(cleaned) ? TAKEN : tooLongFor(props.maxBytes)(name)
   if (props.full) return <span className="help px-3 pt-2">The keyboard holds no more macros. Delete one to make room.</span>
   if (!open) {
     return (
@@ -201,8 +202,8 @@ function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; bus
       className="field px-3 pt-2"
       onSubmit={(event) => {
         event.preventDefault()
-        if (name.trim() === '' || problem) return
-        void props.onCreate(name.trim()).then((created) => {
+        if (cleaned === '' || problem) return
+        void props.onCreate(cleaned).then((created) => {
           if (!created) return
           setName('')
           setOpen(false)
@@ -231,7 +232,7 @@ function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; bus
           }}
           className="control min-w-0"
         />
-        <button type="submit" disabled={props.busy || name.trim() === '' || problem !== null} className="btn primary !h-[38px] !px-3">
+        <button type="submit" disabled={props.busy || cleaned === '' || problem !== null} className="btn primary !h-[38px] !px-3">
           Create
         </button>
       </div>
@@ -495,7 +496,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
           <NewMacro
             key={list.macros.length === 0 ? 'first' : 'more'}
             maxBytes={nameBytes}
-            taken={list.macros.map((each) => each.name)}
+            taken={list.macros.map((each) => cleanName(each.name))}
             full={list.macros.length >= settings.maxEntries}
             busy={busy}
             startOpen={list.macros.length === 0}
@@ -563,16 +564,16 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
                 disabled={busy}
                 hint="Applies at once. Save keeps it after a restart. Whatever plays the macro keeps playing it."
                 check={(typed) =>
-                  typed.trim() === ''
+                  cleanName(typed) === ''
                     ? 'A macro needs a name.'
-                    : typed.trim() !== macro.summary.name && list.macros.some((each) => each.name === typed.trim())
+                    : list.macros.some((each) => each.slot !== macro.slot && cleanName(each.name) === cleanName(typed))
                       ? TAKEN
                       : tooLongFor(nameBytes)(typed)
                 }
                 onCommit={(typed) => {
                   // The check lets spaces around the same name through; the keyboard would refuse it as taken.
-                  if (typed.trim() === macro.summary.name) return
-                  edit((macros) => macros.renameMacro(macro.slot, typed.trim()))
+                  if (cleanName(typed) === macro.summary.name) return
+                  edit((macros) => macros.renameMacro(macro.slot, cleanName(typed)))
                 }}
               />
             </div>

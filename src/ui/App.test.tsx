@@ -583,6 +583,21 @@ describe('App', () => {
     expect(screen.getByRole('textbox', { name: 'New macro' })).toHaveProperty('value', 'twin')
   })
 
+  it('refuses a macro name with nothing visible in it, or one that looks like a name already there', async () => {
+    const user = await connect()
+    await user.click(screen.getByRole('tab', { name: 'Macros' }))
+    const field = await screen.findByRole('textbox', { name: 'New macro' })
+    await user.type(field, ' ​ ')
+    expect(screen.getByRole('button', { name: 'Create' })).toHaveProperty('disabled', true)
+
+    await user.clear(field)
+    await createMacro(user, 'café')
+    await user.click(screen.getByRole('button', { name: '+ New macro' }))
+    await user.type(screen.getByRole('textbox', { name: 'New macro' }), 'café')
+    expect(screen.getByText('A macro has that name already.')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Create' })).toHaveProperty('disabled', true)
+  })
+
   it('explains the missing encoder screen when the firmware has no runtime encoder bindings', async () => {
     const user = await connect(fake({ encoders: null }))
     await user.click(screen.getByRole('tab', { name: 'Encoders' }))

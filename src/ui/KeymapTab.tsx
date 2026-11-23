@@ -10,7 +10,7 @@ import { neighborKey, placeBlock } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { KeymapIcon } from './icons'
 import { Body, EmptyNote, Inspector, Kbd, Rail, RailGroup, RailItem, Section, SelectField, TextField, ScreenHead } from './kit'
-import { tooLongFor } from './text'
+import { cleanName, tooLongFor } from './text'
 
 interface Props {
   keyboard: ConnectedKeyboard
@@ -439,8 +439,9 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                   hint={`${layer.name === '' ? `Shown as ${layerLabel} until named. ` : ''}Enter to apply. A name cannot be cleared once set.`}
                   check={tooLongFor(keyboard.keymap.maxLayerNameLength - 1)}
                   onCancel={endRenaming}
-                  onCommit={(name) => {
-                    if (name.trim() !== '') void store.setLayerName(layer.id, name.trim())
+                  onCommit={(typed) => {
+                    const name = cleanName(typed)
+                    if (name !== '') void store.setLayerName(layer.id, name)
                     endRenaming()
                   }}
                 />
