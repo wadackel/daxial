@@ -88,15 +88,13 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     const left = previousTab.current
     previousTab.current = tab
     if (left !== tab && left !== 'Combos' && left !== 'Gestures') return
-    let stale = false
+    // Every answer is kept, even after another tab change: the store answers reads in the order they
+    // were asked, so the last one to arrive is the newest, and dropping one could leave nothing newer.
     void store.read(loadNamed).then((next) => {
-      if (stale || !next) return
+      if (!next) return
       setNamedCombos(next.combos)
       setNamedSets(next.sets)
     })
-    return () => {
-      stale = true
-    }
   }, [tab, revision, store])
   // Going to a screen by any other way shows it as it was, not the item last jumped to.
   const setTab = (to: Tab) => {
