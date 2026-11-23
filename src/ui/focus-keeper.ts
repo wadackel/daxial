@@ -45,10 +45,11 @@ function standIns(lost: HTMLElement, spot: Spot | null): Element[] {
  * Keeps the focus somewhere when the control that has it goes away or is switched off, as a button
  * that removes or disables itself does, rather than leaving it on the page body, from where the next
  * Tab starts at the top again. A control switched off only while the keyboard is busy gets the focus
- * back once it is free. Any other goes to the nearest control left around it, and when its panel has
- * none, to what the main area or the rail now has selected, or to the button that shows a hidden
- * rail. A screen that moves the focus itself in the same frame, such as to the row of what it just
- * deleted, still decides.
+ * back once it is free. After a key, any other goes to the nearest control left around it, and when
+ * its panel has none, to what the main area or the rail now has selected, or to the button that
+ * shows a hidden rail; after a press with the pointer the focus stays where the press left it. A
+ * screen that moves the focus itself in the same frame, such as to the row of what it just deleted,
+ * still decides.
  */
 export function useFocusKeeper(area: RefObject<HTMLElement | null>, busy: boolean) {
   const busyNow = useRef(busy)
@@ -62,20 +63,28 @@ export function useFocusKeeper(area: RefObject<HTMLElement | null>, busy: boolea
   useEffect(() => {
     const root = area.current
     if (!root) return
-    let held: { control: HTMLElement; spot: Spot | null } | null = null
+    /** `off`: the control was seen switched off, as everything is while the keyboard is busy. */
+    let held: { control: HTMLElement; spot: Spot | null; off: boolean } | null = null
     let frame = 0
+    // Whether the last thing the user did was a key: a press with the pointer moves the focus by itself.
+    let keyed = false
 
     const settle = () => {
       frame = 0
       if (busyNow.current || !held) return
-      const { control, spot } = held
+      const { control, spot, off } = held
       const active = document.activeElement
       const lost = active === null || active === document.body || (active === control && control.matches(':disabled'))
       if (!lost) return
+      // One hidden or covered without being switched off, as by a drawer opening, is not taken back.
+      if (control.isConnected && !control.matches(':disabled')) return void (off && takes(control) && reachable(control)?.focus())
+      if (!keyed) return
+      // When the whole screen went, as on going to another one, nothing on the new one was near it.
+      const screen = (control.isConnected ? control : spot?.parent instanceof Element ? spot.parent : null)?.closest('.body')
+      if (!screen?.isConnected) return
       // A narrow window hides the rail; the button that shows it takes the rail's place.
-      const selected = [root.querySelector('.main .item.on'), root.querySelector('.rail .row.on'), root.querySelector('.rail-toggle')]
-      const next = takes(control) ? control : [...standIns(control, spot), ...selected].find(takes)
-      reachable(next ?? null)?.focus()
+      const selected = [screen.querySelector('.main .item.on'), screen.querySelector('.rail .row.on'), screen.querySelector('.rail-toggle')]
+      reachable([...standIns(control, spot), ...selected].find(takes) ?? null)?.focus()
     }
     // A frame later, so what the same change still has to render is on the page first.
     const later = () => {
@@ -84,7 +93,7 @@ export function useFocusKeeper(area: RefObject<HTMLElement | null>, busy: boolea
     wake.current = later
 
     const focusIn = (event: FocusEvent) => {
-      held = event.target instanceof HTMLElement && root.contains(event.target) ? { control: event.target, spot: null } : null
+      held = event.target instanceof HTMLElement && root.contains(event.target) ? { control: event.target, spot: null, off: false } : null
     }
     // Only while the pointer is down: a press that leaves the focus where it was, such as on a
     // scrollbar, must not stop the control getting it back later.
@@ -99,19 +108,30 @@ export function useFocusKeeper(area: RefObject<HTMLElement | null>, busy: boolea
       const moving = pressing
       queueMicrotask(() => {
         if (held !== left) return
-        if (moving || (left.control.isConnected && !left.control.matches(':disabled'))) held = null
-        else later()
+        if (moving || (left.control.isConnected && !left.control.matches(':disabled'))) return void (held = null)
+        left.off ||= left.control.matches(':disabled')
+        later()
       })
     }
-    const pointerDown = () => (pressing = true)
-    // A key press, or the window losing focus, ends it too: the page may never hear of the release.
+    const pointerDown = () => {
+      pressing = true
+      keyed = false
+    }
+    // The window losing focus ends a press too: the page may never hear of the release.
     const pointerUp = () => (pressing = false)
+    const keyDown = () => {
+      pressing = false
+      keyed = true
+    }
     // Only a change to the control itself starts a frame: a screen that moves the focus in the frame
     // after its own change asked for that frame first, and so still decides.
     const observer = new MutationObserver((records) => {
       if (!held) return
       for (const record of records) {
-        if (record.target === held.control) later()
+        if (record.target === held.control) {
+          held.off ||= held.control.matches(':disabled')
+          later()
+        }
         for (const node of record.removedNodes) {
           if (!node.contains(held.control)) continue
           held.spot = { parent: record.target, previous: record.previousSibling, next: record.nextSibling }
@@ -125,7 +145,7 @@ export function useFocusKeeper(area: RefObject<HTMLElement | null>, busy: boolea
     document.addEventListener('pointerdown', pointerDown, true)
     document.addEventListener('pointerup', pointerUp, true)
     document.addEventListener('pointercancel', pointerUp, true)
-    document.addEventListener('keydown', pointerUp, true)
+    document.addEventListener('keydown', keyDown, true)
     window.addEventListener('blur', pointerUp)
     return () => {
       observer.disconnect()
@@ -134,7 +154,7 @@ export function useFocusKeeper(area: RefObject<HTMLElement | null>, busy: boolea
       document.removeEventListener('pointerdown', pointerDown, true)
       document.removeEventListener('pointerup', pointerUp, true)
       document.removeEventListener('pointercancel', pointerUp, true)
-      document.removeEventListener('keydown', pointerUp, true)
+      document.removeEventListener('keydown', keyDown, true)
       window.removeEventListener('blur', pointerUp)
       cancelAnimationFrame(frame)
       wake.current = null
