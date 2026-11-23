@@ -1232,6 +1232,58 @@ describe('duplicating a combo', () => {
   })
 })
 
+describe('a combo timing that follows the shared setting', () => {
+  const editor = () => within(screen.getByRole('region', { name: 'Combo' }))
+  const timeout = () => editor().getByRole('spinbutton', { name: 'Keys must land within' })
+
+  it('keeps the shared number as the combo’s own once it is typed', async () => {
+    const user = await connect('Combos')
+    await screen.findByRole('heading', { name: 'to_device' })
+    expect(timeout()).toHaveProperty('value', '50')
+    expect(editor().getByText('Shared setting')).toBeDefined()
+
+    await user.clear(timeout())
+    await user.type(timeout(), '50{Enter}')
+    await editor().findByText('Only this combo')
+    expect(screen.getByText('Unsaved changes')).toBeDefined()
+
+    // The combo keeps its 50 when the shared timing moves.
+    await user.click(screen.getByRole('button', { name: 'Timing' }))
+    const shared = screen.getByRole('spinbutton', { name: 'Keys must land within' })
+    await user.clear(shared)
+    await user.type(shared, '80{Enter}')
+    await vi.waitFor(() => expect(screen.getByRole('spinbutton', { name: 'Keys must land within' })).toHaveProperty('value', '80'))
+    await user.click(screen.getByRole('button', { name: /^to_device\s*Tab \+ B/ }))
+    expect(timeout()).toHaveProperty('value', '50')
+    expect(editor().getByText('Only this combo')).toBeDefined()
+  })
+
+  it('keeps the shared number when the field is left, as the save shortcut does', async () => {
+    const user = await connect('Combos')
+    await screen.findByRole('heading', { name: 'to_device' })
+    await user.clear(timeout())
+    await user.type(timeout(), '50')
+    await user.tab()
+    await editor().findByText('Only this combo')
+  })
+
+  it('writes nothing when the field is only passed through, or a following quiet time is set to 0', async () => {
+    const user = await connect('Combos')
+    await screen.findByRole('heading', { name: 'to_device' })
+    await user.click(timeout())
+    await user.keyboard('{Enter}')
+    await user.tab()
+    // 0 is how the record says "follow the shared setting", so it cannot be this combo's own.
+    const quiet = editor().getByRole('spinbutton', { name: 'Quiet time before' })
+    await user.clear(quiet)
+    await user.type(quiet, '0{Enter}')
+    await user.tab()
+    expect(editor().getByText('Shared setting')).toBeDefined()
+    expect(editor().getByText('Shared setting · off')).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+  })
+})
+
 describe('going to an item from the commands', () => {
   it('goes to a combo after the open screen was chosen again by its tab', async () => {
     const user = await connect('Combos')

@@ -105,7 +105,12 @@ function InheritedMs(props: {
         unit="ms"
         hint={inherits ? (props.shared === 0 ? 'Shared setting · off' : 'Shared setting') : props.min === 0 ? 'Only this combo · 0 goes back to the shared setting' : 'Only this combo'}
         disabled={props.busy}
-        onCommit={props.onChange}
+        // Typing the shared number makes it this combo's own, so it stays when the shared one changes.
+        // A typed 0 already means "follow the shared setting", so it writes nothing while following.
+        borrowed={inherits}
+        onCommit={(next) => {
+          if (next !== props.value) props.onChange(next)
+        }}
       />
       {!inherits && (
         <button type="button" className="btn sm self-start" disabled={props.busy} onClick={() => props.onChange(0)}>

@@ -154,6 +154,11 @@ interface NumberFieldProps {
   defaultValue?: number | null
   hint?: ReactNode
   disabled?: boolean
+  /**
+   * `value` is borrowed from elsewhere, such as a shared setting, so a number typed here is committed
+   * even when it equals `value`. Leaving the field with nothing typed still commits nothing.
+   */
+  borrowed?: boolean
   onCommit(value: number): void
 }
 
@@ -162,7 +167,7 @@ interface NumberFieldProps {
  * out of range stays with its reason; one the keyboard normalizes is replaced by the real value.
  * Shift with Up or Down steps by ten; Escape puts the real value back.
  */
-export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, onCommit }: NumberFieldProps) {
+export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, borrowed, onCommit }: NumberFieldProps) {
   const id = useId()
   const [typed, setTyped] = useState<string | null>(null)
   const [focused, setFocused] = useState(false)
@@ -180,7 +185,7 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
   }
   const commit = (text: string) => {
     const next = parse(text)
-    if (next !== null && next !== value) onCommit(next)
+    if (next !== null && (next !== value || (borrowed && typed !== null))) onCommit(next)
   }
   const step = (by: number) => {
     const from = parse(typed ?? String(value)) ?? value
