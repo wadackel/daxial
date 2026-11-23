@@ -416,7 +416,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                   {selected.gesture.pattern.length} of {MAX_STROKES} strokes
                 </span>
               </div>
-              <div className="hstack">
+              <div className="hstack flex-wrap">
                 <span className="help whitespace-nowrap">Add a stroke</span>
                 {GESTURE_DIRECTIONS.map((direction) => {
                   const next = [...selected.gesture.pattern, direction]

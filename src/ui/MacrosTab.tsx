@@ -637,7 +637,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
                         data-step={index}
                         aria-label={`Step ${index + 1}: ${verb} ${target}`.trim()}
                         onClick={() => setEditing(editing === index ? null : index)}
-                        className={`item min-w-0 flex-1 ${editing === index ? 'on' : ''}`}
+                        className={`item min-w-0 flex-1 flex-wrap gap-y-1 ${editing === index ? 'on' : ''}`}
                       >
                         <span className="kind-tile">
                           <KindIcon size={14} />

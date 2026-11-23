@@ -113,7 +113,7 @@ function InheritedMs(props: {
         }}
       />
       {!inherits && (
-        <button type="button" className="btn sm self-start" disabled={props.busy} onClick={() => props.onChange(0)}>
+        <button type="button" className="btn sm h-auto min-h-[30px] max-w-full self-start py-1.5 whitespace-normal" disabled={props.busy} onClick={() => props.onChange(0)}>
           Use the shared {props.shared === 0 ? 'setting' : `${props.shared} ms`}
         </button>
       )}

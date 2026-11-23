@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
@@ -96,6 +96,53 @@ describe('the panels laid over a narrow window', () => {
 
     await user.keyboard('{Enter}')
     expect(railOpen()).toBe(false)
+  })
+
+  it('shows one panel at a time: the open list hides the inspector until it closes', async () => {
+    const user = await connect('Combos')
+    expect(showInspector().getAttribute('aria-expanded')).toBe('true')
+    await user.click(showList())
+    expect(railOpen()).toBe(true)
+    expect(showInspector().getAttribute('aria-expanded')).toBe('false')
+
+    await user.click(showInspector())
+    expect(railOpen()).toBe(false)
+    expect(inspectorOpen()).toBe(true)
+    expect(showInspector().getAttribute('aria-expanded')).toBe('true')
+
+    // Choosing in the list closes it, and the inspector of what was chosen comes back.
+    await user.click(showList())
+    await user.click(rail().getByRole('button', { name: /^kl_scroll/ }))
+    expect(railOpen()).toBe(false)
+    expect(showInspector().getAttribute('aria-expanded')).toBe('true')
+  })
+
+  it('closes the list once a wider window stops laying it over the page and hides its button', async () => {
+    const user = await connect('Combos')
+    await user.click(showList())
+    act(() => window.dispatchEvent(new Event('resize')))
+    expect(railOpen()).toBe(true)
+
+    // jsdom has no stylesheet: this rule stands in for the width at which index.css hides the button.
+    const wide = document.createElement('style')
+    wide.textContent = '.rail-toggle{display:none}'
+    document.head.append(wide)
+    try {
+      act(() => window.dispatchEvent(new Event('resize')))
+      expect(railOpen()).toBe(false)
+      expect(showInspector().getAttribute('aria-expanded')).toBe('true')
+    } finally {
+      wide.remove()
+    }
+  })
+
+  it('keeps both buttons in the keymap heading while a layer is renamed', async () => {
+    const user = await connect('Keymap')
+    await user.click(screen.getByRole('button', { name: /^Rename this layer/ }))
+    await screen.findByRole('textbox', { name: 'Layer name' })
+    expect(showInspector()).toBeTruthy()
+    await user.click(showList())
+    expect(railOpen()).toBe(true)
   })
 
   it('offers the list on the macros screen while it has no macro and so no heading', async () => {

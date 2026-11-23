@@ -84,7 +84,7 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
         <ScreenHead title="Encoders">What each turn does, layer by layer. Turns that match {layers[0].label} are greyed. Select a turn to change it.</ScreenHead>
         <div
           ref={table}
-          className="grid grid-cols-[repeat(auto-fit,minmax(360px,1fr))] gap-[14px]"
+          className="grid grid-cols-[repeat(auto-fit,minmax(min(360px,100%),1fr))] gap-[14px]"
           onKeyDown={(event) => {
             const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2 }[event.key]
             if (step === undefined || !(event.target instanceof HTMLElement) || !event.target.classList.contains('cell')) return
@@ -117,12 +117,13 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
                     Layer
                   </span>
                   <span role="columnheader" className="caps flex items-center gap-1.5">
-                    <ClockwiseIcon size={14} />
+                    <ClockwiseIcon size={14} className="shrink-0" />
                     Clockwise
                   </span>
                   <span role="columnheader" className="caps flex items-center gap-1.5">
-                    <CounterclockwiseIcon size={14} />
-                    Counterclockwise
+                    <CounterclockwiseIcon size={14} className="shrink-0" />
+                    {/* The soft hyphen lets the word break where its column is too narrow for it. */}
+                    <span className="min-w-0">Counter{'\u00ad'}clockwise</span>
                   </span>
                 </div>
                 {layers.map((layer, position) => (

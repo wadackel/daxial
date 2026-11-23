@@ -407,6 +407,9 @@
        the rail again, and the rail's top keeps clear of it. */
     .body[data-rail=open] .rail-toggle{z-index:7}
     .rail:not(.slim){padding-top:72px}
+    /* Both panels are laid over the page now and would cover each other: the open rail hides the
+       inspector, which comes back when the rail closes. */
+    .body[data-rail=open]:has(> .rail:not(.slim)) > .insp{display:none}
   }
   @media (max-width:639px){
     .tabs .tab:not(.on){flex:none;width:40px;padding:0}
@@ -424,5 +427,8 @@
     .body:not([data-rail=open]) > .rail.slim{display:none}
     .body:has(> .rail.slim) .rail-toggle{display:inline-flex}
     .body[data-rail=open] .rail-toggle{z-index:7}
+    .body[data-rail=open] > .insp{display:none}
+    .keys-list{grid-template-columns:minmax(0,1fr)}
+    .tbl{grid-template-columns:88px minmax(0,1fr) minmax(0,1fr)}
   }
 }

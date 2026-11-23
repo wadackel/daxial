@@ -83,10 +83,18 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   an item in the rail, never a form under the list.
 - **A narrow window lays the side panels over the main area** instead of squeezing it: below
   1100 px the inspector comes in from the right, and below 720 px (600 px for the keymap's layers)
-  the rail from the left. Closing one only hides it; what is selected stays selected. The buttons
+  the rail from the left. Once both are laid over, only one shows: the open rail hides the
+  inspector until it closes. Closing one only hides it; what is selected stays selected. The buttons
   that bring them back are in `ScreenHead`; a main area without one places `PanelToggle` itself, or
-  a narrow window leaves no way to its rail. An inspector opens again when its `selection` changes,
-  so pass a string or a number there, never an array or an object built in the render.
+  a narrow window leaves no way to its rail. A field that takes the heading's place, such as a
+  rename, is `ScreenHead`'s `editor`, so the buttons stay. An inspector opens again when its
+  `selection` changes, so pass a string or a number there, never an array or an object built in
+  the render.
+- **375 px is the narrowest window the app supports**: at that width nothing overflows, is cut off
+  or overlaps, though it need not look polished. A legend or a label too long for its place ends in
+  an ellipsis, as on the small keys of the keymap and the combo key picker. Below 375 px (320 px
+  included) is not a target. After a layout change, check every screen at 375 × 800 and 599 × 800:
+  `scrollWidth <= clientWidth` for the page and each panel.
 - **A screen changes what it shows through the `write` that `useDeviceData` returns.** It reads the
   data again after the write, refused or not, so a screen cannot forget to. Only a request that
   changes nothing a screen reads, such as turning gesture events on, goes to `store.use` directly.

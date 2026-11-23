@@ -450,7 +450,8 @@ const PanelsContext = createContext<Panels | null>(null)
 
 /**
  * A screen's root. It remembers whether the rail and the inspector are open; the stylesheet lays them
- * over the page only in a narrow window, so the state shows nowhere else.
+ * over the page only in a narrow window, so the state shows nowhere else, and there an open rail hides
+ * the inspector.
  */
 export function Body({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
   const [rail, setRail] = useState(false)
@@ -465,19 +466,41 @@ export function Body({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDiv
   )
 }
 
-/** Opens and closes the rail or the inspector where the narrow window lays them over the page. */
+/**
+ * Opens and closes the rail or the inspector where the narrow window lays them over the page. The
+ * stylesheet hides the inspector while a laid-over rail is open, so the two never cover each other;
+ * the inspector comes back when the rail closes.
+ */
 export function PanelToggle({ side }: { side: 'rail' | 'inspector' }) {
   const panels = useContext(PanelsContext)
+  const button = useRef<HTMLButtonElement>(null)
+  const setRail = panels?.setRail
+  // The rail's toggle shows exactly while the rail is laid over the page. Once a wider window hides
+  // it, a rail left open would still read as open, and the inspector toggle, which yields to an open
+  // rail, would say the wrong thing; the widths stay in index.css alone.
+  useEffect(() => {
+    if (side !== 'rail' || !setRail) return
+    const settle = () => {
+      if (button.current && getComputedStyle(button.current).display === 'none') setRail(false)
+    }
+    window.addEventListener('resize', settle)
+    return () => window.removeEventListener('resize', settle)
+  }, [side, setRail])
   if (!panels) return null
-  const open = side === 'rail' ? panels.rail : panels.inspector
+  const open = side === 'rail' ? panels.rail : panels.inspector && !panels.rail
   const label = side === 'rail' ? 'Show the list' : 'Show the inspector'
   return (
     <button
+      ref={button}
       type="button"
       aria-label={label}
       title={label}
       aria-expanded={open}
-      onClick={() => (side === 'rail' ? panels.setRail(!open) : panels.setInspector(!open))}
+      onClick={() => {
+        if (side === 'rail') return panels.setRail(!open)
+        panels.setInspector(!open)
+        if (!open) panels.setRail(false)
+      }}
       className={`btn ghost icon ${side === 'rail' ? 'rail-toggle' : 'insp-toggle'} ${open ? 'on' : ''}`}
     >
       {side === 'rail' ? <ListPanelIcon size={16} /> : <InspectorPanelIcon size={16} />}
@@ -644,15 +667,27 @@ export function Inspector(props: {
 }
 
 /** The main area's heading. */
-export function ScreenHead(props: { title: string; children?: ReactNode; action?: ReactNode }) {
+export function ScreenHead(props: {
+  title: string
+  children?: ReactNode
+  action?: ReactNode
+  /** Drawn in place of the title, its help and the action, such as a field that renames what the title names. */
+  editor?: ReactNode
+}) {
   return (
     <div className="screen-head">
       <PanelToggle side="rail" />
-      <div className="head">
-        <h1>{props.title}</h1>
-        {props.children && <p className="help">{props.children}</p>}
-      </div>
-      {props.action && <div className="ml-auto">{props.action}</div>}
+      {props.editor ? (
+        <div className="head max-w-[320px] basis-0">{props.editor}</div>
+      ) : (
+        <>
+          <div className="head">
+            <h1>{props.title}</h1>
+            {props.children && <p className="help">{props.children}</p>}
+          </div>
+          {props.action && <div className="ml-auto">{props.action}</div>}
+        </>
+      )}
       <PanelToggle side="inspector" />
     </div>
   )
