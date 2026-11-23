@@ -282,7 +282,7 @@ export class KeyboardStore {
       try {
         await this.settleFeatures([...this.pendingParts.keys()], (changes) => changes.save(session))
       } finally {
-        await this.rereadEncoders(session)
+        await this.rereadKept(session)
       }
     })
   }
@@ -305,7 +305,7 @@ export class KeyboardStore {
       try {
         await this.settleFeatures(keyboard.subsystems, (changes) => changes.discard(session))
       } finally {
-        await this.rereadEncoders(session)
+        await this.rereadKept(session)
       }
       if (stuck.length > 0) {
         throw new Error(
@@ -342,11 +342,25 @@ export class KeyboardStore {
     })
   }
 
+  /**
+   * The revision a save or discard bumps makes each screen read its own data again, not what the
+   * store keeps for every screen: the encoders and the macro names.
+   */
+  private async rereadKept(session: DeviceSession): Promise<void> {
+    await this.rereadEncoders(session)
+    await this.rereadMacros(session)
+  }
+
   /** The encoders are part of the keyboard the store keeps, so a feature's settle does not reach them. */
   private async rereadEncoders(session: DeviceSession): Promise<void> {
     if (!this.state.keyboard?.encoders) return
     const encoders = await loadEncoders(session).catch(() => undefined)
     if (encoders && this.session === session) this.patchKeyboard({ encoders })
+  }
+
+  private async rereadMacros(session: DeviceSession): Promise<void> {
+    const macros = await loadMacroNames(session).catch(() => undefined)
+    if (macros && this.session === session) this.noteMacros(macros)
   }
 
   /** Operations run one at a time, each against the state the previous one left. */

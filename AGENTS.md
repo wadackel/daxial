@@ -132,7 +132,8 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   that is being typed, and does not save if the keyboard refused it.
 - **A macro is named, never numbered**: a binding that plays one shows and chooses it by name
   (`macros` on `BindingEditor`, `isMacroSlot` in `params.ts`). The store keeps the names
-  (`keyboard.macros`); the macros screen hands it the list it reads.
+  (`keyboard.macros`); the macros screen hands it the list it reads, and the store reads them again
+  after every save and discard, whichever screen it came from.
 - **No hidden element may stretch the page.** A visually hidden element is absolutely placed, so
   every panel that scrolls is `position: relative` (see `index.css`). After a change, check
   `document.documentElement.scrollHeight === innerHeight` with a long inspector open.

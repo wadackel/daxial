@@ -395,6 +395,63 @@ describe('macros by name', () => {
     expect((screen.getByRole('combobox', { name: 'Macro' }) as HTMLSelectElement).selectedOptions[0].textContent).toBe('greeting')
   })
 
+  it('names a key by the macro the keyboard has again after a rename is discarded from the keymap', async () => {
+    const user = await connect('Macros')
+    await createMacro(user, 'foo')
+    await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+    await user.click(key('Key 1: Q'))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Runtime Macro')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Macro' }), 'foo')
+    await keys().findByRole('button', { name: 'Key 1: foo, Macro' })
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('All changes saved')
+
+    await user.click(screen.getByRole('tab', { name: 'Macros' }))
+    await user.click(await screen.findByRole('button', { name: /^foo\s*\d+ steps?/ }))
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.clear(name)
+    await user.type(name, 'bar{Enter}')
+    await screen.findByRole('main', { name: 'Macro bar' })
+    await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+    await user.click(await keys().findByRole('button', { name: 'Key 1: bar, Macro' }))
+
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await keys().findByRole('button', { name: 'Key 1: foo, Macro' })
+    expect((screen.getByRole('combobox', { name: 'Macro' }) as HTMLSelectElement).selectedOptions[0].textContent).toBe('foo')
+  })
+
+  it('offers no macro that a discard from the keymap took back, and still offers one it brought back', async () => {
+    const user = await connect('Macros')
+    // The first new macro takes slot 0, which the fixture's thumb key plays, so it could not be deleted.
+    await createMacro(user, 'played')
+    await user.click(screen.getByRole('button', { name: '+ New macro' }))
+    await createMacro(user, 'kept')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('All changes saved')
+    await user.click(screen.getByRole('button', { name: '+ New macro' }))
+    await createMacro(user, 'zed')
+    await user.click(screen.getByRole('button', { name: /^kept\s*\d+ steps?/ }))
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    await vi.waitFor(() => expect(screen.queryByRole('button', { name: /^kept\s*\d+ steps?/ })).toBeNull())
+    await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await screen.findByText('All changes saved')
+
+    await user.click(key('Key 1: Q'))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Runtime Macro')
+    const offered = () => within(screen.getByRole('combobox', { name: 'Macro' })).getAllByRole('option').map((option) => option.textContent)
+    await vi.waitFor(() => expect(offered()).toContain('kept'))
+    expect(offered()).not.toContain('zed')
+
+    await user.keyboard('{Escape}{Meta>}k{/Meta}')
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'kept')
+    const commands = () => screen.queryAllByRole('option').map((option) => option.textContent)
+    expect(commands()).toContain('keptMacro')
+    await user.clear(screen.getByRole('searchbox', { name: 'Search commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'zed')
+    expect(commands()).not.toContain('zedMacro')
+  })
+
   it('says so when a key plays a macro that does not exist', async () => {
     const user = await connect()
     await user.click(key('Key 1: Q'))

@@ -3,9 +3,10 @@ import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { ConnectCancelled } from '../rpc/transport'
 import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
+import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
-import { sharedRead } from './features'
+import { macroApi, sharedRead } from './features'
 import { KeyboardStore } from './keyboard-store'
 
 const seed = () => fromSnapshot(snapshot as DeviceSnapshot)
@@ -128,6 +129,33 @@ describe('KeyboardStore', () => {
     await store.resetEncoderBinding(turn)
     expect(keyboard().encoders![0].layers[2].cwBinding).toEqual(cwBinding)
     expect(keyboard().encoders![0].states![2].cw).toEqual({ written: false, unsaved: true })
+  })
+
+  /** A macro write as the macros screen sends it: marked as waiting for Save. */
+  const writeMacro = <T,>(store: KeyboardStore, change: (macros: ReturnType<typeof macroApi>) => Promise<T>) =>
+    store.use(async (session) => {
+      const value = await change(macroApi(session))
+      store.markPending(DAX_MACRO_IDENTIFIER)
+      return value
+    })
+
+  it('reads the macro names again on discard, so a dropped macro or rename is not offered', async () => {
+    const { store, keyboard } = await connected()
+    const kept = (await writeMacro(store, (macros) => macros.createMacro('kept')))!
+    await store.saveChanges()
+    const created = (await writeMacro(store, (macros) => macros.createMacro('zed')))!
+    await writeMacro(store, (macros) => macros.renameMacro(kept, 'renamed'))
+    // As the macros screen hands over the list it reads after each write.
+    store.noteMacros([{ slot: kept, name: 'renamed' }, { slot: created, name: 'zed' }])
+    await store.discardChanges()
+    expect(keyboard().macros).toEqual([{ slot: kept, name: 'kept' }])
+  })
+
+  it('reads the macro names again on save', async () => {
+    const { store, keyboard } = await connected()
+    const created = await writeMacro(store, (macros) => macros.createMacro('zed'))
+    await store.saveChanges()
+    expect(keyboard().macros).toEqual([{ slot: created, name: 'zed' }])
   })
 
   it('drops the keyboard and says so when the connection ends on its own', async () => {
