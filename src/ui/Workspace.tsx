@@ -18,7 +18,7 @@ import { FieldEpoch } from './field-epoch'
 import { GesturesTab } from './GesturesTab'
 import { CheckIcon, ComboIcon, EncoderIcon, GestureIcon, HelpIcon, KeymapIcon, MacroIcon, SearchIcon, TrackballIcon, UndoIcon, UnplugIcon } from './icons'
 import { KeymapTab } from './KeymapTab'
-import { reachable, reveal } from './drawer-focus'
+import { reachable, reveal, takesText } from './drawer-focus'
 import { Kbd } from './kit'
 import { MacrosTab } from './MacrosTab'
 import { ExportDialog } from './ExportDialog'
@@ -176,7 +176,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   // field afterwards would write it, and a layer name the firmware cannot clear would stay.
   const discard = () => {
     const field = document.activeElement
-    if (isTyping(field) && contents.current?.contains(field)) field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    if (field && takesText(field) && contents.current?.contains(field)) field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
     return store.discardChanges()
   }
   const disconnect = () => (unsaved ? openOverlay('leaving') : void store.disconnect())
@@ -350,7 +350,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
           <button
             type="button"
             disabled={!canSave}
-            onMouseDown={(event) => isTyping(document.activeElement) && event.preventDefault()}
+            onMouseDown={(event) => takesText(document.activeElement) && event.preventDefault()}
             onClick={() => void discard()}
             title="Discard"
             className="btn ghost discard"

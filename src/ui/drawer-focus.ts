@@ -16,6 +16,12 @@ export function reachable(element: HTMLElement | null): HTMLElement | null {
   return panel && focusIn(panel)
 }
 
+/** A text box keeps Escape for itself: it puts the real value back. */
+export const takesText = (target: EventTarget | null) =>
+  target instanceof HTMLTextAreaElement ||
+  target instanceof HTMLSelectElement ||
+  (target instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button'].includes(target.type))
+
 export const REVEAL = 'daxial-reveal'
 
 /**

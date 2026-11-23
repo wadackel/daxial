@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { FOCUSABLE, focusIn, REVEAL } from './drawer-focus'
+import { FOCUSABLE, focusIn, REVEAL, takesText } from './drawer-focus'
 import { FieldEpoch } from './field-epoch'
 import { CloseIcon, InspectorPanelIcon, ListPanelIcon, ResetIcon } from './icons'
 import type { LayerLabel } from './context'
@@ -426,12 +426,6 @@ function inertAround(root: Element, keep: Element | null): Element[] {
   return [...root.children].flatMap((child) => inertAround(child, keep))
 }
 
-/** A text box keeps Escape for itself: it puts the real value back. */
-const takesText = (target: EventTarget | null) =>
-  target instanceof HTMLTextAreaElement ||
-  target instanceof HTMLSelectElement ||
-  (target instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button'].includes(target.type))
-
 /**
  * A panel laid over the main area is a drawer: the main area under it is inert, and Escape or a click
  * there only closes it. Opening moves the focus into it; closing gives the focus back to what had it.
@@ -541,8 +535,8 @@ function useDrawer({ close, show }: { close(side: Side): void; show(side: Side |
     window.addEventListener('keydown', release, true)
     window.addEventListener('blur', release)
     window.addEventListener('resize', resized)
-    // On the document, so a control inside the drawer that used Escape (it prevents the default) is
-    // heard first, and the screen's window listeners after: the keymap's selection waits its turn.
+    // On the document, so the screen's window listeners hear Escape after it: the keymap's selection
+    // waits its turn.
     document.addEventListener('keydown', escape)
     const reveal = (event: Event) => onReveal(event)
     body.addEventListener(REVEAL, reveal)

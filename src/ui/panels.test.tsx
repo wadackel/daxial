@@ -198,6 +198,16 @@ describe('a panel laid over a narrow window is a drawer', () => {
     expect(main.querySelector('[inert]')).toBeNull()
   })
 
+  it('stays open on Discard while a switch in it has the focus', async () => {
+    const user = await connect('Combos')
+    await user.click(screen.getByRole('checkbox', { name: 'Enabled' }))
+    await screen.findByText('Unsaved changes')
+    expect(document.activeElement).toBe(screen.getByRole('checkbox', { name: 'Enabled' }))
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await screen.findByText('All changes saved')
+    expect(drawer()).toBe('inspector')
+  })
+
   it('closes the list on a click outside it, and that click does nothing else', async () => {
     const user = await connect('Combos')
     await user.click(closeInspector())
