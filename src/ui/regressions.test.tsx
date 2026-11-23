@@ -855,6 +855,62 @@ describe('a copied block pasted at one key', () => {
   })
 })
 
+describe('a copied block pasted where it came from', () => {
+  const copyTabAndQ = async (user: Awaited<ReturnType<typeof connect>>) => {
+    await user.click(key('Key 0: Tab'))
+    await user.keyboard('{Escape}{Shift>}{ArrowRight}{/Shift}{Meta>}c{/Meta}')
+    await user.click(screen.getByRole('button', { name: 'Layer 2' }))
+    await screen.findByRole('heading', { name: 'Layer 2', level: 1 })
+  }
+
+  it('writes nothing onto a selection of another size, and says what to select', async () => {
+    const writes = vi.spyOn(KeyboardStore.prototype, 'setKeyBindings')
+    try {
+      const user = await connect()
+      await copyTabAndQ(user)
+      await user.click(key('Key 14: @'))
+      await user.keyboard('{Escape}{Shift>}{ArrowRight}{ArrowRight}{/Shift}{Meta>}v{/Meta}')
+      const said = screen.getByText('2 keys copied: select 1 key or 2 keys.')
+      // Refused again, it is said again rather than left as it was.
+      await user.click(screen.getByRole('button', { name: 'Paste' }))
+      expect(screen.getByText('2 keys copied: select 1 key or 2 keys.')).not.toBe(said)
+      expect(writes).not.toHaveBeenCalled()
+      expect(key('Key 0: ▽')).toBeDefined()
+      expect(key('Key 1: ~')).toBeDefined()
+      expect(['14', '15', '16'].map((at) => document.querySelector(`[data-key="${at}"]`)?.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'true'])
+      // The note is about that selection: a key added by the arrows lets go of it, and so does Esc.
+      await user.keyboard('{Shift>}{ArrowDown}{/Shift}')
+      expect(screen.queryByText(/keys copied: select/)).toBeNull()
+      await user.click(key('Key 14: @'))
+      await user.keyboard('{Escape}{Shift>}{ArrowRight}{ArrowRight}{/Shift}{Meta>}v{/Meta}')
+      expect(screen.getByText('2 keys copied: select 1 key or 2 keys.')).toBeDefined()
+      await user.keyboard('{Escape}')
+      expect(screen.queryByText(/keys copied: select/)).toBeNull()
+    } finally {
+      writes.mockRestore()
+    }
+  })
+
+  it('carries a block to another layer with nothing selected', async () => {
+    const user = await connect()
+    await copyTabAndQ(user)
+    await user.keyboard('{Escape}{Meta>}v{/Meta}')
+    await keys().findByRole('button', { name: 'Key 0: Tab' })
+    expect(key('Key 1: Q').getAttribute('aria-pressed')).toBe('true')
+    expect(key('Key 2: `')).toBeDefined()
+  })
+
+  it('carries a block to another layer onto the keys it was copied from', async () => {
+    const user = await connect()
+    await copyTabAndQ(user)
+    await user.click(key('Key 0: ▽'))
+    await user.keyboard('{Escape}{Shift>}{ArrowRight}{/Shift}{Meta>}v{/Meta}')
+    await keys().findByRole('button', { name: 'Key 0: Tab' })
+    expect(key('Key 1: Q')).toBeDefined()
+    expect(screen.queryByText(/keys copied: select/)).toBeNull()
+  })
+})
+
 describe('left open after the exploratory rounds', () => {
   const pressedKey = () => keys().getByRole('button', { pressed: true }).getAttribute('data-key')
   const walk = async (user: Awaited<ReturnType<typeof connect>>, arrow: string, steps: number) => {

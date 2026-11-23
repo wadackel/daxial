@@ -51,8 +51,9 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   const [renaming, setRenaming] = useState(false)
   /** The last key pressed while waiting had no code the app can assign. */
   const [unknownKey, setUnknownKey] = useState(false)
-  /** Copied keys the last paste had no place for. */
-  const [leftOut, setLeftOut] = useState(0)
+  /** What the last paste could not do, with the layer and keys it was said about. */
+  const [pasteNote, setPasteNote] = useState<{ text: string; about: string; count: number } | null>(null)
+  const notes = useRef(0)
   const screen = useRef<HTMLDivElement>(null)
   // A modifier is assigned only if it was pressed and released with nothing in between.
   const loneModifier = useRef<string | null>(null)
@@ -82,7 +83,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     setSelected([jump.id])
     setListening(false)
     setUnknownKey(false)
-    setLeftOut(0)
+    setPasteNote(null)
   }
   // A dialog over the screen ends the wait for a key: what is typed there is not for the key.
   if (suspended && listening) setListening(false)
@@ -99,13 +100,19 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   }
   const select = (positions: number[]) => {
     setSelected(positions)
-    setLeftOut(0)
+    setPasteNote(null)
     // One key picked by hand waits for its new key at once. Several are more often copied or moved.
     setUnknownKey(false)
     setListening(positions.length === 1 ? 'click' : false)
     // The Shift that added a key to the selection is not a key to assign.
     loneModifier.current = null
   }
+  // The arrows, ⌘A and Esc change the selection without `select`, so a note is shown only while the
+  // selection it was said about is still the one shown rather than cleared on every path.
+  const selectionKey = (positions: number[]) => `${layer.id}:${[...positions].sort((a, b) => a - b).join(',')}`
+  const shownNote = pasteNote?.about === selectionKey(selected) ? pasteNote : null
+  // Each note is a new element, so a paste refused again is announced again.
+  const notePaste = (text: string, positions: number[]) => setPasteNote({ text, about: selectionKey(positions), count: ++notes.current })
   const write = (changes: [number, BindingValue][]) =>
     store.setKeyBindings(changes.map(([keyPosition, binding]) => ({ layerId: layer.id, keyPosition, binding })))
   const setAll = (binding: BindingValue) => void write(selected.map((position) => [position, binding]))
@@ -132,7 +139,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   }
 
   const copy = () => {
-    setLeftOut(0)
+    setPasteNote(null)
     const taken = new Map<number, BindingValue>()
     for (const position of selected) {
       const binding = layer.bindings[position]
@@ -140,28 +147,32 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     }
     if (taken.size > 0) onCopy(taken)
   }
-  // One copied key goes to every selected key. A block goes onto as many selected keys, or else to
-  // the places it came from, which is how it is carried to another layer.
+  // One copied key goes to every selected key. A block goes onto as many selected keys, starts at
+  // one selected key, or with nothing selected goes back to the places it came from, which is how it
+  // is carried to another layer. Any other selection gets nothing: the places it came from would
+  // write keys nobody selected.
   const paste = () => {
     if (!clipboard) return
-    setLeftOut(0)
+    setPasteNote(null)
     const [only] = clipboard.values()
     if (clipboard.size === 1 && only && selected.length > 0) return void write(selected.map((position) => [position, only]))
     // As many keys selected as copied: the block lands on them, in key order.
     const from = [...clipboard.keys()].sort((a, b) => a - b)
     const to = [...selected].sort((a, b) => a - b)
-    if (to.length === from.length && to.some((position, index) => position !== from[index])) {
-      return void write(to.map((position, index) => [position, clipboard.get(from[index])!]))
-    }
+    if (to.length === from.length) return void write(to.map((position, index) => [position, clipboard.get(from[index])!]))
     // One key selected: the block starts there, in the shape it was copied in.
-    if (to.length === 1 && to[0] !== from[0]) {
+    if (to.length === 1) {
       const placed = placeBlock(keys, from, to[0]!)
-      setLeftOut(from.length - placed.size)
+      const left = from.length - placed.size
+      if (left > 0) {
+        notePaste(`${left === 1 ? '1 copied key has' : `${left} copied keys have`} no key in that place from here, and ${left === 1 ? 'was' : 'were'} left out.`, [...placed.values()])
+      }
       void write([...placed].map(([source, target]) => [target, clipboard.get(source)!]))
       return setSelected([...placed.values()])
     }
+    if (to.length > 0) return notePaste(`${from.length} keys copied: select 1 key or ${from.length} keys.`, to)
     void write([...clipboard.entries()])
-    setSelected([...clipboard.keys()])
+    setSelected(from)
   }
   const startListening = () => {
     setUnknownKey(false)
@@ -182,7 +193,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   /** Shows a layer with one key selected, or with none: the layer as a whole. */
   const goToLayer = (layerId: number, position: number | null) => {
     setSelected(position === null ? [] : [position])
-    setLeftOut(0)
+    setPasteNote(null)
     setListening(false)
     onLayerChange(layerId)
     // What was chosen goes away with the layer it was on; the focus goes to the key, or to the layer's name, rather than nowhere.
@@ -478,9 +489,9 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
           multiple
           onSelect={select}
         >
-          {leftOut > 0 && (
-            <p className="note" role="status">
-              {leftOut === 1 ? '1 copied key has' : `${leftOut} copied keys have`} no key in that place from here, and {leftOut === 1 ? 'was' : 'were'} left out.
+          {shownNote && (
+            <p key={shownNote.count} className="note" role="status">
+              {shownNote.text}
             </p>
           )}
           <div className="legend">
@@ -640,7 +651,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                     Paste <Kbd>⌘V</Kbd>
                   </button>
                 </div>
-                <span className="help">One copied key goes to every selected key. A copied block starts at a single selected key and keeps its shape, or goes onto as many selected keys in order.</span>
+                <span className="help">One copied key goes to every selected key. A copied block starts at a single selected key and keeps its shape, or goes onto as many selected keys in order. With no key selected, ⌘V puts it back on the keys it came from, on this layer.</span>
                 <SelectField
                   label="Copy these keys from another layer"
                   value={-1}
