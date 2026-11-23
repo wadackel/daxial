@@ -146,7 +146,8 @@ export function UndoToast(props: { removed: Removed | null; revision: number; di
 
 interface NumberFieldProps {
   label: string
-  value: number
+  /** Null for several values edited together that differ: the field shows them as mixed. */
+  value: number | null
   min?: number
   max?: number
   unit?: string
@@ -183,11 +184,11 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
     if (next !== null && next !== value) onCommit(next)
   }
   const step = (by: number) => {
-    const from = parse(typed ?? String(value)) ?? value
+    const from = parse(typed ?? String(value ?? '')) ?? value ?? 0
     const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, from + by))
     setTyped(String(next))
   }
-  const changed = defaultValue !== undefined && defaultValue !== null && defaultValue !== value
+  const changed = defaultValue !== undefined && defaultValue !== null && value !== null && defaultValue !== value
   const invalid = typed !== null && parse(typed) === null
   return (
     <div className="field">
@@ -200,7 +201,8 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
           type="number"
           min={min}
           max={max}
-          value={typed ?? String(value)}
+          value={typed ?? (value === null ? '' : String(value))}
+          placeholder={value === null ? 'Mixed' : undefined}
           disabled={disabled}
           aria-invalid={invalid}
           onFocus={() => setFocused(true)}

@@ -9,10 +9,14 @@ import {
   withModifiers,
 } from '../keys/keycodes'
 
+/** A change to one number, made from what each value edited together holds. */
+export type NumberEdit = (current: number) => number
+
 interface Props {
-  value: number
+  /** The keys edited together, at least one. */
+  values: number[]
   disabled?: boolean
-  onChange(value: number): void
+  onChange(edit: NumberEdit): void
 }
 
 const matches = (query: string) => {
@@ -21,21 +25,32 @@ const matches = (query: string) => {
     label.toLowerCase().includes(needle) || names.some((name) => name.toLowerCase().includes(needle))
 }
 
-/**
- * A key such as "!" already carries Shift. Its own modifiers stay with it;
- * the toggles add to them.
- */
-export function KeycodePicker({ value, disabled, onChange }: Props) {
+function parts(value: number) {
   const base = baseKeycode(value)
   const baseValue = base?.value ?? splitModifiers(value).usage
-  const extraMods = splitModifiers(value).mods & ~splitModifiers(baseValue).mods
+  const baseMods = splitModifiers(baseValue).mods
+  return { base, baseValue, baseMods, extraMods: splitModifiers(value).mods & ~baseMods }
+}
+
+const has = (mods: number, bit: number) => (mods & bit) !== 0
+
+/**
+ * A key such as "!" already carries Shift. Its own modifiers stay with it;
+ * the toggles add to them. Keys edited together each keep their own modifiers
+ * when a key is picked, and their own key when a modifier is toggled.
+ */
+export function KeycodePicker({ values, disabled, onChange }: Props) {
+  const keys = values.map(parts)
+  const { base } = keys[0]
+  // Null while the keys differ: none of them is shown as chosen.
+  const baseValue = keys.every((each) => each.baseValue === keys[0].baseValue) ? keys[0].baseValue : null
 
   const [category, setCategory] = useState<KeyCategory>(base?.category ?? 'Letters')
   // The key can change from outside: a key press, a discard. The category on show follows it.
   const [shownBase, setShownBase] = useState(baseValue)
   if (shownBase !== baseValue) {
     setShownBase(baseValue)
-    if (base) setCategory(base.category)
+    if (baseValue !== null && base) setCategory(base.category)
   }
   const [query, setQuery] = useState('')
   const choices = useRef<HTMLDivElement>(null)
@@ -55,8 +70,8 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
     if (top < list.scrollTop || top + chosen.offsetHeight > list.scrollTop + list.clientHeight) list.scrollTop = Math.max(0, top - list.clientHeight / 2)
   }, [category, baseValue])
 
-  const emit = (nextBase: number, mods: number) =>
-    onChange(withModifiers(nextBase, splitModifiers(nextBase).mods | mods))
+  const emit = (key: number, extraMods: number) => withModifiers(key, splitModifiers(key).mods | extraMods)
+  const pick = (key: number) => onChange((current) => emit(key, parts(current).extraMods))
 
   return (
     <div className="stack">
@@ -76,7 +91,7 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
           }
           if (event.key === 'Escape') leave()
           else if (event.key === 'Enter' && !disabled && query.trim() !== '' && visible[0]) {
-            emit(visible[0].value, extraMods)
+            pick(visible[0].value)
             leave()
           }
         }}
@@ -121,7 +136,7 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
             title={keycode.names.join(', ')}
             aria-pressed={keycode.value === baseValue}
             disabled={disabled}
-            onClick={() => emit(keycode.value, extraMods)}
+            onClick={() => pick(keycode.value)}
             className={`pick min-w-[46px] px-2 ${keycode.value === baseValue ? 'on' : ''}`}
           >
             {keycode.label}
@@ -138,18 +153,25 @@ export function KeycodePicker({ value, disabled, onChange }: Props) {
         <span className="label">With modifiers</span>
         <div className="chips" role="group" aria-label="Modifiers">
           {MODIFIERS.map((modifier) => {
-            const implied = (splitModifiers(baseValue).mods & modifier.bit) !== 0
-            const active = implied || (extraMods & modifier.bit) !== 0
+            const implied = keys.every((each) => has(each.baseMods, modifier.bit))
+            const active = keys.every((each) => has(each.baseMods | each.extraMods, modifier.bit))
+            // Some of the keys carry it: a press gives it to the rest.
+            const partly = !active && keys.some((each) => has(each.baseMods | each.extraMods, modifier.bit))
             return (
               <button
                 key={modifier.bit}
                 type="button"
-                title={modifier.name}
+                title={partly ? `${modifier.name} (some of them)` : modifier.name}
                 aria-label={modifier.name}
-                aria-pressed={active}
+                aria-pressed={partly ? 'mixed' : active}
                 disabled={disabled || implied}
-                onClick={() => emit(baseValue, extraMods ^ modifier.bit)}
-                className={`chip ${active ? 'on' : ''}`}
+                onClick={() =>
+                  onChange((current) => {
+                    const { baseValue: key, extraMods } = parts(current)
+                    return emit(key, active ? extraMods & ~modifier.bit : extraMods | modifier.bit)
+                  })
+                }
+                className={`chip ${active ? 'on' : partly ? 'part' : ''}`}
               >
                 {modifier.short}
               </button>

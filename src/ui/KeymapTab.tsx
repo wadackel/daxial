@@ -4,7 +4,7 @@ import type { Layer } from '../gen/keymap_pb.js'
 import { isModifierCode, keyParameterFromEvent } from '../keys/from-event'
 import { describeBinding, layersOf } from '../keymap/describe'
 import { type BindingValue, paramEditors } from '../keymap/params'
-import { BindingEditor } from './BindingEditor'
+import { BindingEditor, BindingsEditor } from './BindingEditor'
 import { describeContext, type Jump, layerLabels } from './context'
 import { neighborKey, placeBlock } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
@@ -650,16 +650,24 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                   onChange={(id) => id !== -1 && copyFromLayer(id)}
                 />
               </Section>
-              <Section title="Or give them all one behavior">
-                {mixed && <span className="help">These keys differ. The fields start from the first one selected; a change goes to all of them.</span>}
-                <BindingEditor
+              <Section title="Or change them together">
+                {mixed && <span className="help">These keys differ: a field marked Mixed differs among them. A change to one field goes to all of them, and leaves their other fields as they are.</span>}
+                <BindingsEditor
                   key={`${layer.id}:${selected.join(',')}`}
-                  value={layer.bindings[selected[0]] ?? { behaviorId: 0, param1: 0, param2: 0 }}
+                  values={selected.map((position) => layer.bindings[position] ?? { behaviorId: 0, param1: 0, param2: 0 })}
                   behaviors={keyboard.behaviors}
                   layers={layers}
                   macros={keyboard.macros}
                   disabled={busy}
-                  onChange={setAll}
+                  onChange={(bindings) => {
+                    const changed = selected.flatMap((position, index): [number, BindingValue][] => {
+                      const before = layer.bindings[position]
+                      const after = bindings[index]
+                      const same = before?.behaviorId === after.behaviorId && before.param1 === after.param1 && before.param2 === after.param2
+                      return same ? [] : [[position, after]]
+                    })
+                    if (changed.length > 0) void write(changed)
+                  }}
                 />
               </Section>
             </>

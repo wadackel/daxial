@@ -1415,3 +1415,53 @@ describe('switching behavior in every binding editor', () => {
     })
   }
 })
+
+describe('editing several selected keys together', () => {
+  const selectKeys = async (user: ReturnType<typeof userEvent.setup>, ...names: string[]) => {
+    await user.click(key(names[0]))
+    await user.keyboard('{Shift>}')
+    for (const name of names.slice(1)) await user.click(key(name))
+    await user.keyboard('{/Shift}')
+    await screen.findByRole('heading', { name: `${names.length} keys selected` })
+  }
+  const shown = (name: string) => (screen.getByRole('combobox', { name }) as HTMLSelectElement).selectedOptions[0]?.textContent
+  const pressed = (group: string, area: string) =>
+    within(within(screen.getByRole('group', { name: group })).getByRole('group', { name: area }))
+      .queryAllByRole('button', { pressed: true })
+      .map((button) => button.getAttribute('aria-label') ?? button.textContent)
+
+  it('writes only the field that changed, so each key keeps its other one', async () => {
+    const user = await connect()
+    await selectKeys(user, 'Key 22: ;, Layer 5', "Key 23: ', Layer 6")
+    expect(shown('When held')).toBe('Mixed')
+    expect(pressed('When tapped', 'Key choices')).toEqual([])
+    await user.selectOptions(screen.getByRole('combobox', { name: 'When held' }), 'Layer 7')
+    expect(await keys().findByRole('button', { name: "Key 23: ', Layer 7" })).toBeDefined()
+    expect(key('Key 22: ;, Layer 7')).toBeDefined()
+    expect(shown('When held')).toBe('Layer 7')
+  })
+
+  it('adds a modifier to the key each one has', async () => {
+    const user = await connect()
+    const leftGui = () => within(screen.getByRole('group', { name: 'Modifiers' })).getByRole('button', { name: 'Left GUI' })
+    await user.click(key('Key 1: Q'))
+    await user.click(leftGui())
+    await keys().findByRole('button', { name: 'Key 1: ⌘Q' })
+    await user.keyboard('{Escape}')
+    await selectKeys(user, 'Key 1: ⌘Q', 'Key 2: W')
+    expect(leftGui().getAttribute('aria-pressed')).toBe('mixed')
+    await user.click(leftGui())
+    expect(await keys().findByRole('button', { name: 'Key 2: ⌘W' })).toBeDefined()
+    expect(key('Key 1: ⌘Q')).toBeDefined()
+    expect(pressed('Key', 'Modifiers')).toEqual(['Left GUI'])
+  })
+
+  it('switches each key from its own behavior, keeping what it means', async () => {
+    const user = await connect()
+    await selectKeys(user, 'Key 21: L', 'Key 22: ;, Layer 5')
+    expect(shown('Behavior')).toBe('Mixed')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Key Press')
+    expect(await keys().findByRole('button', { name: 'Key 22: ;' })).toBeDefined()
+    expect(key('Key 21: L')).toBeDefined()
+  })
+})
