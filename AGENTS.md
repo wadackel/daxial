@@ -132,11 +132,12 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   the nearest control left in the control's panel. If the panel has none, it goes to what the
   main area or the rail has selected, or to the button that shows a hidden rail. A target a
   drawer covers is reached through the drawer (`reachable`). After a press with a pointer, the
-  focus stays where the press left it. A control switched off only while the keyboard was busy
-  gets the focus back. Dialogs, the top bar and the error banner are outside the keeper, and so
-  is a whole screen being replaced. A screen that knows a better place, as after a delete, moves
-  the focus before the keeper's frame: at once, in an effect, or in an animation frame asked for
-  in its event handler. A frame asked for later must focus without checking where the focus is.
+  focus stays where the press left it. Dialogs, the top bar and the error banner get no stand-in,
+  and neither does a whole screen being replaced. A control anywhere outside a dialog that was
+  switched off only while the keyboard was busy, the top bar's included, gets the focus back. A
+  screen that knows a better place, as after a delete, moves the focus before the keeper's frame:
+  at once, in an effect, or in an animation frame asked for in its event handler. A frame asked
+  for later must focus without checking where the focus is.
 - **A key is marked unsaved when it differs from `savedKeymap`**, the keymap as last known saved.
   While that is null no key is marked: the keyboard only says whether anything is unsaved.
 - **Two sentences say when a change lasts**, word for word, wherever a screen says it: "Applies at
