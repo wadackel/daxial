@@ -571,7 +571,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
                       : tooLongFor(nameBytes)(typed)
                 }
                 onCommit={(typed) => {
-                  // The check lets spaces around the same name through; the keyboard would refuse it as taken.
+                  // The check lets a name that cleans to this one through; the keyboard would refuse it as taken.
                   if (cleanName(typed) === macro.summary.name) return
                   edit((macros) => macros.renameMacro(macro.slot, cleanName(typed)))
                 }}

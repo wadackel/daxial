@@ -20,6 +20,7 @@ describe('cleanName', () => {
     const decomposed = 'café'
     expect(cleanName(decomposed)).toBe(composed)
     expect(cleanName(composed)).toBe(composed)
+    expect(cleanName('cafe\u200B\u0301')).toBe(composed)
   })
 
   it('keeps the joiners and selectors that make an emoji', () => {

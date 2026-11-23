@@ -598,6 +598,17 @@ describe('App', () => {
     expect(screen.getByRole('button', { name: 'Create' })).toHaveProperty('disabled', true)
   })
 
+  it('refuses a macro name that looks like one the keyboard came with', async () => {
+    const model = fromSnapshot(snapshot as DeviceSnapshot)
+    const macroDefaults = [{ slot: 0, name: 'cafe\u0301', steps: [] }]
+    const user = await connect({ ...fake(), open: async () => createFakeKeyboard(model, defaultFakeSubsystems(model, { macroDefaults })) })
+    await user.click(screen.getByRole('tab', { name: 'Macros' }))
+    await user.click(await screen.findByRole('button', { name: '+ New macro' }))
+    await user.type(screen.getByRole('textbox', { name: 'New macro' }), 'caf\u00E9')
+    expect(screen.getByText('A macro has that name already.')).toBeDefined()
+    expect(screen.getByRole('button', { name: 'Create' })).toHaveProperty('disabled', true)
+  })
+
   it('explains the missing encoder screen when the firmware has no runtime encoder bindings', async () => {
     const user = await connect(fake({ encoders: null }))
     await user.click(screen.getByRole('tab', { name: 'Encoders' }))

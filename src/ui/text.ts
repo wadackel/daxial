@@ -12,7 +12,8 @@ const NOTHING_VISIBLE = /^[\s\p{Default_Ignorable_Code_Point}]*$/u
  * Every name field checks and writes this, never what was typed.
  */
 export const cleanName = (text: string) => {
-  const name = text.normalize('NFC').replace(ZERO_WIDTH, '').replace(LOOSE_ENDS, '')
+  // Removed before NFC, or a zero-width character between a letter and its accent keeps them apart.
+  const name = text.replace(ZERO_WIDTH, '').normalize('NFC').replace(LOOSE_ENDS, '')
   return NOTHING_VISIBLE.test(name) ? '' : name
 }
 
