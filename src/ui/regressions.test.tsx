@@ -1308,6 +1308,20 @@ describe('a macro from the firmware defaults', () => {
     expect(screen.queryByRole('button', { name: 'Reset' })).toBeNull()
   })
 
+  it('says why a reset is refused while another macro has the name it comes with', async () => {
+    const user = await demoMacros()
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.clear(name)
+    await user.type(name, 'renamed{Enter}')
+    await screen.findByRole('main', { name: 'Macro renamed' })
+    await create(user, 'esc_lang2')
+    await user.click(row('renamed'))
+    await user.click(await screen.findByRole('button', { name: 'Reset' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('Another macro has the name this one comes with.')
+    expect(row('renamed')).toBeDefined()
+    expect(row('esc_lang2').textContent).toContain('0 steps')
+  })
+
   it('is marked once it is edited, until the edit is discarded', async () => {
     const user = await demoMacros()
     expect(row('esc_lang2').textContent).not.toContain('not saved yet')

@@ -161,6 +161,8 @@ function StepEditor(props: {
 }
 
 const TAKEN = 'A macro has that name already.'
+/** No name was typed for a reset, so the refusal says which name is taken. */
+const DEFAULT_NAME_TAKEN = 'Another macro has the name this one comes with. Rename that macro first, then reset this one.'
 
 /** Like the combos list, a row that starts a new one. A macro needs its name first, so the row opens a field. */
 function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; busy: boolean; startOpen: boolean; onCreate(name: string): Promise<boolean> }) {
@@ -313,20 +315,20 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
     setTiming(false)
   }
 
-  const refusal = (code: MacroErrorCode | null) => {
+  const refusal = (code: MacroErrorCode | null, taken: string) => {
     switch (code) {
       case MacroErrorCode.TOO_LONG:
         return `That would make the macro too long: a macro takes at most ${list.maxMacroBytes} bytes. Shorten it, or split it into two.`
       case MacroErrorCode.NO_ROOM:
         return `All ${list.slotCount} macro slots are in use. Delete one to make room.`
       case MacroErrorCode.EXISTS:
-        return TAKEN
+        return taken
       default:
         return null
     }
   }
   /** Every change, creating, renaming and deleting a macro included, stays in RAM until the shared Save. */
-  const run = <T,>(change: (macros: DaxMacroApi) => Promise<T>) => {
+  const run = <T,>(change: (macros: DaxMacroApi) => Promise<T>, { taken = TAKEN } = {}) => {
     // The removed step goes back into the list as it was; any change since makes that list stale.
     setRemoved(null)
     return write(async (session) => {
@@ -335,7 +337,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
         store.markPending(DAX_MACRO_IDENTIFIER)
         return value
       } catch (error) {
-        const reason = refusal(macroErrorCode(error))
+        const reason = refusal(macroErrorCode(error), taken)
         throw reason === null ? error : new Error(reason)
       }
     })
@@ -696,7 +698,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
               )}
               {macro.summary.source === MacroSource.OVERRIDDEN && (
                 <>
-                  <button type="button" className="btn" disabled={busy} onClick={() => void run((macros) => macros.resetMacro(macro.slot).then(() => true)).then((done) => done && focusRail())}>
+                  <button type="button" className="btn" disabled={busy} onClick={() => void run((macros) => macros.resetMacro(macro.slot).then(() => true), { taken: DEFAULT_NAME_TAKEN }).then((done) => done && focusRail())}>
                     <ResetIcon size={14} />
                     Reset
                   </button>

@@ -197,8 +197,11 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
         return status()
       }
       case 'resetMacro': {
-        if (!inRange(type.value.slot)) return refuse(ErrorCode.NOT_FOUND, 'No such slot')
-        slots[type.value.slot].live = null
+        const { slot } = type.value
+        if (!inRange(slot)) return refuse(ErrorCode.NOT_FOUND, 'No such slot')
+        const fallback = defaults.get(slot)
+        if (fallback && slots.some((_, other) => other !== slot && shown(other)?.name === fallback.name)) return refuse(ErrorCode.EXISTS, 'Name taken')
+        slots[slot].live = null
         return status()
       }
       case 'setMacroStep': {

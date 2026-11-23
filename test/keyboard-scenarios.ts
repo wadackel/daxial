@@ -759,6 +759,26 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       }
     })
 
+    it('refuses to reset a macro to its default while another macro has the default name', async ({ skip }) => {
+      need(skip, DAX_MACRO_IDENTIFIER)
+      const api = macroApi(session)
+      const builtIn = (await api.listMacros()).macros.find((summary) => summary.source === MacroSource.DEFAULT)
+      if (!builtIn) return skip()
+      const names = () => api.listMacros().then(({ macros }) => macros.map(({ slot, name }) => [slot, name]))
+      try {
+        await api.renameMacro(builtIn.slot, 'contract renamed')
+        const twin = await api.createMacro(builtIn.name)
+        expect(await api.resetMacro(builtIn.slot).then(() => null, macroErrorCode)).toBe(MacroErrorCode.EXISTS)
+        // The refused reset left both macros as they were.
+        expect(await names()).toEqual(expect.arrayContaining([[builtIn.slot, 'contract renamed'], [twin, builtIn.name]]))
+        await api.renameMacro(twin, 'contract twin')
+        await api.resetMacro(builtIn.slot)
+        expect(await names()).toContainEqual([builtIn.slot, builtIn.name])
+      } finally {
+        await api.discard()
+      }
+    })
+
     it.runIf(flashWrites)('keeps a saved macro and its steps across a restart, and drops what was not saved', async ({ skip }) => {
       need(skip, DAX_MACRO_IDENTIFIER, DAX_SYSTEM_IDENTIFIER)
       if (!restart) return skip()
