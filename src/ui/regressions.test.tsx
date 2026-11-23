@@ -17,6 +17,7 @@ import { createFakeRuntimeCombo, dax6ComboDefaults } from '../subsystems/runtime
 import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
+import { createMacro } from './macro-test-helpers'
 
 const fake: Connector = {
   id: 'fake',
@@ -213,8 +214,7 @@ describe('found by exploratory testing', () => {
 
   it('keeps new steps unsaved through a rename, and saves both together', async () => {
     const user = await connect('Macros')
-    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
-    await screen.findByRole('main', { name: 'Macro first' })
+    await createMacro(user, 'first')
     await user.click(await screen.findByRole('button', { name: 'Wait' }))
     await screen.findByText('Unsaved changes')
     const name = screen.getByRole('textbox', { name: 'Name' })
@@ -229,8 +229,7 @@ describe('found by exploratory testing', () => {
 
   it('keeps the focus in the macro name after a rename with Enter, and shows the next macro its own name', async () => {
     const user = await connect('Macros')
-    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
-    await screen.findByRole('main', { name: 'Macro first' })
+    await createMacro(user, 'first')
     const name = screen.getByRole('textbox', { name: 'Name' })
     await user.clear(name)
     await user.type(name, 'renamed{Enter}')
@@ -240,8 +239,7 @@ describe('found by exploratory testing', () => {
     await screen.findByRole('main', { name: 'Macro renamed2' })
 
     await user.click(screen.getByRole('button', { name: '+ New macro' }))
-    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'second{Enter}')
-    await screen.findByRole('main', { name: 'Macro second' })
+    await createMacro(user, 'second')
     expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'second')
     await user.click(screen.getByRole('button', { name: /^renamed2\s*0 steps/ }))
     await screen.findByRole('main', { name: 'Macro renamed2' })
@@ -380,8 +378,7 @@ describe('what is still unsaved survives a visit to another screen', () => {
     await screen.findByText('Unsaved changes')
     await user.click(screen.getByRole('tab', { name: 'Keymap' }))
     await user.click(screen.getByRole('tab', { name: 'Macros' }))
-    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'm{Enter}')
-    await screen.findByRole('main', { name: 'Macro m' })
+    await createMacro(user, 'm')
     expect(screen.getByText('Unsaved changes')).toBeDefined()
   })
 })
@@ -523,8 +520,7 @@ describe('number fields that wait for Enter', () => {
     render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(model, subsystems) }]} />)
     await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
     await user.click(await screen.findByRole('tab', { name: 'Macros' }))
-    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'one{Enter}')
-    await screen.findByRole('main', { name: 'Macro one' })
+    await createMacro(user, 'one')
     await addLongTexts(user, 3)
     await screen.findByText('Unsaved changes')
     // A fourth text this long takes the macro past its 256 bytes.
@@ -573,11 +569,9 @@ describe('found by the third exploratory pass', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Key Press')
     await screen.findByText('Unsaved changes')
     await user.click(screen.getByRole('tab', { name: 'Macros' }))
-    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
-    await screen.findByRole('main', { name: 'Macro first' })
+    await createMacro(user, 'first')
     await user.click(screen.getByRole('button', { name: '+ New macro' }))
-    await user.type(screen.getByRole('textbox', { name: 'New macro' }), 'second{Enter}')
-    await screen.findByRole('main', { name: 'Macro second' })
+    await createMacro(user, 'second')
     await user.click(screen.getByRole('button', { name: /^first/ }))
     await user.click(await screen.findByRole('button', { name: 'Delete' }))
     await screen.findByRole('main', { name: 'Macro second' })
@@ -746,14 +740,11 @@ describe('a macro that keys play', () => {
 
   it('takes its keys along when renamed, and cannot be deleted from under them', async () => {
     const user = await connect('Macros')
-    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
-    const editor = await screen.findByRole('main', { name: 'Macro first' })
+    const editor = await createMacro(user, 'first')
     expect(within(editor).getByRole('button', { name: 'Delete' })).toHaveProperty('disabled', true)
     expect(within(editor).getByText('Keys still play it (1 on Layer 0). Give them something else first.')).toBeDefined()
 
     const name = screen.getByRole('textbox', { name: 'Name' })
-    // The new macro's row takes the focus a moment after it appears; typing before that would lose it.
-    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: /^first/ })))
     await user.clear(name)
     await user.type(name, 'renamed{Enter}')
     const renamed = await screen.findByRole('main', { name: 'Macro renamed' })
@@ -817,7 +808,7 @@ describe('left open after the exploratory rounds', () => {
 
   it('keeps a text too long for the macro in its field, with the reason, and takes one that fits', async () => {
     const user = await connect('Macros')
-    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'long{Enter}')
+    await createMacro(user, 'long')
     await addLongTexts(user, 3)
     await user.click(screen.getByRole('button', { name: 'Type text' }))
     const text = await screen.findByRole('textbox', { name: 'Text to type' })
@@ -856,11 +847,9 @@ describe('the key picture of a combo', () => {
 describe('what each screen puts where', () => {
   it('goes straight to a combo, a gesture set or a macro from the commands', async () => {
     const user = await connect('Macros')
-    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
-    await screen.findByRole('main', { name: 'Macro first' })
+    await createMacro(user, 'first')
     await user.click(screen.getByRole('button', { name: '+ New macro' }))
-    await user.type(screen.getByRole('textbox', { name: 'New macro' }), 'second{Enter}')
-    await screen.findByRole('main', { name: 'Macro second' })
+    await createMacro(user, 'second')
     const go = async (words: string) => {
       await user.click(screen.getByRole('button', { name: 'Commands' }))
       await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), `${words}{Enter}`)
@@ -948,8 +937,7 @@ describe('what each screen puts where', () => {
     const user = await connect('Macros')
     for (const name of ['held', 'inner', 'outer']) {
       if (name !== 'held') await user.click(screen.getByRole('button', { name: '+ New macro' }))
-      await user.type(await screen.findByRole('textbox', { name: 'New macro' }), `${name}{Enter}`)
-      await screen.findByRole('main', { name: `Macro ${name}` })
+      await createMacro(user, name)
     }
     await user.click(screen.getByRole('button', { name: 'Tap a key' }))
     const step = within(await screen.findByRole('region', { name: 'Step' }))
@@ -967,8 +955,7 @@ describe('what each screen puts where', () => {
 
   it('takes a space typed after a macro name as no change, not as a rename to the same name', async () => {
     const user = await connect('Macros')
-    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
-    await screen.findByRole('main', { name: 'Macro first' })
+    await createMacro(user, 'first')
     const name = screen.getByRole('textbox', { name: 'Name' })
     await user.click(name)
     await user.keyboard(' {Enter}')
@@ -1344,8 +1331,7 @@ describe('a macro from the firmware defaults', () => {
   const row = (name: string) => within(screen.getByRole('navigation', { name: 'Macros' })).getByRole('button', { name: new RegExp(`^${name}\\s*\\d+ steps?`) })
   const create = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
     await user.click(screen.getByRole('button', { name: '+ New macro' }))
-    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), `${name}{Enter}`)
-    await screen.findByRole('main', { name: `Macro ${name}` })
+    await createMacro(user, name)
   }
 
   it('is not marked while nobody edited it, and a save with nothing edited leaves nothing unsaved on screen', async () => {

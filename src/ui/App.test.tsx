@@ -14,6 +14,7 @@ import { DAX_SETTINGS_IDENTIFIER } from '../subsystems/dax-settings'
 import { defaultFakeSubsystems } from '../subsystems/fakes'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
+import { createMacro } from './macro-test-helpers'
 
 const fake = (overrides: Partial<ReturnType<typeof fromSnapshot>> = {}): Connector => ({
   id: 'fake',
@@ -487,8 +488,7 @@ describe('App', () => {
     await user.click(screen.getByRole('tab', { name: 'Macros' }))
     await screen.findByText('No macros yet')
 
-    await user.type(screen.getByRole('textbox', { name: 'New macro' }), 'hello{Enter}')
-    const editor = await screen.findByRole('main', { name: 'Macro hello' })
+    const editor = await createMacro(user, 'hello')
     expect(within(editor).getByText('hello', { selector: 'strong' })).toBeDefined()
     expect(await screen.findByText('Unsaved changes')).toBeDefined()
 
@@ -534,8 +534,7 @@ describe('App', () => {
     await screen.findByText('All changes saved')
 
     await user.click(screen.getByRole('button', { name: '+ New macro' }))
-    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'm{Enter}')
-    await screen.findByRole('main', { name: 'Macro m' })
+    await createMacro(user, 'm')
     await user.click(screen.getByRole('button', { name: 'Wait' }))
     await screen.findByRole('button', { name: 'Step 1: Wait 100 ms' })
     await user.click(screen.getByRole('button', { name: 'Timing' }))
@@ -575,8 +574,7 @@ describe('App', () => {
     expect(screen.getByText('Too long: at most 24 characters.')).toBeDefined()
 
     await user.clear(field)
-    await user.type(field, 'twin{Enter}')
-    await screen.findByRole('main', { name: 'Macro twin' })
+    await createMacro(user, 'twin')
     await user.click(screen.getByRole('button', { name: '+ New macro' }))
     await user.type(screen.getByRole('textbox', { name: 'New macro' }), 'twin{Enter}')
     // A name that is taken is refused in the field, before the keyboard is asked.
