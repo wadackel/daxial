@@ -3,6 +3,7 @@ import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import { comboSlots, gestureConfig } from '../app/features'
 import type { DeviceSession } from '../device/session'
 import { bindingKeywords, describeBinding } from '../keymap/describe'
+import { nodeLabel } from '../keymap/names'
 import type { BindingValue } from '../keymap/params'
 import type { EncoderTurn } from '../subsystems/dax-encoder'
 import { DAX_GESTURE_IDENTIFIER } from '../subsystems/dax-gesture'
@@ -51,7 +52,7 @@ const loadNamed = async (session: DeviceSession) => {
   const gestures = session.subsystem(DAX_GESTURE_IDENTIFIER) ? await gestureConfig(session).catch(() => null) : null
   return {
     combos: (combos?.slots ?? []).flatMap((combo, slot) => (combo && !isEmptyCombo(combo) ? [{ slot, name: combo.name || `Combo ${slot + 1}` }] : [])),
-    sets: (gestures?.profiles ?? []).map(({ index, name }) => ({ index, name: name.charAt(0).toUpperCase() + name.slice(1) })),
+    sets: (gestures?.profiles ?? []).map(({ index, name }) => ({ index, name: nodeLabel(name) })),
   }
 }
 

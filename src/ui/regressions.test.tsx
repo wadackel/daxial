@@ -744,6 +744,27 @@ describe('a macro that keys play', () => {
     ).toBeDefined()
   })
 
+  it('names the set of a gesture that plays it as the Gestures screen does', async () => {
+    const user = await connect('Macros')
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'foo{Enter}')
+    await screen.findByRole('main', { name: 'Macro foo' })
+
+    await user.click(screen.getByRole('tab', { name: 'Gestures' }))
+    await user.click(within(await screen.findByRole('navigation', { name: 'Gesture sets' })).getByRole('button', { name: /^Android/ }))
+    await user.click(screen.getByRole('button', { name: /^Gesture ←: / }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Runtime Macro')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Macro' }), 'foo')
+    await screen.findByRole('button', { name: /^Gesture ←: .*foo/ })
+
+    await user.click(screen.getByRole('tab', { name: 'Macros' }))
+    await user.click(await screen.findByRole('button', { name: /^foo/ }))
+    const editor = await screen.findByRole('main', { name: 'Macro foo' })
+    expect(await within(editor).findByText('Keys that play it: 1 on Layer 0. Also played by the gesture ← in Android.')).toBeDefined()
+    expect(
+      within(editor).getByText('Keys still play it (1 on Layer 0). Still played by the gesture ← in Android. Give them something else first.'),
+    ).toBeDefined()
+  })
+
   it('takes its keys along when renamed, and cannot be deleted from under them', async () => {
     const user = await connect('Macros')
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')

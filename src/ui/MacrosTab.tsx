@@ -5,7 +5,7 @@ import type { DeviceSession } from '../device/session'
 import { bindingPhrase, type DescribeContext } from '../keymap/describe'
 import { type BindingValue, isMacroSlot, normalizeBinding, paramEditors } from '../keymap/params'
 import { HID_PAGE_KEYBOARD, keycodeLabel } from '../keys/keycodes'
-import { sensorLabel } from '../keymap/names'
+import { nodeLabel, sensorLabel } from '../keymap/names'
 import { DAX_GESTURE_IDENTIFIER, type GestureDirection } from '../subsystems/dax-gesture'
 import { comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
 import {
@@ -392,7 +392,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
       ...(others?.gestures?.slots ?? []).flatMap((gesture) => {
         if (!gesture || !plays(gesture.binding)) return []
         const set = others?.gestures?.profiles.find((profile) => profile.index === gesture.profile)?.name
-        return [`the gesture ${gesture.pattern.map((direction) => ARROWS[direction]).join(' ')}${set ? ` in ${set}` : ''}`]
+        return [`the gesture ${gesture.pattern.map((direction) => ARROWS[direction]).join(' ')}${set ? ` in ${nodeLabel(set)}` : ''}`]
       }),
       ...[...details].flatMap(([slot, { name, steps }]) =>
         slot !== macroSlot && steps.some(({ step }) => (step.case === 'down' || step.case === 'up' || step.case === 'tap') && plays(step.value)) ? [`the macro ${name}`] : [],

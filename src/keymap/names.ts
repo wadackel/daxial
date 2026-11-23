@@ -10,8 +10,11 @@ export const humanize = (name: string) => {
 
 const SENSOR_NAMES: Record<string, string> = { encoder_left: 'Left encoder', encoder_right: 'Right encoder' }
 
-/** The firmware reports a sensor by its devicetree node name; the screen shows it as words. */
-export const sensorLabel = (name: string) => {
+/** A devicetree node name, such as a gesture set's, as words: `android-tv` reads "Android tv". */
+export const nodeLabel = (name: string) => {
   const words = name.replace(/[_-]+/g, ' ').trim().toLowerCase()
-  return SENSOR_NAMES[name] ?? words.charAt(0).toUpperCase() + words.slice(1)
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
+
+/** The firmware reports a sensor by its devicetree node name; the screen shows it as words. */
+export const sensorLabel = (name: string) => SENSOR_NAMES[name] ?? nodeLabel(name)

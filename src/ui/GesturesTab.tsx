@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useState, useRef } from 'react'
 import { gestureApi as connect, gestureConfig } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import { bindingPhrase } from '../keymap/describe'
+import { nodeLabel } from '../keymap/names'
 import type { BindingValue } from '../keymap/params'
 import {
   DAX_GESTURE_IDENTIFIER,
@@ -178,7 +179,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
   }
   const firedGesture = seen?.firedSlot === null || seen?.firedSlot === undefined ? null : config.slots[seen.firedSlot]
 
-  const setName = capitalize(profile.name)
+  const setName = nodeLabel(profile.name)
   const capturing = selected !== null && capture?.index === selected.index ? capture : null
 
   return (
@@ -196,7 +197,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
               }}
               trailing={<span className="meta">{config.slots.filter((gesture) => gesture?.profile === each.index).length}</span>}
             >
-              {capitalize(each.name)}
+              {nodeLabel(each.name)}
             </RailItem>
           ))}
         </RailGroup>
