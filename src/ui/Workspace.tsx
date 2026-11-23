@@ -151,7 +151,6 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   // A field that refused what it shows keeps it with its reason (aria-invalid, which every field sets
   // for assistive tech anyway), and Save waits for it as for a refusal by the keyboard. The focus goes
   // there, at once or when the dialog Save was chosen in closes, so the reason is what the user sees next.
-  const contents = useRef<HTMLDivElement>(null)
   const save = () => {
     const field = contents.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
     if (!field) return store.saveChanges().then(() => true)
