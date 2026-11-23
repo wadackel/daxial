@@ -62,8 +62,12 @@ export function CommandPalette({ commands, onClose }: Props) {
           }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return
-            if (event.key === 'Enter') run(matches[active])
-            else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+            if (event.key === 'Enter') {
+              // A command can open a dialog that focuses a button before this key press is over;
+              // left to the browser, the rest of the press would click that button.
+              event.preventDefault()
+              run(matches[active])
+            } else if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
               event.preventDefault()
               const step = event.key === 'ArrowDown' ? 1 : -1
               setCursor(matches[(active + step + matches.length) % Math.max(1, matches.length)]?.id ?? null)

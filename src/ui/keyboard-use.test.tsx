@@ -44,6 +44,26 @@ describe('the commands', () => {
     await user.keyboard('{Enter}')
     expect(ran).toEqual(['disconnect'])
   })
+
+  // The dialog takes the focus while that Enter is still being handled; the rest of the key press
+  // must not reach the button it focused, or the dialog closes as it opens.
+  it('opens the dialog a command opens with Enter and leaves it open', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('z')
+    expect(await screen.findByText('Unsaved changes')).toBeDefined()
+
+    await user.keyboard('{Escape}{Meta>}k{/Meta}')
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'disconn{Enter}')
+    const leaving = screen.getByRole('alertdialog', { name: 'Unsaved changes' })
+    expect(document.activeElement).toBe(within(leaving).getByRole('button', { name: 'Stay' }))
+    await user.keyboard('{Escape}')
+
+    await user.keyboard('{Meta>}k{/Meta}')
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'keyboard shortcuts{Enter}')
+    const shortcuts = screen.getByRole('dialog', { name: 'Keyboard shortcuts' })
+    expect(document.activeElement).toBe(within(shortcuts).getByRole('button', { name: /^Close/ }))
+  })
 })
 
 describe('finding a key through the commands', () => {
