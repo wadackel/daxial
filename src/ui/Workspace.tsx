@@ -15,6 +15,7 @@ import { type Command, CommandPalette } from './CommandPalette'
 import { describeContext, type Jump, layerLabels } from './context'
 import { EncodersTab } from './EncodersTab'
 import { FieldEpoch } from './field-epoch'
+import { useFocusKeeper } from './focus-keeper'
 import { GesturesTab } from './GesturesTab'
 import { CheckIcon, ComboIcon, EncoderIcon, GestureIcon, HelpIcon, KeymapIcon, MacroIcon, SearchIcon, TrackballIcon, UndoIcon, UnplugIcon } from './icons'
 import { KeymapTab } from './KeymapTab'
@@ -144,22 +145,8 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     return () => window.removeEventListener('keyup', restore)
   }, [overlay])
 
-  // A control is switched off while the keyboard answers, and the browser takes the focus from a
-  // control that is off. It gets the focus back with the answer, unless the user has moved on.
-  const lostToBusy = useRef<HTMLElement | null>(null)
-  useEffect(() => {
-    const note = (event: FocusEvent) => {
-      lostToBusy.current = event.target instanceof HTMLElement && event.target.matches(':disabled') ? event.target : null
-    }
-    document.addEventListener('focusout', note)
-    return () => document.removeEventListener('focusout', note)
-  }, [])
-  useEffect(() => {
-    if (busy) return
-    const lost = lostToBusy.current
-    lostToBusy.current = null
-    if (lost?.isConnected && document.activeElement === document.body) lost.focus()
-  }, [busy])
+  const contents = useRef<HTMLDivElement>(null)
+  useFocusKeeper(contents, busy)
 
   // A field that refused what it shows keeps it with its reason (aria-invalid, which every field sets
   // for assistive tech anyway), and Save waits for it as for a refusal by the keyboard. The focus goes

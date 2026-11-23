@@ -1903,3 +1903,85 @@ describe('a Reset that leaves a field as it was', () => {
     expect(name().getAttribute('aria-invalid')).toBe('false')
   })
 })
+
+describe('a button pressed with the keyboard that removes or switches off itself', () => {
+  /** Presses `button` with Enter, as from the keyboard would. */
+  async function press(user: ReturnType<typeof userEvent.setup>, button: HTMLElement) {
+    button.focus()
+    await user.keyboard('{Enter}')
+  }
+
+  it('leaves the focus on the sensor slider after its Reset goes', async () => {
+    const user = await connect('Trackball')
+    const sensor = () => within(screen.getByRole('region', { name: 'Sensor' }))
+    const cpi = await within(await screen.findByRole('region', { name: 'Sensor' })).findByRole('spinbutton', { name: 'Resolution' })
+    await user.clear(cpi)
+    await user.type(cpi, '900{Enter}')
+    await press(user, await sensor().findByRole('button', { name: 'Reset' }))
+    await vi.waitFor(() => expect(sensor().queryByRole('button', { name: 'Reset' })).toBeNull())
+    await vi.waitFor(() => expect(document.activeElement).toBe(sensor().getByRole('slider', { name: 'Resolution' })))
+  })
+
+  it('leaves the focus on the hold time after an encoder turn is reset', async () => {
+    const user = await connect('Encoders')
+    await user.click(await screen.findByRole('button', { name: /^Left encoder, Layer 3, Clockwise/ }))
+    const hold = screen.getByRole('spinbutton', { name: 'Hold time' })
+    await user.clear(hold)
+    await user.type(hold, '40{Enter}')
+    // The key picker has a Reset key too; that one is a toggle.
+    const reset = () => within(screen.getByRole('region', { name: 'Encoder binding' })).queryAllByRole('button', { name: 'Reset' }).find((button) => !button.hasAttribute('aria-pressed'))
+    await vi.waitFor(() => expect(reset()).toBeDefined())
+    await press(user, reset()!)
+    await vi.waitFor(() => expect(reset()).toBeUndefined())
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('spinbutton', { name: 'Hold time' })))
+  })
+
+  it('leaves the focus on a combo timing after it goes back to the shared setting', async () => {
+    const user = await connect('Combos')
+    const editor = within(await screen.findByRole('region', { name: 'Combo' }))
+    const timeout = editor.getByRole('spinbutton', { name: 'Keys must land within' })
+    await user.clear(timeout)
+    await user.type(timeout, '70{Enter}')
+    await press(user, await editor.findByRole('button', { name: 'Use the shared 50 ms' }))
+    await editor.findByText('Shared setting')
+    await vi.waitFor(() => expect(document.activeElement).toBe(editor.getByRole('spinbutton', { name: 'Keys must land within' })))
+  })
+
+  it('moves the focus to the next stroke button when the stroke just added cannot follow itself', async () => {
+    const user = await connect('Gestures')
+    await user.click(within(await screen.findByRole('navigation', { name: 'Gesture sets' })).getByRole('button', { name: /^Android/ }))
+    await user.click(screen.getByRole('button', { name: 'Add gesture' }))
+    const editor = within(await screen.findByRole('region', { name: 'Gesture' }))
+    await vi.waitFor(() => expect(editor.getByRole('heading', { level: 2 }).textContent).toBe('Up'))
+    const down = editor.getByRole('button', { name: 'Add a stroke down' })
+    await press(user, down)
+    await vi.waitFor(() => expect(down).toHaveProperty('disabled', true))
+    await vi.waitFor(() => expect(document.activeElement).toBe(editor.getByRole('button', { name: 'Add a stroke left' })))
+  })
+
+  it('moves the focus to the set after a gesture is removed, and to the gesture again after Undo', async () => {
+    const user = await connect('Gestures')
+    const sets = within(await screen.findByRole('navigation', { name: 'Gesture sets' }))
+    await user.click(sets.getByRole('button', { name: /^Browse/ }))
+    const gesture = screen.getAllByRole('button', { name: /^Gesture / })[0]
+    const name = gesture.getAttribute('aria-label')!
+    await user.click(gesture)
+    await press(user, within(screen.getByRole('region', { name: 'Gesture' })).getByRole('button', { name: 'Remove gesture' }))
+    await vi.waitFor(() => expect(document.activeElement).toBe(sets.getByRole('button', { name: /^Browse/ })))
+    await press(user, await screen.findByRole('button', { name: 'Undo' }))
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name })))
+  })
+
+  it('moves the focus to the macro after a step is removed, and to the step again after Undo', async () => {
+    const user = await connect('Macros')
+    await createMacro(user, 'steps')
+    await user.click(screen.getByRole('button', { name: 'Wait' }))
+    // A step just added is the one selected.
+    await screen.findByRole('button', { name: 'Step 1: Wait 100 ms' })
+    await press(user, await within(screen.getByRole('region', { name: 'Step' })).findByRole('button', { name: 'Remove step' }))
+    const row = () => within(screen.getByRole('navigation', { name: 'Macros' })).getByRole('button', { name: /^steps\s*0 steps/ })
+    await vi.waitFor(() => expect(document.activeElement).toBe(row()))
+    await press(user, await screen.findByRole('button', { name: 'Undo' }))
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Step 1: Wait 100 ms' })))
+  })
+})
