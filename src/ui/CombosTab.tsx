@@ -252,7 +252,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump, onListed }: P
                 }
                 trailing={each.enabled ? undefined : <span className="meta">Off</span>}
               >
-                {each.name || 'Unnamed'}
+                {cleanName(each.name) || 'Unnamed'}
               </RailItem>
             ),
           )}
@@ -319,7 +319,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump, onListed }: P
       ) : (
         <>
           <main className="panel main">
-            <ScreenHead title={empty ? 'New combo' : combo?.name || 'Unnamed'}>
+            <ScreenHead title={empty ? 'New combo' : cleanName(combo?.name ?? '') || 'Unnamed'}>
               {empty
                 ? `Pick ${COMBO_LIMITS.minKeyPositions} to ${COMBO_LIMITS.maxKeyPositions} keys, choose what they do together, then add the combo.`
                 : 'Press these keys together to run the combo. Click a key to add it or take it out.'}
@@ -475,7 +475,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump, onListed }: P
 
             {twin && (
               <p className="note" role="status">
-                {twin.name || 'Another combo'} uses the same keys. On a layer both work on, only one of them can run.
+                {cleanName(twin.name) || 'Another combo'} uses the same keys. On a layer both work on, only one of them can run.
               </p>
             )}
 

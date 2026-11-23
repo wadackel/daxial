@@ -2061,6 +2061,18 @@ describe('the commands, the shortcuts list and number fields agree with the scre
     expect(commands()).toEqual([])
   })
 
+  it('lists a combo renamed on the way out of the Combos screen by its new name', async () => {
+    const user = await connect('Combos')
+    const name = await screen.findByRole('textbox', { name: 'Name' })
+    await user.clear(name)
+    await user.type(name, 'renamed')
+    // The rename is written as the field is left, after the screen it belongs to is gone.
+    await user.keyboard('{Meta>}]{/Meta}')
+    expect(screen.getByRole('tab', { name: 'Macros' }).getAttribute('aria-selected')).toBe('true')
+    await search(user, 'renamed')
+    await vi.waitFor(() => expect(commands()).toEqual(['renamedCombo · Tab + B']))
+  })
+
   it('keeps text a number field cannot read with its reason after the field is left', async () => {
     const user = await connect('Combos')
     await user.click(await screen.findByRole('button', { name: 'Timing' }))

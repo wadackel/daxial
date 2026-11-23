@@ -79,10 +79,15 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   const fieldEpoch = useMemo(() => ({ epoch: revision + resets, reset: () => setResets((count) => count + 1) }), [revision, resets])
   const [namedCombos, setNamedCombos] = useState<(Combo | null)[]>([])
   const [namedSets, setNamedSets] = useState<GestureProfile[]>([])
-  // Read at connect and after a save or discard; the Combos and Gestures screens hand over each read
-  // of their own, so a combo added or deleted there is listed at once. Not when the commands open: the
-  // read keeps the keyboard busy, and the list would change under the cursor.
+  // The Combos and Gestures screens hand over each read of their own, so a combo added or deleted
+  // there is listed at once. Read here at connect, after a save or discard, and on leaving one of those
+  // screens: a name written as its field is left arrives after the screen is gone. Not when the
+  // commands open: the read keeps the keyboard busy, and the list would change under the cursor.
+  const previousTab = useRef(tab)
   useEffect(() => {
+    const left = previousTab.current
+    previousTab.current = tab
+    if (left !== tab && left !== 'Combos' && left !== 'Gestures') return
     let stale = false
     void store.read(loadNamed).then((next) => {
       if (stale || !next) return
@@ -92,7 +97,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     return () => {
       stale = true
     }
-  }, [revision, store])
+  }, [tab, revision, store])
   // Going to a screen by any other way shows it as it was, not the item last jumped to.
   const setTab = (to: Tab) => {
     setShownTab(to)
