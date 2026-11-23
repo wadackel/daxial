@@ -1985,3 +1985,110 @@ describe('a button pressed with the keyboard that removes or switches off itself
     await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Step 1: Wait 100 ms' })))
   })
 })
+
+describe('the commands, the shortcuts list and number fields agree with the screens', () => {
+  const commands = () => within(screen.getByRole('listbox', { name: 'Matching commands' })).queryAllByRole('option').map((option) => option.textContent)
+  const search = async (user: ReturnType<typeof userEvent.setup>, words: string) => {
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), words)
+  }
+
+  it('lists clearing the selection with Escape under the keymap, where it works', async () => {
+    const user = await connect()
+    await user.keyboard('?')
+    const group = (title: string) => screen.getByRole('heading', { name: title }).parentElement!
+    expect(within(group('Everywhere')).queryByText(/clear the selection/i)).toBeNull()
+    expect(within(group('Keymap')).getByText('Clear the selection')).toBeDefined()
+  })
+
+  it('keeps the focus in the search box on Tab, where Up and Down choose a command', async () => {
+    const user = await connect()
+    await search(user, 'screen')
+    const box = screen.getByRole('searchbox', { name: 'Search commands' })
+    await user.keyboard('{Tab}')
+    expect(document.activeElement).toBe(box)
+    await user.keyboard('{Shift>}{Tab}{/Shift}')
+    expect(document.activeElement).toBe(box)
+    await user.keyboard('{ArrowDown}')
+    const chosen = screen.getByRole('option', { selected: true })
+    expect(chosen.textContent).toBe('EncodersScreen')
+    expect(box.getAttribute('aria-activedescendant')).toBe(chosen.id)
+    await user.keyboard('{Enter}')
+    expect(screen.getByRole('tab', { name: 'Encoders' }).getAttribute('aria-selected')).toBe('true')
+  })
+
+  it('gives the focus back to the macro name after the commands close, a rename on the way in included', async () => {
+    const user = await connect('Macros')
+    await createMacro(user, 'first')
+    await user.click(screen.getByRole('textbox', { name: 'Name' }))
+    await user.keyboard('{End}x{Meta>}k{/Meta}')
+    expect(document.activeElement).toBe(screen.getByRole('searchbox', { name: 'Search commands' }))
+    await screen.findByRole('main', { name: 'Macro firstx' })
+    await user.keyboard('{Escape}')
+    await vi.waitFor(() => expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' })))
+  })
+
+  it('calls a combo without a name Unnamed, with its keys, as the rail does', async () => {
+    const user = await connect('Combos')
+    await user.click(await screen.findByRole('button', { name: '+ New combo' }))
+    await user.click(key('Key 5: T'))
+    await user.click(key('Key 6: Y'))
+    await user.click(screen.getByRole('button', { name: 'Add combo' }))
+    const rail = within(screen.getByRole('navigation', { name: 'Combos' }))
+    expect(await rail.findByRole('button', { name: /^Unnamed/ })).toBeDefined()
+    await search(user, 'unnamed')
+    expect(commands()).toEqual(['UnnamedCombo · T + Y'])
+    await user.keyboard('{Enter}')
+    expect(await screen.findByRole('heading', { name: 'Unnamed' })).toBeDefined()
+  })
+
+  it('lists a combo added or deleted on the Combos screen in the commands at once', async () => {
+    const user = await connect('Combos')
+    await user.click(await screen.findByRole('button', { name: '+ New combo' }))
+    await user.type(screen.getByRole('textbox', { name: 'Name' }), 'fresh{Enter}')
+    await user.click(key('Key 5: T'))
+    await user.click(key('Key 6: Y'))
+    await user.click(screen.getByRole('button', { name: 'Add combo' }))
+    await screen.findByText('Combos · 6 of 8')
+    await search(user, 'fresh')
+    expect(commands()).toEqual(['freshCombo · T + Y'])
+    await user.keyboard('{Escape}')
+
+    await user.click(within(screen.getByRole('navigation', { name: 'Combos' })).getByRole('button', { name: /^fresh/ }))
+    await user.click(await screen.findByRole('button', { name: 'Delete' }))
+    await screen.findByText('Combos · 5 of 8')
+    await search(user, 'fresh')
+    expect(commands()).toEqual([])
+  })
+
+  it('keeps text a number field cannot read with its reason after the field is left', async () => {
+    const user = await connect('Combos')
+    await user.click(await screen.findByRole('button', { name: 'Timing' }))
+    const within50 = screen.getByRole('spinbutton', { name: 'Keys must land within' })
+    expect(within50.getAttribute('type')).toBe('text')
+    expect(within50.getAttribute('inputmode')).toBe('numeric')
+    for (const text of ['1e', '-']) {
+      await user.clear(within50)
+      await user.type(within50, text)
+      await user.tab()
+      expect(within50).toHaveProperty('value', text)
+      expect(within50.getAttribute('aria-invalid')).toBe('true')
+      expect(screen.getByText('A whole number between 1 and 65535')).toBeDefined()
+    }
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+  })
+
+  it('steps a number field by one with Up and Down, and by ten with Shift', async () => {
+    const user = await connect('Combos')
+    await user.click(await screen.findByRole('button', { name: 'Timing' }))
+    const within50 = screen.getByRole('spinbutton', { name: 'Keys must land within' })
+    await user.click(within50)
+    await user.keyboard('{ArrowUp}')
+    expect(within50).toHaveProperty('value', '51')
+    await user.keyboard('{Shift>}{ArrowDown}{/Shift}')
+    expect(within50).toHaveProperty('value', '41')
+    await user.keyboard('{Enter}')
+    await screen.findByText('Unsaved changes')
+    expect(within50.getAttribute('aria-valuenow')).toBe('41')
+  })
+})

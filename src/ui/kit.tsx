@@ -121,7 +121,7 @@ interface NumberFieldProps {
 /**
  * While being edited the field shows what was typed; otherwise it shows the real value. A number
  * out of range stays with its reason; one the keyboard normalizes is replaced by the real value.
- * Shift with Up or Down steps by ten; Escape puts the real value back.
+ * Up or Down steps by one, with Shift by ten; Escape puts the real value back.
  */
 export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, borrowed, onCommit }: NumberFieldProps) {
   const id = useId()
@@ -135,9 +135,11 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
     if (!focused) setTyped(null)
   }
   const parse = (text: string) => {
-    const next = Number(text)
-    const valid = text.trim() !== '' && Number.isInteger(next) && (min === undefined || next >= min) && (max === undefined || next <= max)
-    return valid ? next : null
+    // Full-width digits and minus, as an input method types them, read as the plain ones.
+    const digits = text.normalize('NFKC').trim()
+    if (!/^-?\d+$/.test(digits)) return null
+    const next = Number(digits)
+    return (min === undefined || next >= min) && (max === undefined || next <= max) ? next : null
   }
   const commit = (text: string) => {
     const next = parse(text)
@@ -150,18 +152,27 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
   }
   const changed = defaultValue !== undefined && defaultValue !== null && value !== null && defaultValue !== value
   const invalid = typed !== null && parse(typed) === null
+  const text = typed ?? (value === null ? '' : String(value))
+  const current = typed === null ? value : parse(typed)
   return (
     <div className="field">
       <label htmlFor={id} className="label">
         {label}
       </label>
       <div className={`unit ${changed ? 'changed' : ''}`}>
+        {/* Text, not type="number": that reports text it cannot read, such as "1e" or "-", as empty,
+            and the field would drop it on leaving as an edit given up instead of keeping its reason. */}
         <input
           id={id}
-          type="number"
-          min={min}
-          max={max}
-          value={typed ?? (value === null ? '' : String(value))}
+          type="text"
+          inputMode="numeric"
+          role="spinbutton"
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuenow={current ?? undefined}
+          // Read out as typed: without it, text that is no number yet would be read as 0.
+          aria-valuetext={text || undefined}
+          value={text}
           placeholder={value === null ? 'Mixed' : undefined}
           disabled={disabled}
           aria-invalid={invalid}
@@ -176,6 +187,7 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
             commit(event.target.value)
           }}
           onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing) return
             // Enter applies in place: the focus stays where the user is working. With nothing typed
             // left over, the field shows the real value again, so a later discard or a value the
             // keyboard adjusted is what the user sees, and leaving the field writes nothing.
@@ -184,10 +196,9 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
               setTyped(null)
             }
             if (event.key === 'Escape') setTyped(null)
-            // The browser steps by one on its own; Shift makes it ten.
-            if (event.shiftKey && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) {
+            if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
               event.preventDefault()
-              step(event.key === 'ArrowUp' ? 10 : -10)
+              step((event.key === 'ArrowUp' ? 1 : -1) * (event.shiftKey ? 10 : 1))
             }
           }}
         />

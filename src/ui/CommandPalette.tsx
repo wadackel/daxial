@@ -62,7 +62,10 @@ export function CommandPalette({ commands, onClose }: Props) {
           }}
           onKeyDown={(event) => {
             if (event.nativeEvent.isComposing) return
-            if (event.key === 'Enter') {
+            // The search box is the one place to be: Up and Down choose, and the rows are not Tab stops.
+            // Left to the browser, Tab would reach the scrolling list itself, where no key does anything.
+            if (event.key === 'Tab') event.preventDefault()
+            else if (event.key === 'Enter') {
               // A command can open a dialog that focuses a button before this key press is over;
               // left to the browser, the rest of the press would click that button.
               event.preventDefault()
@@ -76,7 +79,8 @@ export function CommandPalette({ commands, onClose }: Props) {
           className="outline-none"
         />
         <div className="sep" />
-        <div className="list max-h-[50vh] overflow-y-auto" role="listbox" aria-label="Matching commands">
+        {/* A press on a row or a heading leaves the focus in the search box. */}
+        <div className="list max-h-[50vh] overflow-y-auto" role="listbox" aria-label="Matching commands" onMouseDown={(event) => event.preventDefault()}>
           {matches.length === 0 && <p className="help px-3 py-2">Nothing matches “{query}”.</p>}
           {matches.map((command, index) => {
             const heading = matches[index - 1]?.group !== command.group ? command.group : null

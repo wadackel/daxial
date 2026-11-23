@@ -6,13 +6,13 @@ import { bindingKeywords, describeBinding } from '../keymap/describe'
 import { nodeLabel } from '../keymap/names'
 import type { BindingValue } from '../keymap/params'
 import type { EncoderTurn } from '../subsystems/dax-encoder'
-import { DAX_GESTURE_IDENTIFIER } from '../subsystems/dax-gesture'
+import { DAX_GESTURE_IDENTIFIER, type GestureProfile } from '../subsystems/dax-gesture'
 import { DAX_POINTER_IDENTIFIER } from '../subsystems/dax-pointer'
-import { isEmptyCombo, RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
+import { type Combo, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
 import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { CombosTab } from './CombosTab'
 import { type Command, CommandPalette } from './CommandPalette'
-import { describeContext, type Jump, layerLabels } from './context'
+import { describeContext, type Jump, keyLegends, layerLabels } from './context'
 import { EncodersTab } from './EncodersTab'
 import { FieldEpoch } from './field-epoch'
 import { useFocusKeeper } from './focus-keeper'
@@ -24,6 +24,7 @@ import { Kbd } from './kit'
 import { MacrosTab } from './MacrosTab'
 import { ExportDialog } from './ExportDialog'
 import { ShortcutsDialog } from './ShortcutsDialog'
+import { cleanName } from './text'
 import { TrackballTab } from './TrackballTab'
 
 interface Props {
@@ -48,14 +49,11 @@ const SCREENS = [
 type Tab = (typeof SCREENS)[number]['name']
 type Overlay = 'commands' | 'shortcuts' | 'export' | 'leaving' | null
 
-/** The combos and gesture sets by name, for the commands. A feature the keyboard lacks, or will not list, has none. */
-const loadNamed = async (session: DeviceSession) => {
+/** The combos and gesture sets, for the commands. A feature the keyboard lacks, or will not list, has none. */
+const loadNamed = async (session: DeviceSession): Promise<{ combos: (Combo | null)[]; sets: GestureProfile[] }> => {
   const combos = session.subsystem(RUNTIME_COMBO_IDENTIFIER) ? await comboSlots(session).catch(() => null) : null
   const gestures = session.subsystem(DAX_GESTURE_IDENTIFIER) ? await gestureConfig(session).catch(() => null) : null
-  return {
-    combos: (combos?.slots ?? []).flatMap((combo, slot) => (combo && !isEmptyCombo(combo) ? [{ slot, name: combo.name || `Combo ${slot + 1}` }] : [])),
-    sets: (gestures?.profiles ?? []).map(({ index, name }) => ({ index, name: nodeLabel(name) })),
-  }
+  return { combos: combos?.slots ?? [], sets: gestures?.profiles ?? [] }
 }
 
 const isTyping = (target: EventTarget | null) =>
@@ -79,22 +77,22 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   // read the keyboard again and drop what it holds off it, such as a combo not yet added.
   const [resets, setResets] = useState(0)
   const fieldEpoch = useMemo(() => ({ epoch: revision + resets, reset: () => setResets((count) => count + 1) }), [revision, resets])
-  const [named, setNamed] = useState<Awaited<ReturnType<typeof loadNamed>>>({ combos: [], sets: [] })
-  // Read at connect, after a save or discard, and on leaving a screen that can rename them. Not when
-  // the commands open: the read keeps the keyboard busy, and the list would change under the cursor.
-  const previousTab = useRef(tab)
+  const [namedCombos, setNamedCombos] = useState<(Combo | null)[]>([])
+  const [namedSets, setNamedSets] = useState<GestureProfile[]>([])
+  // Read at connect and after a save or discard; the Combos and Gestures screens hand over each read
+  // of their own, so a combo added or deleted there is listed at once. Not when the commands open: the
+  // read keeps the keyboard busy, and the list would change under the cursor.
   useEffect(() => {
-    const left = previousTab.current
-    previousTab.current = tab
-    if (left !== tab && left !== 'Combos' && left !== 'Gestures') return
     let stale = false
     void store.read(loadNamed).then((next) => {
-      if (!stale && next) setNamed(next)
+      if (stale || !next) return
+      setNamedCombos(next.combos)
+      setNamedSets(next.sets)
     })
     return () => {
       stale = true
     }
-  }, [tab, revision, store])
+  }, [revision, store])
   // Going to a screen by any other way shows it as it was, not the item last jumped to.
   const setTab = (to: Tab) => {
     setShownTab(to)
@@ -253,6 +251,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       }),
     )
   }
+  const comboKeys = keyLegends(keyboard, describeContext(keyboard)).keysText
   const commands: Command[] = [
     ...tabs.map((name) => ({ id: `screen-${name}`, group: 'Go to', label: name, detail: 'Screen', run: () => setTab(name) })),
     ...layers.map((layer, position) => ({
@@ -266,9 +265,14 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
         setTab('Keymap')
       },
     })),
-    ...(tabs.includes('Combos') ? named.combos : []).map((combo) => ({ id: `combo-${combo.slot}`, group: 'Go to', label: combo.name, detail: 'Combo', run: () => show('Combos', combo.slot) })),
+    // An unnamed combo is called what its row in the rail calls it, with its keys to tell it apart.
+    ...(tabs.includes('Combos') ? namedCombos : []).flatMap((combo, slot) =>
+      combo && !isEmptyCombo(combo)
+        ? [{ id: `combo-${slot}`, group: 'Go to', label: cleanName(combo.name) || 'Unnamed', detail: `Combo · ${comboKeys(combo.keyPositions)}`, run: () => show('Combos', slot) }]
+        : [],
+    ),
     ...(tabs.includes('Macros') ? keyboard.macros : []).map((macro) => ({ id: `macro-${macro.slot}`, group: 'Go to', label: macro.name, detail: 'Macro', run: () => show('Macros', macro.slot) })),
-    ...(tabs.includes('Gestures') ? named.sets : []).map((set) => ({ id: `set-${set.index}`, group: 'Go to', label: set.name, detail: 'Gesture set', run: () => show('Gestures', set.index) })),
+    ...(tabs.includes('Gestures') ? namedSets : []).map((set) => ({ id: `set-${set.index}`, group: 'Go to', label: nodeLabel(set.name), detail: 'Gesture set', run: () => show('Gestures', set.index) })),
     ...(canSave
       ? [
           { id: 'save', group: 'Do', label: 'Save', detail: 'Keep the changes after a restart', shortcut: '⌘S', run: () => void save() },
@@ -368,8 +372,8 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       )}
       {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} selection={encoderTurn} onSelect={setEncoderTurn} />}
       {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
-      {tab === 'Gestures' && <GesturesTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Gestures')} />}
-      {tab === 'Combos' && <CombosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Combos')} />}
+      {tab === 'Gestures' && <GesturesTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Gestures')} onListed={setNamedSets} />}
+      {tab === 'Combos' && <CombosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Combos')} onListed={setNamedCombos} />}
       {tab === 'Macros' && <MacrosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Macros')} />}
 
       </div>

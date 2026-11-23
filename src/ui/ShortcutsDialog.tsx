@@ -10,7 +10,7 @@ const GROUPS: { title: string; lines: [string, string[]][] }[] = [
       ['Discard changes', ['⌘⇧Z']],
       ['Next screen, previous screen', ['⌘]', '⌘[']],
       ['This list', ['?']],
-      ['Close, cancel, clear the selection', ['Esc']],
+      ['Close, cancel', ['Esc']],
     ],
   },
   {
@@ -20,6 +20,7 @@ const GROUPS: { title: string; lines: [string, string[]][] }[] = [
       ['Add the next key to the selection', ['⇧←', '⇧↑', '⇧↓', '⇧→']],
       ['Stop waiting for a key after a click, so the shortcuts below work', ['Esc']],
       ['Wait for a key again', ['Enter']],
+      ['Clear the selection', ['Esc']],
       ['Search for a key by name', ['/']],
       ['Make the keys fall through', ['⌫']],
       ['Make the keys do nothing', ['X']],

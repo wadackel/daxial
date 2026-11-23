@@ -32,6 +32,8 @@ interface Props {
   revision: number
   /** The index of the gesture set to show. */
   jump?: Jump
+  /** Hands over the gesture sets each time they are read, so the commands list them as they are now. */
+  onListed?(profiles: GestureProfile[]): void
 }
 
 const ARROWS: Record<GestureDirection, string> = { up: '↑', down: '↓', left: '←', right: '→' }
@@ -39,8 +41,12 @@ const arrows = (pattern: GestureDirection[]) => pattern.map((direction) => ARROW
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 const inWords = (pattern: GestureDirection[]) => capitalize(pattern.join(', then '))
 
-export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
+export function GesturesTab({ keyboard, store, busy, revision, jump, onListed }: Props) {
   const { data: config, write: writeToKeyboard } = useDeviceData(store, revision, gestureConfig)
+  const listed = config?.profiles
+  useEffect(() => {
+    if (listed) onListed?.(listed)
+  }, [listed, onListed])
   const [view, setView] = useState<'set' | 'recognition' | 'live'>('set')
   const [profileIndex, setProfileIndex] = useState(0)
   const [slotIndex, setSlotIndex] = useState<number | null>(null)

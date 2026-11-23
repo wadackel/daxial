@@ -1,5 +1,5 @@
 import type { ConnectedKeyboard } from '../app/keyboard-store'
-import type { DescribeContext } from '../keymap/describe'
+import { type DescribeContext, describeBinding } from '../keymap/describe'
 
 export interface LayerLabel {
   id: number
@@ -21,3 +21,13 @@ export const describeContext = (keyboard: ConnectedKeyboard): DescribeContext =>
   layers: layerLabels(keyboard),
   macros: new Map(keyboard.macros.map((macro) => [macro.slot, macro.name])),
 })
+
+/** Keys by their legends on the first layer, which is how a combo's keys are named wherever it is listed. */
+export const keyLegends = (keyboard: ConnectedKeyboard, context: DescribeContext) => {
+  const layer = keyboard.keymap.layers[0]
+  const legendOf = (position: number) => {
+    const binding = layer?.bindings[position]
+    return (binding && describeBinding(binding, context).primary) || 'Blank key'
+  }
+  return { legendOf, keysText: (positions: readonly number[]) => positions.map(legendOf).join(' + ') }
+}

@@ -1,11 +1,12 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { comboApi as api, comboSlots } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
-import { bindingPhrase, describeBinding } from '../keymap/describe'
+import { bindingPhrase } from '../keymap/describe'
 import { type BindingValue, normalizeBinding } from '../keymap/params'
 import {
   COMBO_LIMITS,
   type ComboConfig,
+  type ComboSlots,
   comboConfigOf,
   ComboSource,
   isEmptyCombo,
@@ -14,7 +15,7 @@ import {
   SlowReleaseOverride,
 } from '../subsystems/runtime-combo'
 import { BindingEditor } from './BindingEditor'
-import { describeContext, type Jump, layerLabels } from './context'
+import { describeContext, type Jump, keyLegends, layerLabels } from './context'
 import { neighborKey } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { ArrowIcon, ClockIcon } from './icons'
@@ -29,6 +30,8 @@ interface Props {
   revision: number
   /** The slot of the combo to show. */
   jump?: Jump
+  /** Hands over the combos each time they are read, so the commands list the ones there are now. */
+  onListed?(slots: ComboSlots['slots']): void
 }
 
 /** After something is deleted or reset its button is gone; the focus goes to what the list now shows. */
@@ -121,8 +124,12 @@ function InheritedMs(props: {
   )
 }
 
-export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
+export function CombosTab({ keyboard, store, busy, revision, jump, onListed }: Props) {
   const { data, write: writeToKeyboard } = useDeviceData(store, revision, comboSlots)
+  const listed = data?.slots
+  useEffect(() => {
+    if (listed) onListed?.(listed)
+  }, [listed, onListed])
   const [selected, setSelected] = useState<number | 'timing'>(0)
   // A free slot has nothing on the keyboard to edit yet, so the combo collects here until added.
   const [draft, setDraft] = useState(blankDraft(0, revision))
@@ -155,11 +162,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   const firstEmpty = slots.findIndex(isEmptyCombo)
   const used = slots.filter((each) => !isEmptyCombo(each)).length
 
-  const legendOf = (position: number) => {
-    const binding = legendLayer?.bindings[position]
-    return (binding && describeBinding(binding, context).primary) || 'Blank key'
-  }
-  const keysText = (positions: readonly number[]) => positions.map(legendOf).join(' + ')
+  const { legendOf, keysText } = keyLegends(keyboard, context)
 
   const starter = keyboard.behaviors.find((behavior) => behavior.displayName === 'Key Press') ?? keyboard.behaviors[0]
   const starterBinding: BindingValue = starter
