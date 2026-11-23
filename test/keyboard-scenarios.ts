@@ -23,7 +23,7 @@ import { encoderSettings, pointerSettings, trackballSettings } from '../src/subs
 import { DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, ENCODER_SENSOR_NAME_KEY, type EncoderModel, type EncoderTurn, encoderSlot, loadEncoders, writeEncoderBinding } from '../src/subsystems/dax-encoder'
 import { DAX_SYSTEM_IDENTIFIER } from '../src/subsystems/dax-system'
 import { type ComboConfig, ComboSource, comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER, SlowReleaseOverride } from '../src/subsystems/runtime-combo'
-import { DAX_MACRO_IDENTIFIER, MacroErrorCode, macroErrorCode, MacroSource } from '../src/subsystems/dax-macro'
+import { DAX_MACRO_IDENTIFIER, MACRO_LIMITS, MacroErrorCode, macroErrorCode, MacroSource } from '../src/subsystems/dax-macro'
 
 export interface ScenarioOptions {
   open(): Promise<Transport>
@@ -713,6 +713,25 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         // An opcode and a one-byte varint.
         expect(edited.encodedSize).toBe(before.encodedSize + 2)
         expect(await summaryOf()).toMatchObject({ unsaved: true })
+        // An opcode, a one-byte count and a byte per key: the Type text field counts on it to refuse a
+        // text too long for the macro before the keyboard does.
+        await api.appendStep(macro.slot, { step: { case: 'keyTapSequence', value: { packedKeys: Uint8Array.of(0x04, 0x05, 0x06) } } })
+        expect((await api.getMacro(macro.slot)).encodedSize).toBe(edited.encodedSize + 2 + 3)
+        // It also counts on a macro of exactly the listed size being taken, and no more.
+        const { maxMacroBytes } = await api.listMacros()
+        let left = maxMacroBytes - edited.encodedSize - 2 - 3
+        if (left !== 1) {
+          while (left > 0) {
+            // A step takes 2 to 66 bytes; never leave the one byte no step fits.
+            const most = Math.min(2 + MACRO_LIMITS.packedKeys, left)
+            const size = left - most === 1 ? most - 1 : most
+            await api.appendStep(macro.slot, { step: { case: 'keyTapSequence', value: { packedKeys: new Uint8Array(size - 2).fill(0x04) } } })
+            left -= size
+          }
+          expect((await api.getMacro(macro.slot)).encodedSize).toBe(maxMacroBytes)
+          const over = api.appendStep(macro.slot, { step: { case: 'keyTapSequence', value: { packedKeys: new Uint8Array() } } })
+          expect(await over.then(() => null, macroErrorCode)).toBe(MacroErrorCode.TOO_LONG)
+        }
 
         await api.discard()
         expect(await api.getMacro(macro.slot)).toEqual(before)

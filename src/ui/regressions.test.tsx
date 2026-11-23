@@ -8,7 +8,9 @@ import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import { type Request as ComboRequest, RequestSchema as ComboRequestSchema, ResponseSchema as ComboResponseSchema } from '../gen/dax/combo/combo_pb.js'
+import { ResponseSchema as MacroResponseSchema } from '../gen/dax/macro/macro_pb.js'
 import { DAX_GESTURE_IDENTIFIER, packPattern } from '../subsystems/dax-gesture'
+import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
 import { RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
 import { createFakeRuntimeCombo, dax6ComboDefaults } from '../subsystems/runtime-combo-fake'
@@ -504,7 +506,23 @@ describe('number fields that wait for Enter', () => {
   })
 
   it('does not report saved after the keyboard refused what was being typed', async () => {
-    const user = await connect('Macros')
+    // The keyboard lists more room than it takes, so the field lets through a text the keyboard refuses.
+    const model = fromSnapshot(snapshot as DeviceSnapshot)
+    const subsystems = defaultFakeSubsystems(model).map((each): FakeSubsystem => {
+      if (each.identifier !== DAX_MACRO_IDENTIFIER) return each
+      return {
+        identifier: each.identifier,
+        handle: (payload, notify) => {
+          const response = fromBinary(MacroResponseSchema, each.handle(payload, notify))
+          if (response.responseType.case === 'listMacros') response.responseType.value.maxMacroBytes = 1024
+          return toBinary(MacroResponseSchema, response)
+        },
+      }
+    })
+    const user = userEvent.setup()
+    render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(model, subsystems) }]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await user.click(await screen.findByRole('tab', { name: 'Macros' }))
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'one{Enter}')
     await screen.findByRole('main', { name: 'Macro one' })
     await addLongTexts(user, 3)
@@ -797,17 +815,28 @@ describe('left open after the exploratory rounds', () => {
     expect(await walk(user, '{ArrowLeft}', 1)).toEqual(['24'])
   })
 
-  it('says what the limits of a macro are when the keyboard has no room for a step', async () => {
+  it('keeps a text too long for the macro in its field, with the reason, and takes one that fits', async () => {
     const user = await connect('Macros')
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'long{Enter}')
     await addLongTexts(user, 3)
     await user.click(screen.getByRole('button', { name: 'Type text' }))
     const text = await screen.findByRole('textbox', { name: 'Text to type' })
+    await screen.findByText('201 / 256 bytes')
     await user.click(text)
     await user.paste('a'.repeat(64))
     await user.keyboard('{Enter}')
-    await screen.findByText('That would make the macro too long: a macro takes at most 256 bytes. Shorten it, or split it into two.')
-    expect(screen.queryByRole('button', { name: /^Step 4: Type “a{64}”/ })).toBeNull()
+    // The empty step left 55 of the 256 bytes, one byte a key.
+    const reason = 'That would make the macro too long: a macro takes at most 256 bytes, which leaves 55 keys for this step. Shorten it, or split the macro into two.'
+    expect(screen.getByText(reason)).toBeDefined()
+    expect(text).toHaveProperty('value', 'a'.repeat(64))
+    expect(text.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByRole('button', { name: /^Step 4: Type nothing yet/ })).toBeDefined()
+    expect(screen.queryByRole('alert')).toBeNull()
+
+    await user.keyboard('{Backspace>9/}{Enter}')
+    await screen.findByRole('button', { name: /^Step 4: Type “a{55}”/ })
+    await screen.findByText('256 / 256 bytes')
+    expect(screen.queryByText(reason)).toBeNull()
   })
 })
 

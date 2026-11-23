@@ -98,6 +98,8 @@ function StepEditor(props: {
   keyboard: ConnectedKeyboard
   layers: LayerLabel[]
   busy: boolean
+  /** What the macro may still grow by, and its whole size, both in bytes. */
+  room: { left: number; max: number }
   onChange(step: MacroStepInit): void
 }) {
   const { step } = props.step
@@ -150,7 +152,16 @@ function StepEditor(props: {
           value={text}
           disabled={props.busy}
           hint={`Typed as US-layout key taps, at most ${MACRO_LIMITS.packedKeys} per step.`}
-          check={(typed) => (packKeyTaps(typed) ? null : `Only US-keyboard letters, digits, punctuation and spaces, at most ${MACRO_LIMITS.packedKeys}.`)}
+          check={(typed) => {
+            const packed = packKeyTaps(typed)
+            if (!packed) return `Only US-keyboard letters, digits, punctuation and spaces, at most ${MACRO_LIMITS.packedKeys}.`
+            // Left to the keyboard, a text too long for the macro would be refused after the field let go of it.
+            // Each key is one byte of the stored step.
+            const keys = props.room.left + step.value.packedKeys.length
+            return packed.length > keys
+              ? `That would make the macro too long: a macro takes at most ${props.room.max} bytes, which leaves ${count(Math.max(0, keys), 'key')} for this step. Shorten it, or split the macro into two.`
+              : null
+          }}
           onCommit={(typed) => props.onChange(textStep(packKeyTaps(typed) ?? new Uint8Array()))}
         />
       )
@@ -725,7 +736,15 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
                 </div>
               }
             >
-              <StepEditor key={`${macro.slot}:${editing}`} step={step} keyboard={keyboard} layers={layers} busy={busy} onChange={(next) => edit((macros) => macros.setStep(macro.slot, editing, next))} />
+              <StepEditor
+                key={`${macro.slot}:${editing}`}
+                step={step}
+                keyboard={keyboard}
+                layers={layers}
+                busy={busy}
+                room={{ left: list.maxMacroBytes - macro.detail.encodedSize, max: list.maxMacroBytes }}
+                onChange={(next) => edit((macros) => macros.setStep(macro.slot, editing, next))}
+              />
             </Inspector>
           ) : (
             <Inspector
