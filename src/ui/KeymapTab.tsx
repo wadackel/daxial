@@ -489,11 +489,15 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
           multiple
           onSelect={select}
         >
-          {shownNote && (
-            <p key={shownNote.count} className="note" role="status">
-              {shownNote.text}
-            </p>
-          )}
+          {/* A live region inserted with its text is not reliably announced, so the region stays and the note
+              inside it changes. It takes no box of its own, or the gap of this column would show around it. */}
+          <div role="status" className="contents">
+            {shownNote && (
+              <p key={shownNote.count} className="note">
+                {shownNote.text}
+              </p>
+            )}
+          </div>
           <div className="legend">
             <span>
               <i className="b" aria-hidden="true" />
@@ -561,6 +565,8 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
           footer="Applies at once. Save keeps it after a restart."
         >
           {listening && listenBanner}
+          {/* A block pasted at one key with only that key placed ends here, under an inspector that may cover the keys. */}
+          {shownNote && <p className="note">{shownNote.text}</p>}
           {
             <>
               <Section title="Quick">
@@ -651,6 +657,8 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                     Paste <Kbd>⌘V</Kbd>
                   </button>
                 </div>
+                {/* A narrow window lays this inspector over the note under the keys, which stays the one status to announce. */}
+                {shownNote && <p className="note">{shownNote.text}</p>}
                 <span className="help">One copied key goes to every selected key. A copied block starts at a single selected key and keeps its shape, or goes onto as many selected keys in order. With no key selected, ⌘V puts it back on the keys it came from, on this layer.</span>
                 <SelectField
                   label="Copy these keys from another layer"

@@ -851,11 +851,29 @@ describe('a copied block pasted at one key', () => {
     await user.keyboard('{Meta>}v{/Meta}')
     await keys().findByRole('button', { name: 'Key 11: Tab' })
     expect(key('Key 23: Ctrl')).toBeDefined()
-    expect(screen.getByText('2 copied keys have no key in that place from here, and were left out.')).toBeDefined()
+    const leftOut = '2 copied keys have no key in that place from here, and were left out.'
+    expect(screen.getByText(leftOut, { selector: '[role=status] > p' })).toBeDefined()
+    // A narrow window lays the inspector over the keys, so it says the same beside Paste.
+    expect(within(screen.getByRole('region', { name: 'Key binding' })).getByText(leftOut)).toBeDefined()
+  })
+
+  it('says what had no place in the inspector of the one key that was placed', async () => {
+    const user = await connect()
+    await user.click(key('Key 0: Tab'))
+    await user.keyboard('{Escape}{Shift>}{ArrowRight}{/Shift}{Meta>}c{/Meta}')
+    await user.click(key('Key 11: -'))
+    await user.keyboard('{Meta>}v{/Meta}')
+    await keys().findByRole('button', { name: 'Key 11: Tab' })
+    const leftOut = '1 copied key has no key in that place from here, and was left out.'
+    expect(screen.getByText(leftOut, { selector: '[role=status] > p' })).toBeDefined()
+    expect(within(screen.getByRole('region', { name: 'Key binding' })).getByText(leftOut)).toBeDefined()
   })
 })
 
 describe('a copied block pasted where it came from', () => {
+  const refused = '2 keys copied: select 1 key or 2 keys.'
+  const status = () => screen.queryByText(refused, { selector: '[role=status] > p' })
+  const inspector = () => within(screen.getByRole('region', { name: 'Key binding' }))
   const copyTabAndQ = async (user: Awaited<ReturnType<typeof connect>>) => {
     await user.click(key('Key 0: Tab'))
     await user.keyboard('{Escape}{Shift>}{ArrowRight}{/Shift}{Meta>}c{/Meta}')
@@ -870,22 +888,26 @@ describe('a copied block pasted where it came from', () => {
       await copyTabAndQ(user)
       await user.click(key('Key 14: @'))
       await user.keyboard('{Escape}{Shift>}{ArrowRight}{ArrowRight}{/Shift}{Meta>}v{/Meta}')
-      const said = screen.getByText('2 keys copied: select 1 key or 2 keys.')
+      const said = status()
+      expect(said).not.toBeNull()
       // Refused again, it is said again rather than left as it was.
-      await user.click(screen.getByRole('button', { name: 'Paste' }))
-      expect(screen.getByText('2 keys copied: select 1 key or 2 keys.')).not.toBe(said)
+      await user.click(inspector().getByRole('button', { name: 'Paste' }))
+      expect(status()).not.toBe(said)
+      expect(screen.getAllByRole('status').filter((each) => each.textContent === refused)).toHaveLength(1)
+      // A narrow window lays the inspector over the keys, so it says the same beside Paste.
+      expect(inspector().getByText(refused)).toBeDefined()
       expect(writes).not.toHaveBeenCalled()
       expect(key('Key 0: ▽')).toBeDefined()
       expect(key('Key 1: ~')).toBeDefined()
       expect(['14', '15', '16'].map((at) => document.querySelector(`[data-key="${at}"]`)?.getAttribute('aria-pressed'))).toEqual(['true', 'true', 'true'])
       // The note is about that selection: a key added by the arrows lets go of it, and so does Esc.
       await user.keyboard('{Shift>}{ArrowDown}{/Shift}')
-      expect(screen.queryByText(/keys copied: select/)).toBeNull()
+      expect(screen.queryAllByText(/keys copied: select/)).toHaveLength(0)
       await user.click(key('Key 14: @'))
       await user.keyboard('{Escape}{Shift>}{ArrowRight}{ArrowRight}{/Shift}{Meta>}v{/Meta}')
-      expect(screen.getByText('2 keys copied: select 1 key or 2 keys.')).toBeDefined()
+      expect(status()).not.toBeNull()
       await user.keyboard('{Escape}')
-      expect(screen.queryByText(/keys copied: select/)).toBeNull()
+      expect(screen.queryAllByText(/keys copied: select/)).toHaveLength(0)
     } finally {
       writes.mockRestore()
     }
@@ -907,7 +929,7 @@ describe('a copied block pasted where it came from', () => {
     await user.keyboard('{Escape}{Shift>}{ArrowRight}{/Shift}{Meta>}v{/Meta}')
     await keys().findByRole('button', { name: 'Key 0: Tab' })
     expect(key('Key 1: Q')).toBeDefined()
-    expect(screen.queryByText(/keys copied: select/)).toBeNull()
+    expect(screen.queryAllByText(/keys copied: select/)).toHaveLength(0)
   })
 })
 
