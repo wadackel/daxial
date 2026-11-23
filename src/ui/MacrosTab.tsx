@@ -23,8 +23,8 @@ import {
 } from '../subsystems/dax-macro'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
-import { ClockIcon, GripIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, ResetIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
-import { Body, EmptyNote, Inspector, NumberField, PanelToggle, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
+import { ClockIcon, GripIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
+import { Body, EmptyNote, Inspector, NumberField, PanelToggle, Rail, RailGroup, RailItem, type Removed, ResetButton, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
 import { dropIndex, movedIndex } from './reorder'
 import { walkItems } from './walk'
 import { tooLongFor } from './text'
@@ -709,10 +709,10 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
               )}
               {macro.summary.source === MacroSource.OVERRIDDEN && (
                 <>
-                  <button type="button" className="btn" disabled={busy} onClick={() => void run((macros) => macros.resetMacro(macro.slot).then(() => true), { taken: DEFAULT_NAME_TAKEN }).then((done) => done && focusRail())}>
-                    <ResetIcon size={14} />
-                    Reset
-                  </button>
+                  <ResetButton
+                    disabled={busy}
+                    onReset={() => run((macros) => macros.resetMacro(macro.slot).then(() => true), { taken: DEFAULT_NAME_TAKEN }).then((done) => done && focusRail())}
+                  />
                   <span className="help">Reset brings back the macro the firmware comes with. Applies at once. Save keeps it after a restart.</span>
                 </>
               )}

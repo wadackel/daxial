@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import { comboSlots, gestureConfig } from '../app/features'
 import type { DeviceSession } from '../device/session'
@@ -71,6 +71,10 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   const [jump, setJump] = useState<(Jump & { tab: Tab }) | null>(null)
   // Counted apart from `jump`, which a tab click clears: a screen left on show still remembers the last number it saw.
   const jumps = useRef(0)
+  // A Reset is counted here rather than as a new store revision, which would also make every screen
+  // read the keyboard again and drop what it holds off it, such as a combo not yet added.
+  const [resets, setResets] = useState(0)
+  const fieldEpoch = useMemo(() => ({ epoch: revision + resets, reset: () => setResets((count) => count + 1) }), [revision, resets])
   const [named, setNamed] = useState<Awaited<ReturnType<typeof loadNamed>>>({ combos: [], sets: [] })
   // Read at connect, after a save or discard, and on leaving a screen that can rename them. Not when
   // the commands open: the read keeps the keyboard busy, and the list would change under the cursor.
@@ -271,7 +275,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   return (
     <div className="app">
       {/* Everything behind an open dialog is out of reach, so Tab cannot leave the dialog for it. */}
-      <FieldEpoch value={revision}>
+      <FieldEpoch value={fieldEpoch}>
       <div className="contents" inert={overlay !== null}>
       <header className="panel top shrink-0">
         <div className="dev">

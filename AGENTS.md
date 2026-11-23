@@ -100,8 +100,8 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   changes nothing a screen reads, such as turning gesture events on, goes to `store.use` directly.
 - **Use the parts in `src/ui/kit.tsx`** (`Body`, `Rail`, `Inspector`, `ScreenHead`, `Section`,
   `NumberField`, `TextField`, `Switch`, `LayerPicker`, `SelectField`, `Segmented`, `Kbd`,
-  `EmptyNote`) and the classes in the components block of `src/index.css`. One-off spacing is a
-  Tailwind utility; a new look is a new class there.
+  `EmptyNote`, `ResetButton`) and the classes in the components block of `src/index.css`. One-off
+  spacing is a Tailwind utility; a new look is a new class there.
 - **Icons come from `src/ui/icons.tsx`** and are decorative: `aria-hidden`, no text inside. An
   icon-only button carries an `aria-label`, and a `title` that says the same.
 - **Motion only shows a state change**, in at most about 150 ms. Nothing animates in a loop.
@@ -128,8 +128,9 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   does not claim changes that are already stored.
 - **A text or number field never applies what it shows as wrong**: a refused text or number stays
   with its reason, Escape puts the real value back, and a value that changes from outside (a
-  discard, a reset) replaces what was left in the field. The save shortcut first applies a field
-  that is being typed, and does not save if the keyboard refused it.
+  discard, a reset) replaces what was left in the field. Every Reset is `ResetButton`, which tells
+  the fields once the reset is over, even when it left their values as they were. The save
+  shortcut first applies a field that is being typed, and does not save if the keyboard refused it.
 - **A macro is named, never numbered**: a binding that plays one shows and chooses it by name
   (`macros` on `BindingEditor`, `isMacroSlot` in `params.ts`). The store keeps the names
   (`keyboard.macros`); the macros screen hands it the list it reads.

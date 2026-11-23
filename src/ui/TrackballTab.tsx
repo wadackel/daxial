@@ -4,8 +4,8 @@ import type { DeviceSession } from '../device/session'
 import { DAX_POINTER_IDENTIFIER, listProcessors, type Processor, type ProcessorSetting, type ProcessorSettings, resetProcessor, writeProcessor } from '../subsystems/dax-pointer'
 import { hasSensorSettings } from '../subsystems/dax-trackball'
 import { layerLabels } from './context'
-import { ArrowIcon, ResetIcon } from './icons'
-import { Body, LayerPicker, NumberField, ScreenHead, Section, SelectField, Switch } from './kit'
+import { ArrowIcon } from './icons'
+import { Body, LayerPicker, NumberField, ResetButton, ScreenHead, Section, SelectField, Switch } from './kit'
 import { SensorSettings } from './SensorSettings'
 import { SENSOR_MOVE, sentAs } from './trackball-preview'
 import { useDeviceData } from './use-device-data'
@@ -99,8 +99,6 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
     write(async (session) => {
       await resetProcessor(api(session), slot)
       store.markPending(DAX_POINTER_IDENTIFIER)
-      // A field left holding a refused number shows the firmware value again, changed or not.
-      store.bumpRevision()
     })
 
   return (
@@ -114,10 +112,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
                 <h2>{humanize(processor.name)}</h2>
                 {processor.written && (
                   <span className="ml-auto">
-                    <button type="button" className="btn sm ghost" disabled={busy} onClick={() => void reset(processor.slot)}>
-                      <ResetIcon size={14} />
-                      Reset
-                    </button>
+                    <ResetButton className="btn sm ghost" disabled={busy} onReset={() => reset(processor.slot)} />
                   </span>
                 )}
               </div>

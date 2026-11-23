@@ -266,11 +266,6 @@ export class KeyboardStore {
     }
   }
 
-  /** Tells the screens the keyboard was settled by something other than Save or Discard, such as a reset. */
-  bumpRevision(): void {
-    this.update({ revision: this.state.revision + 1 })
-  }
-
   saveChanges(): Promise<void> {
     return this.run(async (session, keyboard) => {
       await session.studio.saveChanges()
@@ -321,10 +316,8 @@ export class KeyboardStore {
   }
 
   /** Back to the keymap's binding for the turn, until Discard. */
-  async resetEncoderBinding(turn: EncoderTurn): Promise<void> {
-    await this.changeEncoders((api, layerCount) => resetEncoderBinding(api, turn, layerCount))
-    // A field left holding a refused number shows the keymap's value again, changed or not.
-    this.bumpRevision()
+  resetEncoderBinding(turn: EncoderTurn): Promise<void> {
+    return this.changeEncoders((api, layerCount) => resetEncoderBinding(api, turn, layerCount))
   }
 
   private changeEncoders(change: (api: DaxSettingsApi, layerCount: number) => Promise<void>): Promise<void> {

@@ -1,6 +1,6 @@
 import { createContext, type ReactNode, type Ref, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { FieldEpoch } from './field-epoch'
-import { CloseIcon, InspectorPanelIcon, ListPanelIcon } from './icons'
+import { CloseIcon, InspectorPanelIcon, ListPanelIcon, ResetIcon } from './icons'
 import type { LayerLabel } from './context'
 
 /**
@@ -115,6 +115,20 @@ export function ConfirmButton(props: {
   )
 }
 
+/**
+ * Every Reset is this button. Once the reset is over, refused or not, a field left holding a refused
+ * value shows the real one again, though the reset may have left that value as it was.
+ */
+export function ResetButton(props: { className?: string; disabled: boolean; onReset(): Promise<unknown> }) {
+  const { reset } = useContext(FieldEpoch)
+  return (
+    <button type="button" className={props.className ?? 'btn'} disabled={props.disabled} onClick={() => void props.onReset().finally(reset)}>
+      <ResetIcon size={14} />
+      Reset
+    </button>
+  )
+}
+
 /** What a removal that is not saved yet leaves behind: one press puts the thing back, without a Discard that drops everything else. */
 export interface Removed {
   message: string
@@ -173,7 +187,7 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
   const [typed, setTyped] = useState<string | null>(null)
   const [focused, setFocused] = useState(false)
   // A value that changes from outside, or a save, discard or reset, replaces whatever was left in the field.
-  const epoch = useContext(FieldEpoch)
+  const { epoch } = useContext(FieldEpoch)
   const [shown, setShown] = useState({ value, epoch })
   if (shown.value !== value || shown.epoch !== epoch) {
     setShown({ value, epoch })
@@ -276,7 +290,7 @@ export function TextField({ label, value, placeholder, disabled, hint, check, au
   const id = useId()
   const [typed, setTyped] = useState<string | null>(null)
   const [focused, setFocused] = useState(false)
-  const epoch = useContext(FieldEpoch)
+  const { epoch } = useContext(FieldEpoch)
   const [shown, setShown] = useState({ value, epoch })
   if (shown.value !== value || shown.epoch !== epoch) {
     setShown({ value, epoch })

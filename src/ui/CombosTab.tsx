@@ -17,8 +17,8 @@ import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, layerLabels } from './context'
 import { neighborKey } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
-import { ArrowIcon, ClockIcon, ResetIcon } from './icons'
-import { Body, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
+import { ArrowIcon, ClockIcon } from './icons'
+import { Body, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
 import { fitBytes, tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
 
@@ -187,7 +187,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
     })
   const reset = () => {
     setLoose(null)
-    void write((combos) => combos.resetCombo(slot)).then(focusSelected)
+    return write((combos) => combos.resetCombo(slot)).then(focusSelected)
   }
   const apply = (patch: Partial<ComboConfig>) => {
     const next = { ...config, ...patch }
@@ -420,13 +420,10 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                       Duplicate
                     </button>
                     {source === ComboSource.OVERRIDDEN && (
-                      <button type="button" className="btn" disabled={busy} onClick={reset}>
-                        <ResetIcon size={14} />
-                        Reset
-                      </button>
+                      <ResetButton disabled={busy} onReset={reset} />
                     )}
                     {source === ComboSource.RUNTIME && (
-                      <button type="button" className="btn" disabled={busy} onClick={reset}>
+                      <button type="button" className="btn" disabled={busy} onClick={() => void reset()}>
                         Delete
                       </button>
                     )}

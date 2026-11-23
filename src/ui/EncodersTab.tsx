@@ -7,8 +7,8 @@ import { splitModifiers } from '../keys/keycodes'
 import { ENCODER_MAX_TAP_MS, type EncoderBinding, type EncoderTurn } from '../subsystems/dax-encoder'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
-import { BrightnessIcon, ClockwiseIcon, CounterclockwiseIcon, EncoderIcon, PointerIcon, ResetIcon, VolumeIcon, WheelIcon } from './icons'
-import { Body, EmptyNote, Inspector, NumberField, ScreenHead } from './kit'
+import { BrightnessIcon, ClockwiseIcon, CounterclockwiseIcon, EncoderIcon, PointerIcon, VolumeIcon, WheelIcon } from './icons'
+import { Body, EmptyNote, Inspector, NumberField, ResetButton, ScreenHead } from './kit'
 
 interface Props {
   keyboard: ConnectedKeyboard
@@ -190,10 +190,7 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
             <>
               {currentState?.written && (
                 <div className="hstack">
-                  <button type="button" className="btn" disabled={busy} onClick={() => void store.resetEncoderBinding(selection)}>
-                    <ResetIcon size={14} />
-                    Reset
-                  </button>
+                  <ResetButton disabled={busy} onReset={() => store.resetEncoderBinding(selection)} />
                 </div>
               )}
               <span>

@@ -4,8 +4,7 @@ import type { KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { DAX_TRACKBALL_IDENTIFIER, readResolution, resetResolution, type SensorResolution, writeResolution } from '../subsystems/dax-trackball'
 import { FieldEpoch } from './field-epoch'
-import { ResetIcon } from './icons'
-import { Inspector, NumberField } from './kit'
+import { Inspector, NumberField, ResetButton } from './kit'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -24,7 +23,7 @@ function SensorSlider({ cpi, min, max, busy, onCommit }: { cpi: SensorResolution
   const input = useRef<HTMLInputElement>(null)
   const [position, setPosition] = useState(cpi.value)
   const [dragging, setDragging] = useState(false)
-  const epoch = useContext(FieldEpoch)
+  const { epoch } = useContext(FieldEpoch)
   // Every read gives a new object, so a write the keyboard refused or changed shows as what it holds,
   // even when that equals the value shown before.
   const [shown, setShown] = useState({ cpi, epoch })
@@ -97,10 +96,7 @@ export function SensorSettings({ store, busy, revision }: Props) {
         <>
           {cpi.written && (
             <div className="hstack">
-              <button type="button" className="btn" disabled={busy} onClick={() => void reset()}>
-                <ResetIcon size={14} />
-                Reset
-              </button>
+              <ResetButton disabled={busy} onReset={reset} />
             </div>
           )}
           <span>
