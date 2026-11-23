@@ -1,6 +1,5 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
-
-const CONTROLS = 'button, input, select, textarea, a[href], [tabindex]:not([tabindex="-1"])'
+import { FOCUSABLE, reachable } from './drawer-focus'
 
 /** Where a control was taken out of the page: in `parent`, between `previous` and `next`. */
 interface Spot {
@@ -9,12 +8,9 @@ interface Spot {
   next: Node | null
 }
 
-const takes = (element: Element): element is HTMLElement =>
-  element instanceof HTMLElement &&
-  element.isConnected &&
-  !element.matches(':disabled') &&
-  element.closest('[inert]') === null &&
-  (element.checkVisibility?.() ?? true)
+/** Inert ones included: one a drawer covers is reached through the drawer (`reachable`). */
+const takes = (element: Element | null): element is HTMLElement =>
+  element instanceof HTMLElement && element.isConnected && !element.matches(':disabled') && (element.checkVisibility?.() ?? true)
 
 /**
  * The controls that can stand in for one that went away, nearest first: in the smallest group
@@ -39,7 +35,7 @@ function standIns(lost: HTMLElement, spot: Spot | null): Element[] {
   const panel = group?.closest('.panel')
   const found: Element[] = []
   for (; group && panel?.contains(group); group = group.parentElement) {
-    const controls = [...group.querySelectorAll(CONTROLS)].filter((control) => control !== lost && !found.includes(control))
+    const controls = [...group.querySelectorAll(FOCUSABLE)].filter((control) => control !== lost && !found.includes(control))
     found.push(...controls.filter(follows), ...controls.filter((control) => !follows(control)).reverse())
   }
   return found
@@ -76,11 +72,10 @@ export function useFocusKeeper(area: RefObject<HTMLElement | null>, busy: boolea
       const active = document.activeElement
       const lost = active === null || active === document.body || (active === control && control.matches(':disabled'))
       if (!lost) return
-      if (takes(control)) return control.focus()
       // A narrow window hides the rail; the button that shows it takes the rail's place.
       const selected = [root.querySelector('.main .item.on'), root.querySelector('.rail .row.on'), root.querySelector('.rail-toggle')]
-      const next = [...standIns(control, spot), ...selected].find((candidate): candidate is HTMLElement => candidate !== null && takes(candidate))
-      next?.focus()
+      const next = takes(control) ? control : [...standIns(control, spot), ...selected].find(takes)
+      reachable(next ?? null)?.focus()
     }
     // A frame later, so what the same change still has to render is on the page first.
     const later = () => {
