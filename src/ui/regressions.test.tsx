@@ -1276,6 +1276,113 @@ describe('what an error banner outlives', () => {
   })
 })
 
+describe('saving while a field shows a value it refused', () => {
+  /** The Combos screen with one change waiting for Save, and its "Keys must land within" field left holding 0. */
+  async function refusedTiming() {
+    const store = new KeyboardStore()
+    const saves = vi.spyOn(store, 'saveChanges')
+    const user = userEvent.setup()
+    render(<App store={store} connectors={[fake]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await user.click(await screen.findByRole('tab', { name: 'Combos' }))
+    await user.click(await screen.findByRole('button', { name: 'Timing' }))
+    const within50 = screen.getByRole('spinbutton', { name: 'Keys must land within' })
+    await user.clear(within50)
+    await user.type(within50, '70{Enter}')
+    await screen.findByText('Unsaved changes')
+    await user.clear(within50)
+    await user.type(within50, '0')
+    return { user, saves, within50 }
+  }
+
+  const keepsTheRefusal = async (field: HTMLElement, value: string, reason: string, saves: { mock: { calls: unknown[] } }) => {
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    expect(saves.mock.calls).toHaveLength(0)
+    expect(screen.getByText('Unsaved changes')).toBeDefined()
+    expect(field).toHaveProperty('value', value)
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    expect(screen.getByText(reason)).toBeDefined()
+    // The focus goes to the field, so its reason is what the user sees next.
+    expect(document.activeElement).toBe(field)
+  }
+
+  it('does not save with the shortcut while a number is refused in the field being typed', async () => {
+    const { user, saves, within50 } = await refusedTiming()
+    await user.keyboard('{Meta>}s{/Meta}')
+    await keepsTheRefusal(within50, '0', 'A whole number between 1 and 65535', saves)
+  })
+
+  it('does not save with the Save button while a field left behind holds a refused number', async () => {
+    const { user, saves, within50 } = await refusedTiming()
+    await user.tab()
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await keepsTheRefusal(within50, '0', 'A whole number between 1 and 65535', saves)
+  })
+
+  it('does not save from the commands while a field holds a refused number', async () => {
+    const { user, saves, within50 } = await refusedTiming()
+    await user.tab()
+    await user.keyboard('{Meta>}k{/Meta}')
+    await user.keyboard('Save{Enter}')
+    await keepsTheRefusal(within50, '0', 'A whole number between 1 and 65535', saves)
+  })
+
+  it('neither saves nor disconnects from the leaving dialog while a field holds a refused number', async () => {
+    const { user, saves, within50 } = await refusedTiming()
+    await user.tab()
+    await user.click(screen.getByRole('button', { name: 'Disconnect' }))
+    await user.click(screen.getByRole('button', { name: 'Save and disconnect' }))
+    await vi.waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await keepsTheRefusal(within50, '0', 'A whole number between 1 and 65535', saves)
+    expect(screen.getByRole('heading', { name: 'dax6' })).toBeDefined()
+  })
+
+  it('saves once the refused number is put back with Escape', async () => {
+    const { user, saves, within50 } = await refusedTiming()
+    await user.keyboard('{Escape}{Meta>}s{/Meta}')
+    expect(await screen.findByText('All changes saved')).toBeDefined()
+    expect(saves).toHaveBeenCalledOnce()
+    expect(within50).toHaveProperty('value', '70')
+  })
+
+  it('does not save with the shortcut while the text being typed is too long for the macro', async () => {
+    const store = new KeyboardStore()
+    const saves = vi.spyOn(store, 'saveChanges')
+    const user = userEvent.setup()
+    render(<App store={store} connectors={[fake]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await user.click(await screen.findByRole('tab', { name: 'Macros' }))
+    await createMacro(user, 'long')
+    await addLongTexts(user, 3)
+    await screen.findByText('Unsaved changes')
+    await user.click(screen.getByRole('button', { name: 'Type text' }))
+    const text = await screen.findByRole('textbox', { name: 'Text to type' })
+    await user.click(text)
+    await user.paste('a'.repeat(64))
+    await user.keyboard('{Meta>}s{/Meta}')
+    const reason = 'That would make the macro too long: a macro takes at most 256 bytes, which leaves 55 keys for this step. Shorten it, or split the macro into two.'
+    await keepsTheRefusal(text, 'a'.repeat(64), reason, saves)
+  })
+
+  it('does not save with the Save button while a macro name is refused as taken', async () => {
+    const store = new KeyboardStore()
+    const saves = vi.spyOn(store, 'saveChanges')
+    const user = userEvent.setup()
+    render(<App store={store} connectors={[fake]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await user.click(await screen.findByRole('tab', { name: 'Macros' }))
+    await createMacro(user, 'one')
+    await user.click(screen.getByRole('button', { name: '+ New macro' }))
+    await createMacro(user, 'two')
+    await screen.findByText('Unsaved changes')
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.clear(name)
+    await user.type(name, 'one')
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await keepsTheRefusal(name, 'one', 'A macro has that name already.', saves)
+  })
+})
+
 describe('duplicating a combo', () => {
   /** The Combos screen, with every request that would change a combo noted. */
   async function combos(maxCombos?: number, refuseNames = false) {

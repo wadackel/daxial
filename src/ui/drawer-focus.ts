@@ -15,3 +15,14 @@ export function reachable(element: HTMLElement | null): HTMLElement | null {
   const panel = body.querySelector<HTMLElement>(body.dataset.drawer === 'rail' ? ':scope > .rail' : ':scope > .insp')
   return panel && focusIn(panel)
 }
+
+export const REVEAL = 'daxial-reveal'
+
+/**
+ * Gives the focus to an element the user must see, such as a field that refused its value, even where
+ * a closed drawer hides it or an open one covers it. The screen's drawers (`useDrawer`) answer the
+ * request: they open or close so the element shows, then focus it. Outside a screen it is focused here.
+ */
+export function reveal(element: HTMLElement) {
+  if (element.dispatchEvent(new Event(REVEAL, { bubbles: true, cancelable: true }))) element.focus()
+}

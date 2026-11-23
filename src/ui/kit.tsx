@@ -12,7 +12,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import { FOCUSABLE, focusIn } from './drawer-focus'
+import { FOCUSABLE, focusIn, REVEAL } from './drawer-focus'
 import { FieldEpoch } from './field-epoch'
 import { CloseIcon, InspectorPanelIcon, ListPanelIcon, ResetIcon } from './icons'
 import type { LayerLabel } from './context'
@@ -513,9 +513,10 @@ const takesText = (target: EventTarget | null) =>
 /**
  * A panel laid over the main area is a drawer: the main area under it is inert, and Escape or a click
  * there only closes it. Opening moves the focus into it; closing gives the focus back to what had it.
- * The rail's button sits above the open rail as its way to close, so it stays live.
+ * The rail's button sits above the open rail as its way to close, so it stays live. An element asked to
+ * be shown (`reveal`) gets its drawer opened, or the one over it closed (`show` with null), first.
  */
-function useDrawer(close: (side: Side) => void) {
+function useDrawer({ close, show }: { close(side: Side): void; show(side: Side | null): void }) {
   const root = useRef<HTMLDivElement>(null)
   const state = useRef({ side: null as Side | null, panel: null as HTMLElement | null, opener: null as HTMLElement | null, inert: [] as Element[], pressed: false, pressedOn: null as Side | null })
   const settle = useEffectEvent((keepFocus: boolean) => {
@@ -559,6 +560,33 @@ function useDrawer(close: (side: Side) => void) {
     event.preventDefault()
     close(side)
   })
+  // The element takes the focus where it is. Where it cannot, its panel opens or the drawer over it
+  // closes, and it takes the focus once that is drawn. Only then: in a wide window a panel's state
+  // would change nothing on show, only how the screen looks once the window narrows.
+  const revealing = useRef(0)
+  const onReveal = useEffectEvent((event: Event) => {
+    const body = root.current
+    const element = event.target
+    if (!body || !(element instanceof HTMLElement)) return
+    event.preventDefault()
+    event.stopPropagation()
+    cancelAnimationFrame(revealing.current)
+    const take = () => {
+      element.focus()
+      return document.activeElement === element
+    }
+    if (take() || element.matches(':disabled')) return
+    const panel = [...body.children].find((child) => child.contains(element))
+    if (panel?.classList.contains('rail')) show('rail')
+    else if (panel?.classList.contains('insp')) show('inspector')
+    else if (body.dataset.drawer) show(null)
+    else return
+    let frames = 0
+    const retry = () => {
+      if (!take() && ++frames < 10) revealing.current = requestAnimationFrame(retry)
+    }
+    revealing.current = requestAnimationFrame(retry)
+  })
   useEffect(() => {
     const body = root.current
     if (!body) return
@@ -594,7 +622,11 @@ function useDrawer(close: (side: Side) => void) {
     // On the document, so a control inside the drawer that used Escape (it prevents the default) is
     // heard first, and the screen's window listeners after: the keymap's selection waits its turn.
     document.addEventListener('keydown', escape)
+    const reveal = (event: Event) => onReveal(event)
+    body.addEventListener(REVEAL, reveal)
     return () => {
+      cancelAnimationFrame(revealing.current)
+      body.removeEventListener(REVEAL, reveal)
       changes.disconnect()
       window.clearTimeout(after)
       window.removeEventListener('pointerdown', press, true)
@@ -631,7 +663,14 @@ export function Body({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDiv
   const [rail, setRail] = useState(false)
   const [inspector, setInspector] = useState(true)
   const panels = useMemo(() => ({ rail, inspector, setRail, setInspector }), [rail, inspector])
-  const { root, outside } = useDrawer((side) => (side === 'rail' ? setRail(false) : setInspector(false)))
+  const { root, outside } = useDrawer({
+    close: (side) => (side === 'rail' ? setRail(false) : setInspector(false)),
+    // An open rail hides the inspector, so showing the inspector closes the rail.
+    show: (side) => {
+      setRail(side === 'rail')
+      if (side !== 'rail') setInspector(side === 'inspector')
+    },
+  })
   useImperativeHandle(ref, () => root.current!, [root])
   return (
     <PanelsContext value={panels}>

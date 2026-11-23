@@ -97,6 +97,9 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   waits while a drawer is open: the screen's root carries `data-drawer` then, as the keymap's
   selection checks. `ScreenHead`'s `editor` closes a drawer so its field can take the focus, and a
   dialog that gives the focus back to something a drawer covers gives it to the drawer (`reachable`).
+  An element the user must see, such as the field that kept a Save back, asks the drawers with
+  `reveal`, which `useDrawer` answers: the drawer that hides it opens, or the one over it closes,
+  and it takes the focus.
 - **375 px is the narrowest window the app supports**: at that width nothing overflows, is cut off
   or overlaps, though it need not look polished. A legend or a label too long for its place ends in
   an ellipsis, as on the small keys of the keymap and the combo key picker. Below 375 px (320 px
@@ -137,7 +140,10 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   with its reason, Escape puts the real value back, and a value that changes from outside (a
   discard, a reset) replaces what was left in the field. Every Reset is `ResetButton`, which tells
   the fields once the reset is over, even when it left their values as they were. The save
-  shortcut first applies a field that is being typed, and does not save if the keyboard refused it.
+  shortcut first applies a field that is being typed, and does not save if the field or the
+  keyboard refused it. No Save (the button, the command, the leaving dialog) goes through while a
+  field shows a value it refused: a field says so with `aria-invalid`, which `Workspace` looks for,
+  and the focus goes to that field.
 - **A macro is named, never numbered**: a binding that plays one shows and chooses it by name
   (`macros` on `BindingEditor`, `isMacroSlot` in `params.ts`). The store keeps the names
   (`keyboard.macros`); the macros screen hands it the list it reads, and the store reads them again

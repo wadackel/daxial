@@ -18,7 +18,7 @@ import { FieldEpoch } from './field-epoch'
 import { GesturesTab } from './GesturesTab'
 import { CheckIcon, ComboIcon, EncoderIcon, GestureIcon, HelpIcon, KeymapIcon, MacroIcon, SearchIcon, TrackballIcon, UndoIcon, UnplugIcon } from './icons'
 import { KeymapTab } from './KeymapTab'
-import { reachable } from './drawer-focus'
+import { reachable, reveal } from './drawer-focus'
 import { Kbd } from './kit'
 import { MacrosTab } from './MacrosTab'
 import { ExportDialog } from './ExportDialog'
@@ -64,6 +64,8 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   const [tab, setShownTab] = useState<Tab>('Keymap')
   const [overlay, setOverlay] = useState<Overlay>(null)
   const returnFocus = useRef<(() => HTMLElement | null) | null>(null)
+  // A field that kept a Save from a dialog going through: it takes the focus once the dialog closes.
+  const refusedField = useRef<HTMLElement | null>(null)
   const keyDown = useRef(false)
   const layers = layerLabels(keyboard)
   const [keymapLayer, setKeymapLayer] = useState(layers[0]?.id ?? 0)
@@ -129,7 +131,12 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   }
   useEffect(() => {
     if (overlay !== null) return
-    const restore = () => reachable(returnFocus.current?.() ?? null)?.focus({ preventScroll: true })
+    const restore = () => {
+      const refused = refusedField.current
+      refusedField.current = null
+      if (refused?.isConnected) reveal(refused)
+      else reachable(returnFocus.current?.() ?? null)?.focus({ preventScroll: true })
+    }
     // An Enter that closed the dialog is still down: refocusing now would let the rest of that
     // key press reach the button and open the dialog again. Wait for the key to come up.
     if (!keyDown.current) return restore()
@@ -154,12 +161,23 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     if (lost?.isConnected && document.activeElement === document.body) lost.focus()
   }, [busy])
 
+  // A field that refused what it shows keeps it with its reason (aria-invalid, which every field sets
+  // for assistive tech anyway), and Save waits for it as for a refusal by the keyboard. The focus goes
+  // there, at once or when the dialog Save was chosen in closes, so the reason is what the user sees next.
+  const contents = useRef<HTMLDivElement>(null)
+  const save = () => {
+    const field = contents.current?.querySelector<HTMLElement>('[aria-invalid="true"]')
+    if (!field) return store.saveChanges().then(() => true)
+    if (contents.current?.hasAttribute('inert')) refusedField.current = field
+    else reveal(field)
+    return Promise.resolve(false)
+  }
   const disconnect = () => (unsaved ? openOverlay('leaving') : void store.disconnect())
   // A failed save leaves its error on the store rather than rejecting; leaving then would hide it and lose the changes.
   const saveAndDisconnect = async () => {
-    await store.saveChanges()
+    const saved = await save()
     setOverlay(null)
-    if (store.getState().error === null) await store.disconnect()
+    if (saved && store.getState().error === null) await store.disconnect()
   }
   const step = (by: number) => setTab(tabs[(tabs.indexOf(tab) + by + tabs.length) % tabs.length])
 
@@ -189,7 +207,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
         // applies a field in place), cleared the error as it started, so a refusal shows as a change.
         const { error } = store.getState()
         const refused = error !== null && (queued !== before || error !== shown)
-        if (!refused) void store.saveChanges()
+        if (!refused) void save()
       })
     } else if (command && event.shiftKey && key === 'z') {
       event.preventDefault()
@@ -263,7 +281,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     ...(tabs.includes('Gestures') ? named.sets : []).map((set) => ({ id: `set-${set.index}`, group: 'Go to', label: set.name, detail: 'Gesture set', run: () => show('Gestures', set.index) })),
     ...(canSave
       ? [
-          { id: 'save', group: 'Do', label: 'Save', detail: 'Keep the changes after a restart', shortcut: '⌘S', run: () => void store.saveChanges() },
+          { id: 'save', group: 'Do', label: 'Save', detail: 'Keep the changes after a restart', shortcut: '⌘S', run: () => void save() },
           { id: 'discard', group: 'Do', label: 'Discard changes', detail: 'Back to what was last saved', shortcut: '⌘⇧Z', run: () => void store.discardChanges() },
         ]
       : []),
@@ -277,7 +295,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     <div className="app">
       {/* Everything behind an open dialog is out of reach, so Tab cannot leave the dialog for it. */}
       <FieldEpoch value={fieldEpoch}>
-      <div className="contents" inert={overlay !== null}>
+      <div ref={contents} className="contents" inert={overlay !== null}>
       <header className="panel top shrink-0">
         <div className="dev">
           <i aria-hidden="true" />
@@ -328,7 +346,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
             <UndoIcon size={14} />
             <span className="discard-label">Discard</span>
           </button>
-          <button type="button" disabled={!canSave} onClick={() => void store.saveChanges()} className="btn primary" title="Save to the keyboard (⌘S)">
+          <button type="button" disabled={!canSave} onClick={() => void save()} className="btn primary" title="Save to the keyboard (⌘S)">
             <CheckIcon size={14} />
             Save
           </button>
