@@ -225,6 +225,27 @@ describe('found by exploratory testing', () => {
     expect(screen.getByRole('button', { name: /^renamed\s*1 step$/ })).toBeDefined()
   })
 
+  it('keeps the focus in the macro name after a rename with Enter, and shows the next macro its own name', async () => {
+    const user = await connect('Macros')
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'first{Enter}')
+    await screen.findByRole('main', { name: 'Macro first' })
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.clear(name)
+    await user.type(name, 'renamed{Enter}')
+    await screen.findByRole('main', { name: 'Macro renamed' })
+    expect(document.activeElement).toBe(screen.getByRole('textbox', { name: 'Name' }))
+    await user.keyboard('2{Enter}')
+    await screen.findByRole('main', { name: 'Macro renamed2' })
+
+    await user.click(screen.getByRole('button', { name: '+ New macro' }))
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'second{Enter}')
+    await screen.findByRole('main', { name: 'Macro second' })
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'second')
+    await user.click(screen.getByRole('button', { name: /^renamed2\s*0 steps/ }))
+    await screen.findByRole('main', { name: 'Macro renamed2' })
+    expect(screen.getByRole('textbox', { name: 'Name' })).toHaveProperty('value', 'renamed2')
+  })
+
   it('keeps a moved macro step selected', async () => {
     const user = await connect('Macros')
     await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'm{Enter}')

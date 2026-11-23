@@ -544,7 +544,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
 
             <div className="max-w-[680px]">
               <TextField
-                key={macro.summary.name}
+                key={macro.slot}
                 label="Name"
                 value={macro.summary.name}
                 disabled={busy}
