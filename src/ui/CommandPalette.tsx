@@ -53,7 +53,7 @@ export function CommandPalette({ commands, onClose }: Props) {
           type="search"
           autoFocus
           value={query}
-          placeholder="Go to a screen, a layer or a key, or do something"
+          placeholder="Screen, layer, key or command"
           aria-label="Search commands"
           aria-activedescendant={matches[active] ? `command-${matches[active].id}` : undefined}
           onChange={(event) => {
