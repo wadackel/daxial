@@ -52,8 +52,18 @@ const COPY_SUFFIX = ' copy'
 /** The source is cut rather than the whole, so a long name does not lose the word that tells the two apart. */
 const copyName = (name: string) => (name ? `${fitBytes(name, COMBO_LIMITS.nameBytes - COPY_SUFFIX.length).trimEnd()}${COPY_SUFFIX}` : '')
 
-/** A draft nothing was put into yet: `config` null stands for the starting values. */
-const blankDraft = (slot: number): { slot: number; name: string; config: ComboConfig | null } => ({ slot, name: '', config: null })
+/**
+ * A draft nothing was put into yet: `config` null stands for the starting values. `revision` is the
+ * store's when the draft began; a Save or a Discard since then has settled the keyboard, and the draft
+ * goes with it.
+ */
+interface Draft {
+  slot: number
+  revision: number
+  name: string
+  config: ComboConfig | null
+}
+const blankDraft = (slot: number, revision: number): Draft => ({ slot, revision, name: '', config: null })
 
 /** Two key presses landing inside the window a combo waits for. A picture of the number below it. */
 function TimingPicture({ ms }: { ms: number }) {
@@ -110,7 +120,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data, write: writeToKeyboard } = useDeviceData(store, revision, comboSlots)
   const [selected, setSelected] = useState<number | 'timing'>(0)
   // A free slot has nothing on the keyboard to edit yet, so the combo collects here until added.
-  const [draft, setDraft] = useState(blankDraft(0))
+  const [draft, setDraft] = useState(blankDraft(0, revision))
   // Taking a key out of a two-key combo leaves something the keyboard would refuse. The keys are held
   // here, off the keyboard, until there are enough again.
   const [loose, setLoose] = useState<{ slot: number; revision: number; keyPositions: number[] } | null>(null)
@@ -150,7 +160,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   const starterBinding: BindingValue = starter
     ? normalizeBinding(starter, { behaviorId: starter.id, param1: 0, param2: 0 }, { layerIds: layers.map((layer) => layer.id) })
     : { behaviorId: 0, param1: 0, param2: 0 }
-  const drafted = draft.slot === slot ? draft : blankDraft(slot)
+  const drafted = draft.slot === slot && draft.revision === revision ? draft : blankDraft(slot, revision)
 
   const config: ComboConfig =
     combo && !empty
@@ -205,7 +215,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   // Two live combos on the same keys would fight, so the copy is a draft until its keys are changed and it is added.
   const duplicate = () => {
     if (!combo || full) return
-    setDraft({ slot: firstEmpty, name: copyName(combo.name), config: { ...comboConfigOf(combo), enabled: true } })
+    setDraft({ slot: firstEmpty, revision, name: copyName(combo.name), config: { ...comboConfigOf(combo), enabled: true } })
     select(firstEmpty)
     focusSelected()
   }
@@ -375,7 +385,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                         }).then(() => {
                           // A combo the keyboard refused is still a draft to correct.
                           if (!added) return
-                          setDraft(blankDraft(slot))
+                          setDraft(blankDraft(slot, revision))
                           focusSelected()
                         })
                       }}
@@ -388,7 +398,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                         className="btn"
                         disabled={busy}
                         onClick={() => {
-                          setDraft(blankDraft(slot))
+                          setDraft(blankDraft(slot, revision))
                           focusSelected()
                         }}
                       >
