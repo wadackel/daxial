@@ -90,6 +90,13 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   rename, is `ScreenHead`'s `editor`, so the buttons stay. An inspector opens again when its
   `selection` changes, so pass a string or a number there, never an array or an object built in
   the render.
+- **A panel laid over the main area is a drawer** (`useDrawer` in `kit.tsx`): the main area under
+  it is inert, so it is out of the Tab order and a click there only closes the panel; Escape closes
+  it too. Opening moves the focus into it, closing gives the focus back to what had it, and the
+  buttons say Show or Hide. The rail's button stays live above the open rail. A screen's own Escape
+  waits while a drawer is open: the screen's root carries `data-drawer` then, as the keymap's
+  selection checks. `ScreenHead`'s `editor` closes a drawer so its field can take the focus, and a
+  dialog that gives the focus back to something a drawer covers gives it to the drawer (`reachable`).
 - **375 px is the narrowest window the app supports**: at that width nothing overflows, is cut off
   or overlaps, though it need not look polished. A legend or a label too long for its place ends in
   an ellipsis, as on the small keys of the keymap and the combo key picker. Below 375 px (320 px

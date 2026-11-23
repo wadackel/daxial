@@ -18,6 +18,7 @@ import { FieldEpoch } from './field-epoch'
 import { GesturesTab } from './GesturesTab'
 import { CheckIcon, ComboIcon, EncoderIcon, GestureIcon, HelpIcon, KeymapIcon, MacroIcon, SearchIcon, TrackballIcon, UndoIcon, UnplugIcon } from './icons'
 import { KeymapTab } from './KeymapTab'
+import { reachable } from './drawer-focus'
 import { Kbd } from './kit'
 import { MacrosTab } from './MacrosTab'
 import { ExportDialog } from './ExportDialog'
@@ -128,7 +129,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   }
   useEffect(() => {
     if (overlay !== null) return
-    const restore = () => returnFocus.current?.()?.focus({ preventScroll: true })
+    const restore = () => reachable(returnFocus.current?.() ?? null)?.focus({ preventScroll: true })
     // An Enter that closed the dialog is still down: refocusing now would let the rest of that
     // key press reach the button and open the dialog again. Wait for the key to come up.
     if (!keyDown.current) return restore()

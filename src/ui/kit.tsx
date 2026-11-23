@@ -1,4 +1,18 @@
-import { createContext, type ReactNode, type Ref, useContext, useEffect, useId, useMemo, useRef, useState } from 'react'
+import {
+  createContext,
+  type ReactNode,
+  type Ref,
+  type SyntheticEvent,
+  useContext,
+  useEffect,
+  useEffectEvent,
+  useId,
+  useImperativeHandle,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
+import { FOCUSABLE, focusIn } from './drawer-focus'
 import { FieldEpoch } from './field-epoch'
 import { CloseIcon, InspectorPanelIcon, ListPanelIcon, ResetIcon } from './icons'
 import type { LayerLabel } from './context'
@@ -101,7 +115,12 @@ export function ConfirmButton(props: {
       className="hstack flex-wrap justify-end"
       role="group"
       aria-label={`${props.label}?`}
-      onKeyDown={(event) => event.key === 'Escape' && answer(false)}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape') return
+        // This Escape is the answer; a drawer around the button stays open.
+        event.preventDefault()
+        answer(false)
+      }}
       // Working elsewhere is an answer too: the question does not stay armed behind the user's back.
       onBlur={(event) => !event.currentTarget.contains(event.relatedTarget) && setAsking(false)}
     >
@@ -462,18 +481,168 @@ interface Panels {
 
 const PanelsContext = createContext<Panels | null>(null)
 
+type Side = 'rail' | 'inspector'
+
+/** The panel shown laid over the main area, if any. Only the stylesheet knows the widths, so this asks it. */
+function drawerIn(body: HTMLElement): { side: Side; panel: HTMLElement } | null {
+  for (const [side, selector] of [['rail', ':scope > .rail'], ['inspector', ':scope > .insp']] as const) {
+    const panel = body.querySelector<HTMLElement>(selector)
+    if (!panel) continue
+    const style = getComputedStyle(panel)
+    if (style.display !== 'none' && style.position === 'absolute') return { side, panel }
+  }
+  return null
+}
+
+/** Makes `root`'s children inert, except `keep` and the elements that hold it, whose own children are handled the same way. */
+function inertAround(root: Element, keep: Element | null): Element[] {
+  if (keep === root) return []
+  if (!keep || !root.contains(keep)) {
+    root.setAttribute('inert', '')
+    return [root]
+  }
+  return [...root.children].flatMap((child) => inertAround(child, keep))
+}
+
+/** A text box keeps Escape for itself: it puts the real value back. */
+const takesText = (target: EventTarget | null) =>
+  target instanceof HTMLTextAreaElement ||
+  target instanceof HTMLSelectElement ||
+  (target instanceof HTMLInputElement && !['checkbox', 'radio', 'range', 'button'].includes(target.type))
+
+/**
+ * A panel laid over the main area is a drawer: the main area under it is inert, and Escape or a click
+ * there only closes it. Opening moves the focus into it; closing gives the focus back to what had it.
+ * The rail's button sits above the open rail as its way to close, so it stays live.
+ */
+function useDrawer(close: (side: Side) => void) {
+  const root = useRef<HTMLDivElement>(null)
+  const state = useRef({ side: null as Side | null, panel: null as HTMLElement | null, opener: null as HTMLElement | null, inert: [] as Element[], pressed: false, pressedOn: null as Side | null })
+  const settle = useEffectEvent((keepFocus: boolean) => {
+    const body = root.current
+    const current = state.current
+    // A drag across the keys opens the inspector with its first key; made inert under the pointer, the
+    // keys would end the drag there. The drawer waits for the button to come up.
+    if (!body || current.pressed) return
+    const focused = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null
+    const drawer = drawerIn(body)
+    for (const each of current.inert) each.removeAttribute('inert')
+    const toggle = drawer?.side === 'rail' ? body.querySelector('.rail-toggle') : null
+    current.inert = drawer ? [...body.querySelectorAll(':scope > .main')].flatMap((main) => inertAround(main, toggle)) : []
+    if (drawer) body.setAttribute('data-drawer', drawer.side)
+    else body.removeAttribute('data-drawer')
+    const was = current.side
+    const closed = current.panel
+    current.side = drawer?.side ?? null
+    current.panel = drawer?.panel ?? null
+    if (current.side === was) return
+    // The focus follows only where the user works in the screen: a tab just chosen in the top bar, or a
+    // window being resized, opens nothing on purpose, and the focus stays where it is.
+    const follow = !keepFocus && (focused === null || body.contains(focused))
+    if (drawer) {
+      // The rail gives way to the inspector when a row is picked: what opened the rail stays the way back.
+      if (was === null) current.opener = follow && focused && !drawer.panel.contains(focused) ? focused : null
+      if (follow) focusIn(drawer.panel)?.focus()
+      return
+    }
+    const opener = current.opener
+    current.opener = null
+    const back = opener?.isConnected && !opener.closest('[inert]') ? opener : body.querySelector<HTMLElement>(was === 'rail' ? '.rail-toggle' : '.insp-toggle')
+    // Only a focus the closing left behind comes back; one already somewhere live stays there.
+    if (follow && (focused === null || closed?.contains(focused))) back?.focus()
+  })
+  const onEscape = useEffectEvent((event: KeyboardEvent) => {
+    const side = state.current.side
+    if (side === null || event.key !== 'Escape' || event.defaultPrevented || event.isComposing || takesText(event.target)) return
+    // A dialog over the app leaves the screen inert, wherever the focus is: Escape is the dialog's.
+    if (root.current?.closest('[inert]') || (event.target instanceof Element && event.target.closest('[aria-modal="true"]'))) return
+    event.preventDefault()
+    close(side)
+  })
+  useEffect(() => {
+    const body = root.current
+    if (!body) return
+    // A panel shows or hides with what its screen renders, which can be a part that renders without
+    // the screen's root (a section that loads its own data), so the root watches its own tree.
+    const changes = new MutationObserver(() => settle(false))
+    changes.observe(body, { childList: true, subtree: true, attributeFilter: ['data-rail', 'data-inspector'] })
+    settle(true)
+    const resized = () => settle(true)
+    const escape = (event: KeyboardEvent) => onEscape(event)
+    const press = () => {
+      state.current.pressed = true
+      state.current.pressedOn = state.current.side
+    }
+    let after = 0
+    const release = () => {
+      if (!state.current.pressed) return
+      state.current.pressed = false
+      // The click that ends the press may still come after this; `outside` lets it through (`pressedOn`).
+      after = window.setTimeout(() => settle(false))
+    }
+    // A native menu (a select's list, the context menu) can take the button's release, so a move with
+    // no button down or a key ends the press too.
+    const moved = (event: PointerEvent) => event.buttons === 0 && release()
+    // On the window, ahead of `outside`, which stops a press it swallows from going further.
+    window.addEventListener('pointerdown', press, true)
+    window.addEventListener('pointerup', release, true)
+    window.addEventListener('pointercancel', release, true)
+    window.addEventListener('pointermove', moved, true)
+    window.addEventListener('keydown', release, true)
+    window.addEventListener('blur', release)
+    window.addEventListener('resize', resized)
+    // On the document, so a control inside the drawer that used Escape (it prevents the default) is
+    // heard first, and the screen's window listeners after: the keymap's selection waits its turn.
+    document.addEventListener('keydown', escape)
+    return () => {
+      changes.disconnect()
+      window.clearTimeout(after)
+      window.removeEventListener('pointerdown', press, true)
+      window.removeEventListener('pointerup', release, true)
+      window.removeEventListener('pointercancel', release, true)
+      window.removeEventListener('pointermove', moved, true)
+      window.removeEventListener('keydown', release, true)
+      window.removeEventListener('blur', release)
+      window.removeEventListener('resize', resized)
+      document.removeEventListener('keydown', escape)
+    }
+  }, [root])
+  const outside = (event: SyntheticEvent<HTMLDivElement>) => {
+    const side = state.current.side
+    if (side === null || !(event.target instanceof Element)) return
+    // A click whose press began before the drawer opened, as a drag across the keys does, is not one outside it.
+    if (event.type === 'click' && state.current.pressedOn !== side) return
+    // The inert main area takes no clicks: they land on the screen's root or on a main area holding the rail's button.
+    const under = event.target === event.currentTarget || (event.target.closest('.main') !== null && event.target.closest('.rail-toggle') === null)
+    if (!under) return
+    event.preventDefault()
+    event.stopPropagation()
+    if (event.type === 'click') close(side)
+  }
+  return { root, outside }
+}
+
 /**
  * A screen's root. It remembers whether the rail and the inspector are open; the stylesheet lays them
  * over the page only in a narrow window, so the state shows nowhere else, and there an open rail hides
- * the inspector.
+ * the inspector. A panel laid over the page is a drawer (`useDrawer`).
  */
 export function Body({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
   const [rail, setRail] = useState(false)
   const [inspector, setInspector] = useState(true)
   const panels = useMemo(() => ({ rail, inspector, setRail, setInspector }), [rail, inspector])
+  const { root, outside } = useDrawer((side) => (side === 'rail' ? setRail(false) : setInspector(false)))
+  useImperativeHandle(ref, () => root.current!, [root])
   return (
     <PanelsContext value={panels}>
-      <div ref={ref} className="body" data-rail={rail ? 'open' : undefined} data-inspector={inspector ? 'open' : undefined}>
+      <div
+        ref={root}
+        className="body"
+        data-rail={rail ? 'open' : undefined}
+        data-inspector={inspector ? 'open' : undefined}
+        onPointerDownCapture={outside}
+        onClickCapture={outside}
+      >
         {children}
       </div>
     </PanelsContext>
@@ -502,7 +671,7 @@ export function PanelToggle({ side }: { side: 'rail' | 'inspector' }) {
   }, [side, setRail])
   if (!panels) return null
   const open = side === 'rail' ? panels.rail : panels.inspector && !panels.rail
-  const label = side === 'rail' ? 'Show the list' : 'Show the inspector'
+  const label = `${open ? 'Hide' : 'Show'} the ${side === 'rail' ? 'list' : 'inspector'}`
   return (
     <button
       ref={button}
@@ -661,11 +830,8 @@ export function Inspector(props: {
                 type="button"
                 aria-label="Close the inspector"
                 title="Close the inspector"
-                onClick={(event) => {
-                  panels.setInspector(false)
-                  // The focus would stay on this button, which is about to be hidden.
-                  event.currentTarget.closest('.body')?.querySelector<HTMLButtonElement>('.insp-toggle')?.focus()
-                }}
+                // The drawer gives the focus back once the inspector is hidden (`useDrawer`).
+                onClick={() => panels.setInspector(false)}
                 className="btn ghost icon iclose"
               >
                 <CloseIcon size={16} />
@@ -688,11 +854,35 @@ export function ScreenHead(props: {
   /** Drawn in place of the title, its help and the action, such as a field that renames what the title names. */
   editor?: ReactNode
 }) {
+  const panels = useContext(PanelsContext)
+  const setRail = panels?.setRail
+  const setInspector = panels?.setInspector
+  const editing = useRef<HTMLDivElement>(null)
+  const hasEditor = Boolean(props.editor)
+  // A drawer leaves the heading inert, so the field could not take the focus it asks for: the editor
+  // closes the drawer and takes it once the heading is live again.
+  useEffect(() => {
+    const head = editing.current
+    if (!hasEditor || !head?.closest('[data-drawer]')) return
+    setRail?.(false)
+    setInspector?.(false)
+    let frame = 0
+    let frames = 0
+    const take = () => {
+      const field = head.querySelector<HTMLElement>(FOCUSABLE)
+      if (field && !field.closest('[inert]')) field.focus()
+      else if (++frames < 10) frame = requestAnimationFrame(take)
+    }
+    frame = requestAnimationFrame(take)
+    return () => cancelAnimationFrame(frame)
+  }, [hasEditor, setRail, setInspector])
   return (
     <div className="screen-head">
       <PanelToggle side="rail" />
       {props.editor ? (
-        <div className="head max-w-[320px] basis-0">{props.editor}</div>
+        <div ref={editing} className="head max-w-[320px] basis-0">
+          {props.editor}
+        </div>
       ) : (
         <>
           <div className="head">

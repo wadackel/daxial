@@ -273,7 +273,8 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     } else if (key === 'x' && selected.length > 0 && none && !busy) {
       setAll({ behaviorId: none.id, param1: 0, param2: 0 })
     } else if (event.key === 'Escape') {
-      setSelected([])
+      // An open drawer takes this Escape to close (`Body`); the selection goes with the next one.
+      if (screen.current?.dataset.drawer === undefined) setSelected([])
     } else if (event.key === 'F2') {
       event.preventDefault()
       startRenaming()
