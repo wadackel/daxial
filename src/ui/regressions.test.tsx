@@ -712,6 +712,34 @@ describe('a number applied with Enter', () => {
   })
 })
 
+describe('the Discard button while a field is being typed', () => {
+  it('drops a layer name not applied yet, which the keyboard could not clear once written', async () => {
+    const user = await connect()
+    const before = screen.getByRole('heading', { level: 1, name: /Layer/ }).textContent
+    await user.click(screen.getByRole('button', { name: 'Rename this layer' }))
+    await user.type(screen.getByRole('textbox', { name: 'Layer name' }), 'yy')
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await screen.findByText('All changes saved')
+    expect(screen.queryByRole('textbox', { name: 'Layer name' })).toBeNull()
+    expect(screen.getByRole('heading', { level: 1, name: before ?? '' })).toBeDefined()
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('drops a combo name not applied yet, and writes nothing when the field is left', async () => {
+    const user = await connect('Combos')
+    await user.click(screen.getByRole('checkbox', { name: 'Enabled' }))
+    await screen.findByText('Unsaved changes')
+    const name = screen.getByRole('textbox', { name: 'Name' })
+    await user.clear(name)
+    await user.type(name, 'typing_then_discard')
+    await user.click(screen.getByRole('button', { name: 'Discard' }))
+    await screen.findByText('All changes saved')
+    await user.tab()
+    expect(screen.getByRole('heading', { name: 'to_device' })).toBeDefined()
+    expect(screen.getByText('All changes saved')).toBeDefined()
+  })
+})
+
 describe('found on the real keyboard', () => {
   it('offers Save and Discard for edits left by an earlier visit, and does not call them saved', async () => {
     // The features hold what was applied; a second connection to them is the same keyboard, still powered.

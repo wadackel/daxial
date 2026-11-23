@@ -133,9 +133,12 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   once. Save keeps it after a restart." for edits that wait for Save, and "Stored for good as soon
   as it is written. Discard does not undo it." for the ones the keyboard stores itself. No screen
   has an edit of the second kind now.
-- **Anything Discard cannot undo asks first**, with `ConfirmButton`. After such an action the
-  screen calls `store.clearPending` if nothing of its own is left in RAM only, so the save state
-  does not claim changes that are already stored.
+- **An action the keyboard would store at once asks first**: Discard could not undo it. No screen
+  has such an action now. After one, the screen calls `store.clearPending` if nothing of its own is
+  left in RAM only, so the save state does not claim changes that are already stored. A layer
+  rename is the named exception: the firmware cannot clear a name once set, so Discard leaves the
+  name given to an unnamed layer, but a restart drops it, so the rename does not ask. Its field
+  says a name cannot be cleared once set, and Discard says which names stayed.
 - **A text or number field never applies what it shows as wrong**: a refused text or number stays
   with its reason, Escape puts the real value back, and a value that changes from outside (a
   discard, a reset) replaces what was left in the field. Every Reset is `ResetButton`, which tells
@@ -143,7 +146,10 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   shortcut first applies a field that is being typed, and does not save if the field or the
   keyboard refused it. No Save (the button, the command, the leaving dialog) goes through while a
   field shows a value it refused: a field says so with `aria-invalid`, which `Workspace` looks for,
-  and the focus goes to that field.
+  and the focus goes to that field. Every Discard (the button, the shortcut, the command) goes
+  through `discard()` in `Workspace`, which first drops what is being typed in a field, as Escape
+  would, so leaving the field afterwards writes nothing. Opening the commands leaves the field,
+  which applies it as any other way of leaving does, so the command has nothing typed to drop.
 - **A macro is named, never numbered**: a binding that plays one shows and chooses it by name
   (`macros` on `BindingEditor`, `isMacroSlot` in `params.ts`). The store keeps the names
   (`keyboard.macros`); the macros screen hands it the list it reads, and the store reads them again

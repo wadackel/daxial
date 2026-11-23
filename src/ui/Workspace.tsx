@@ -172,6 +172,13 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     else reveal(field)
     return Promise.resolve(false)
   }
+  // Discard first drops what is being typed, as Escape in the field would; otherwise leaving the
+  // field afterwards would write it, and a layer name the firmware cannot clear would stay.
+  const discard = () => {
+    const field = document.activeElement
+    if (isTyping(field) && contents.current?.contains(field)) field.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    return store.discardChanges()
+  }
   const disconnect = () => (unsaved ? openOverlay('leaving') : void store.disconnect())
   // A failed save leaves its error on the store rather than rejecting; leaving then would hide it and lose the changes.
   const saveAndDisconnect = async () => {
@@ -211,10 +218,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       })
     } else if (command && event.shiftKey && key === 'z') {
       event.preventDefault()
-      // Discard also drops what is being typed, as Escape in the field would; otherwise leaving
-      // the field afterwards would write it.
-      if (isTyping(document.activeElement)) document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
-      if (canSave) void store.discardChanges()
+      if (canSave) void discard()
     } else if (command && (event.key === ']' || event.key === '[')) {
       event.preventDefault()
       if (isTyping(document.activeElement)) (document.activeElement as HTMLElement).blur()
@@ -282,7 +286,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     ...(canSave
       ? [
           { id: 'save', group: 'Do', label: 'Save', detail: 'Keep the changes after a restart', shortcut: '⌘S', run: () => void save() },
-          { id: 'discard', group: 'Do', label: 'Discard changes', detail: 'Back to what was last saved', shortcut: '⌘⇧Z', run: () => void store.discardChanges() },
+          { id: 'discard', group: 'Do', label: 'Discard changes', detail: 'Back to what was last saved', shortcut: '⌘⇧Z', run: () => void discard() },
         ]
       : []),
     { id: 'export', group: 'Do', label: 'Export keymap image', detail: 'Every layer as one PNG', run: () => openOverlay('export') },
@@ -342,7 +346,15 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
             {unsaved ? <i aria-hidden="true" /> : reconciled && <CheckIcon size={14} />}
             <span className="state-words">{stateWords}</span>
           </span>
-          <button type="button" disabled={!canSave} onClick={() => void store.discardChanges()} title="Discard" className="btn ghost discard">
+          {/* A press would take the focus from the field being typed in, and leaving it applies the text. */}
+          <button
+            type="button"
+            disabled={!canSave}
+            onMouseDown={(event) => isTyping(document.activeElement) && event.preventDefault()}
+            onClick={() => void discard()}
+            title="Discard"
+            className="btn ghost discard"
+          >
             <UndoIcon size={14} />
             <span className="discard-label">Discard</span>
           </button>
