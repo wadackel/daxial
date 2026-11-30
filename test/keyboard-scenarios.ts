@@ -6,7 +6,7 @@ import { type DeviceSnapshot, fromSnapshot, readFeatures } from '../src/device/s
 import { StudioRequestError } from '../src/rpc/studio'
 import type { Transport } from '../src/rpc/transport'
 import { DAX_GESTURE_IDENTIFIER, encodeGesture, type Gesture, type GestureDirection } from '../src/subsystems/dax-gesture'
-import { DAX_POINTER_IDENTIFIER, listProcessors, POINTER_KEYS, resetProcessor, writeProcessor } from '../src/subsystems/dax-pointer'
+import { DAX_POINTER_IDENTIFIER, listPointerModes, nameMode, POINTER_KEYS, resetMode, resetMouseLayer, writeMode, writeMouseLayer } from '../src/subsystems/dax-pointer'
 import {
   DAX_SETTINGS_IDENTIFIER,
   type DaxSetting,
@@ -173,7 +173,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       await api.save(DAX_ENCODER_IDENTIFIER).catch(() => undefined)
     }
 
-    /** The first pointer processor's speed as listed, so a scenario can put it back as it found it. */
+    /** The first pointer mode's speed as listed, so a scenario can put it back as it found it. */
     const pointerSpeed = async () =>
       (await settingsApi().list(DAX_POINTER_IDENTIFIER)).find((setting) => setting.key === POINTER_KEYS.scaleMultiplier && setting.slot === 0)!
 
@@ -350,21 +350,79 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       // A reboot waits up to 5 s for the port to go and 60 s for the keyboard to come back.
     }, 90_000)
 
+    /** The modes as listed: Pointer and Scroll come with the firmware, and the rest are made at runtime. */
+    const pointerModes = async () => (await listPointerModes(trackballApi(session))).modes
+
     it('applies a pointer setting at once, reports it as unsaved, and reverts it on discard', async ({ skip }) => {
       need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
       const api = trackballApi(session)
-      const processors = await listProcessors(api)
-      expect(processors.length).toBeGreaterThan(0)
-      const [first] = processors
+      const modes = await pointerModes()
+      expect(modes.length).toBeGreaterThan(0)
+      const [first] = modes
       try {
-        await writeProcessor(api, first.slot, 'scaleMultiplier', first.scaleMultiplier + 1)
-        expect((await listProcessors(api))[0]).toMatchObject({ scaleMultiplier: first.scaleMultiplier + 1, written: true })
+        await writeMode(api, first.slot, 'scaleMultiplier', first.scaleMultiplier + 1)
+        expect((await pointerModes())[0]).toMatchObject({ scaleMultiplier: first.scaleMultiplier + 1, written: true })
         expect(await pointerSpeed()).toMatchObject({ unsaved: true })
       } finally {
         await api.discard(DAX_POINTER_IDENTIFIER)
       }
-      expect(await listProcessors(api)).toEqual(processors)
+      expect(await pointerModes()).toEqual(modes)
       expect(await pointerSpeed()).toMatchObject({ unsaved: false })
+    })
+
+    it('keeps making, renaming and deleting a pointer mode in RAM, and takes each back on discard', async ({ skip }) => {
+      need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+      const api = trackballApi(session)
+      const before = await listPointerModes(api)
+      if (before.free.length === 0) return skip()
+      const [slot] = before.free
+      const refusal = (promise: Promise<unknown>) => promise.then(() => null, (error: unknown) => (error instanceof DaxSettingsError ? error.code : error))
+      try {
+        await nameMode(api, slot, 'contract')
+        const made = await listPointerModes(api)
+        // A new mode starts off unless called, at ×1, with no direction change.
+        expect(made.modes.find((mode) => mode.slot === slot)).toMatchObject({ name: 'contract', builtIn: false, calledOnly: true, scaleMultiplier: 1, scaleDivisor: 1, rotationDegrees: 0 })
+        expect(made.free).not.toContain(slot)
+        // A name another mode shows, or one the firmware gives another mode, is refused.
+        const other = before.free.find((each) => each !== slot)
+        if (other !== undefined) expect(await refusal(nameMode(api, other, 'contract'))).toBe(DaxSettingsErrorCode.INVALID)
+        const builtIn = before.modes.find((mode) => mode.builtIn)
+        if (builtIn) {
+          await nameMode(api, builtIn.slot, 'contract builtin')
+          expect(await refusal(nameMode(api, slot, builtIn.name))).toBe(DaxSettingsErrorCode.INVALID)
+        }
+        await nameMode(api, slot, 'contract renamed')
+        await writeMode(api, slot, 'scaleDivisor', 3)
+        expect((await pointerModes()).find((mode) => mode.slot === slot)).toMatchObject({ name: 'contract renamed', scaleDivisor: 3 })
+        await resetMode(api, slot)
+        const deleted = await listPointerModes(api)
+        expect(deleted.free).toContain(slot)
+        // Deleting forgets every value the mode held, so the next mode made in the slot starts afresh.
+        expect((await settingsApi().list(DAX_POINTER_IDENTIFIER)).filter((setting) => setting.slot === slot && setting.written)).toEqual([])
+        await api.discard(DAX_POINTER_IDENTIFIER)
+        expect(await listPointerModes(api)).toEqual(before)
+      } finally {
+        await api.discard(DAX_POINTER_IDENTIFIER)
+      }
+    })
+
+    it('applies the mouse layer at once and reverts it on discard', async ({ skip }) => {
+      need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+      const api = trackballApi(session)
+      const { mouseLayer } = await listPointerModes(api)
+      expect(mouseLayer.ranges.layer).toEqual({ min: 0, max: layerCount() - 1 })
+      try {
+        await writeMouseLayer(api, 'enabled', !mouseLayer.enabled)
+        await writeMouseLayer(api, 'deactivationDelayMs', mouseLayer.deactivationDelayMs + 1)
+        expect((await listPointerModes(api)).mouseLayer).toMatchObject({ enabled: !mouseLayer.enabled, deactivationDelayMs: mouseLayer.deactivationDelayMs + 1, written: true })
+        // The mouse layer is no setting of a mode: the first mode stays as it was.
+        expect((await pointerModes())[0].written).toBe((await listPointerModes(api)).modes[0].written)
+        await resetMouseLayer(api)
+        expect((await listPointerModes(api)).mouseLayer).toMatchObject({ enabled: false, written: false })
+      } finally {
+        await api.discard(DAX_POINTER_IDENTIFIER)
+      }
+      expect((await listPointerModes(api)).mouseLayer).toEqual(mouseLayer)
     })
 
     it.runIf(flashWrites)('brings the devicetree values back on a pointer reset, and the saved edit back on discard', async ({ skip }) => {
@@ -374,34 +432,48 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       const devicetree = decodeInt32(found.defaultValue)!
       const edited = devicetree + 1
       try {
-        await writeProcessor(api, 0, 'scaleMultiplier', edited)
+        await writeMode(api, 0, 'scaleMultiplier', edited)
         await api.save(DAX_POINTER_IDENTIFIER)
-        await resetProcessor(api, 0)
-        expect((await listProcessors(api))[0]).toMatchObject({ scaleMultiplier: devicetree, written: false })
+        await resetMode(api, 0)
+        expect((await pointerModes())[0]).toMatchObject({ scaleMultiplier: devicetree, written: false })
         expect(await pointerSpeed()).toMatchObject({ unsaved: true })
         await api.discard(DAX_POINTER_IDENTIFIER)
-        expect((await listProcessors(api))[0]).toMatchObject({ scaleMultiplier: edited, written: true })
+        expect((await pointerModes())[0]).toMatchObject({ scaleMultiplier: edited, written: true })
         expect(await pointerSpeed()).toMatchObject({ unsaved: false })
       } finally {
         await restorePointerSpeed(found)
       }
     })
 
-    it.runIf(flashWrites)('keeps a saved pointer setting across a restart, and drops what was not saved', async ({ skip }) => {
+    it.runIf(flashWrites)('keeps a saved pointer setting and a made mode across a restart, and drops what was not saved', async ({ skip }) => {
       need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER, DAX_SYSTEM_IDENTIFIER)
       if (!restart) return skip()
       const found = await pointerSpeed()
-      const [first] = await listProcessors(trackballApi(session))
+      const before = await listPointerModes(trackballApi(session))
+      const [first] = before.modes
+      const made = before.free[0]
       const edited = first.scaleMultiplier + 1
       try {
-        await writeProcessor(trackballApi(session), 0, 'scaleMultiplier', edited)
+        await writeMode(trackballApi(session), 0, 'scaleMultiplier', edited)
+        if (made !== undefined) {
+          await nameMode(trackballApi(session), made, 'contract')
+          await writeMode(trackballApi(session), made, 'scaleDivisor', 3)
+        }
         await trackballApi(session).save(DAX_POINTER_IDENTIFIER)
         // Left unsaved, so the restart is seen to happen: it must be gone afterwards.
-        await writeProcessor(trackballApi(session), 0, 'xInvert', !first.xInvert)
+        await writeMode(trackballApi(session), 0, 'xInvert', !first.xInvert)
         await restartKeyboard()
-        expect((await listProcessors(trackballApi(session)))[0]).toMatchObject({ scaleMultiplier: edited, xInvert: first.xInvert })
+        const after = await pointerModes()
+        expect(after[0]).toMatchObject({ scaleMultiplier: edited, xInvert: first.xInvert })
+        if (made !== undefined) expect(after.find((mode) => mode.slot === made)).toMatchObject({ name: 'contract', scaleDivisor: 3, calledOnly: true })
         expect(await pointerSpeed()).toMatchObject({ written: true, unsaved: false })
       } finally {
+        if (made !== undefined) {
+          const api = trackballApi(session)
+          await api.discard(DAX_POINTER_IDENTIFIER).catch(() => undefined)
+          await resetMode(api, made).catch(() => undefined)
+          await api.save(DAX_POINTER_IDENTIFIER).catch(() => undefined)
+        }
         await restorePointerSpeed(found)
       }
       // A reboot waits up to 5 s for the port to go and 60 s for the keyboard to come back.

@@ -3,7 +3,9 @@ import type { GetBehaviorDetailsResponse } from '../gen/behaviors_pb.js'
 import {
   type BindingEdit,
   type BindingValue,
+  isHeldModeCall,
   isMacroSlot,
+  isModeSlot,
   normalizeBinding,
   type ParamDescriptor,
   type ParamEditor,
@@ -12,8 +14,8 @@ import {
   switchBinding,
 } from '../keymap/params'
 import { decodeTwoAxis, encodeTwoAxis, type TwoAxisKind, twoAxisKind } from '../keymap/two-axis'
-import type { MacroName } from '../app/keyboard-store'
-import { macroLabel } from '../keymap/describe'
+import type { NamedSlot, SlotNames } from '../app/keyboard-store'
+import { macroLabel, modeLabel } from '../keymap/describe'
 import { isEncoderOnlyBehavior } from '../subsystems/dax-encoder'
 import type { LayerLabel } from './context'
 import { KeycodePicker, type NumberEdit } from './KeycodePicker'
@@ -23,8 +25,16 @@ import { humanize } from './text'
 interface CommonProps {
   behaviors: GetBehaviorDetailsResponse[]
   layers: LayerLabel[]
-  /** The macros a key can play, by slot. Without it a macro is picked by its number. */
-  macros?: MacroName[] | null
+  /**
+   * The macros a key can play and the modes it can call, by slot. Without it, or where the keyboard
+   * would not list them (null), either is picked by its number.
+   */
+  names?: SlotNames
+  /**
+   * The binding is pressed and released at once, as an encoder turn or a gesture plays it: a behavior
+   * that only lasts while held is not offered.
+   */
+  tapOnly?: boolean
   disabled?: boolean
 }
 
@@ -49,6 +59,26 @@ const common = (values: number[]) => (values.every((value) => value === values[0
 
 const MIXED = 'Mixed'
 
+/** The parameters that name a slot by what is in it, and how each is offered. */
+const NAMED_KINDS = [
+  {
+    key: 'macros',
+    matches: isMacroSlot,
+    title: 'Macro',
+    empty: 'No macro yet',
+    help: 'Nothing plays here yet. Make a macro on the Macros screen, then choose it here.',
+    label: macroLabel,
+  },
+  {
+    key: 'modes',
+    matches: isModeSlot,
+    title: 'Mode',
+    empty: 'No mode yet',
+    help: 'Nothing is called here yet. Make a mode on the Trackball screen, then choose it here.',
+    label: modeLabel,
+  },
+] as const satisfies { key: keyof SlotNames; matches: (descriptor: ParamDescriptor) => boolean; title: string; empty: string; help: string; label: (slot: number, names: Map<number, string>) => string }[]
+
 export { NumberField }
 
 function DescribedParam(props: {
@@ -58,7 +88,7 @@ function DescribedParam(props: {
   descriptors: ParamDescriptor[]
   values: number[]
   layers: LayerLabel[]
-  macros?: MacroName[] | null
+  names?: SlotNames
   disabled?: boolean
   onChange: (edit: NumberEdit) => void
 }) {
@@ -66,10 +96,13 @@ function DescribedParam(props: {
   const value = common(props.values)
   const set = (next: number) => props.onChange(() => next)
   const constants = of(props.descriptors, 'constant')
-  // A macro is chosen by name. The slot in use stays in the list even when no macro holds it.
-  const macroSlot = props.macros ? props.descriptors.find(isMacroSlot) : undefined
-  const ranges = of(props.descriptors, 'range').filter((descriptor) => descriptor !== macroSlot)
-  const names = new Map(props.macros?.map((macro) => [macro.slot, macro.name]))
+  // A macro or a mode is chosen by name. The slot in use stays in the list even when nothing holds it.
+  const named = NAMED_KINDS.flatMap((kind) => {
+    const slots = props.names?.[kind.key]
+    const descriptor = slots ? props.descriptors.find(kind.matches) : undefined
+    return descriptor && slots ? [{ ...kind, descriptor, slots }] : []
+  })
+  const ranges = of(props.descriptors, 'range').filter((descriptor) => !named.some((kind) => kind.descriptor === descriptor))
   const takesLayer = of(props.descriptors, 'layerId').length > 0
   const takesKey = of(props.descriptors, 'hidUsage').length > 0
   const mixedOption = value === null && (
@@ -77,7 +110,6 @@ function DescribedParam(props: {
       {MIXED}
     </option>
   )
-  const unplayed = value !== null && !names.has(value)
 
   return (
     <>
@@ -123,23 +155,27 @@ function DescribedParam(props: {
           </select>
         </div>
       )}
-      {macroSlot && (
-        <div className="field">
-          <label htmlFor={`${id}-macro`} className="label">
-            Macro
-          </label>
-          <select id={`${id}-macro`} value={value ?? ''} disabled={props.disabled} onChange={(event) => set(Number(event.target.value))} className="control">
-            {mixedOption}
-            {unplayed && <option value={value}>No macro yet</option>}
-            {props.macros?.map((macro) => (
-              <option key={macro.slot} value={macro.slot}>
-                {macroLabel(macro.slot, names)}
-              </option>
-            ))}
-          </select>
-          {unplayed && <span className="help">Nothing plays here yet. Make a macro on the Macros screen, then choose it here.</span>}
-        </div>
-      )}
+      {named.map((kind) => {
+        const labels = new Map(kind.slots.map((slot) => [slot.slot, slot.name]))
+        const unheld = value !== null && !labels.has(value)
+        return (
+          <div key={kind.key} className="field">
+            <label htmlFor={`${id}-${kind.key}`} className="label">
+              {kind.title}
+            </label>
+            <select id={`${id}-${kind.key}`} value={value ?? ''} disabled={props.disabled} onChange={(event) => set(Number(event.target.value))} className="control">
+              {mixedOption}
+              {unheld && <option value={value}>{kind.empty}</option>}
+              {kind.slots.map((slot) => (
+                <option key={slot.slot} value={slot.slot}>
+                  {kind.label(slot.slot, labels)}
+                </option>
+              ))}
+            </select>
+            {unheld && <span className="help">{kind.help}</span>}
+          </div>
+        )
+      })}
       {ranges.map((descriptor) => {
         const range = descriptor.valueType.value as { min: number; max: number }
         return (
@@ -202,7 +238,7 @@ const sameEditor = (a: ParamEditor, b: ParamEditor) =>
  * from each binding's own, keeping what still means the same (`switchBinding`). It hands out the
  * change rather than the bindings it shows, which may be older than what the keyboard holds.
  */
-export function BindingsEditor({ values, behaviors, layers, macros, disabled, onChange }: BindingsProps) {
+export function BindingsEditor({ values, behaviors, layers, names, tapOnly, disabled, onChange }: BindingsProps) {
   const behaviorFieldId = useId()
   const context = { layerIds: layers.map((layer) => layer.id) }
   const find = (behaviorId: number) => behaviors.find((candidate) => candidate.id === behaviorId)
@@ -210,8 +246,9 @@ export function BindingsEditor({ values, behaviors, layers, macros, disabled, on
   const behavior = behaviorId === null ? undefined : find(behaviorId)
   // The firmware tells nothing apart about a behavior that only an encoder turn can run, and bound
   // anywhere else it does nothing. The one already chosen stays, so the select can show it.
+  const offered = (candidate: GetBehaviorDetailsResponse) => !isEncoderOnlyBehavior(candidate.displayName) && !(tapOnly && isHeldModeCall(candidate.displayName))
   const sorted = behaviors
-    .filter((candidate) => !isEncoderOnlyBehavior(candidate.displayName) || candidate.id === behaviorId)
+    .filter((candidate) => offered(candidate) || candidate.id === behaviorId)
     .sort((a, b) => humanize(a.displayName).localeCompare(humanize(b.displayName)))
 
   const setParam = (slot: ParamSlot, edit: NumberEdit) =>
@@ -224,14 +261,16 @@ export function BindingsEditor({ values, behaviors, layers, macros, disabled, on
     if (current.behaviorId === behaviorId) return current
     const target = find(behaviorId)
     const settled = target ? switchBinding(find(current.behaviorId), current, target, context) : { behaviorId, param1: 0, param2: 0 }
-    // A macro slot kept from the old behavior, or the first of the range, may hold no macro: start on one that does.
-    const first = macros?.[0]
-    if (target && first) {
+    // A slot kept from the old behavior, or the first of the range, may hold no macro or mode: start on one that does.
+    if (target) {
       const editors = paramEditors(target, settled, context)
       for (const slot of ['param1', 'param2'] as const) {
         const editor = editors[slot]
-        const holdsMacro = editor.kind === 'described' && editor.descriptors.some(isMacroSlot)
-        if (holdsMacro && !macros.some((macro) => macro.slot === settled[slot])) settled[slot] = first.slot
+        for (const kind of NAMED_KINDS) {
+          const held: readonly NamedSlot[] = names?.[kind.key] ?? []
+          const holds = editor.kind === 'described' && editor.descriptors.some(kind.matches)
+          if (holds && held.length > 0 && !held.some((each) => each.slot === settled[slot])) settled[slot] = held[0].slot
+        }
       }
     }
     return settled
@@ -275,7 +314,7 @@ export function BindingsEditor({ values, behaviors, layers, macros, disabled, on
         descriptors={editor.descriptors}
         values={slotValues}
         layers={layers}
-        macros={macros}
+        names={names}
         disabled={disabled}
         onChange={(edit) => setParam(slot, edit)}
       />

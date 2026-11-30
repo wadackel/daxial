@@ -1,14 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { SubsystemChannel } from './channel'
-import { DAX_POINTER_IDENTIFIER, listProcessors, POINTER_KEYS, resetProcessor, writeProcessor } from './dax-pointer'
-import { DaxSettingsApi, DaxSettingsError, DaxSettingsErrorCode } from './dax-settings'
-import { createFakeDaxSettings } from './dax-settings-fake'
+import { DAX_POINTER_IDENTIFIER, listPointerModes, MissingSettingError, nameMode, nameProblem, POINTER_KEYS, resetMode, writeMode, writeMouseLayer } from './dax-pointer'
+import { DaxSettingsApi, DaxSettingsError, DaxSettingsErrorCode, DaxSettingKind, encodeBool } from './dax-settings'
+import { createFakeDaxSettings, type FakeSettingsOwner } from './dax-settings-fake'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { settingsOwnersOf } from './fakes'
 
-function connect() {
-  const fake = createFakeDaxSettings(settingsOwnersOf(fromSnapshot(snapshot as DeviceSnapshot)).filter(({ owner }) => owner === DAX_POINTER_IDENTIFIER))
+/** The pointer owner dax6 records: Pointer, Scroll and six free slots, in a keymap of ten layers. */
+const pointerOwner = () => settingsOwnersOf(fromSnapshot(snapshot as DeviceSnapshot)).find(({ owner }) => owner === DAX_POINTER_IDENTIFIER)!
+const FREE_MODE_SLOTS = 6
+
+function connect(owner: FakeSettingsOwner = pointerOwner()) {
+  const fake = createFakeDaxSettings([owner])
   const channel: SubsystemChannel = {
     call: async (payload) => fake.handle(payload, () => undefined),
     onNotification: () => () => undefined,
@@ -16,41 +20,97 @@ function connect() {
   return new DaxSettingsApi(channel)
 }
 
-describe('the pointer processors', () => {
-  it('are read per slot, with their names, values and the ranges the keyboard accepts', async () => {
-    const [pointer, scroll] = await listProcessors(connect())
-    expect(pointer).toMatchObject({ slot: 0, name: 'Pointer', scaleMultiplier: 1, scaleDivisor: 1, xySwapEnabled: true, xInvert: true, yInvert: false, written: false })
-    expect(scroll).toMatchObject({ slot: 1, name: 'Scroll', scaleDivisor: 64, yInvert: true, xySwapEnabled: false, xyToScrollEnabled: true, activeLayers: 1 << 6 })
-    expect(pointer.ranges).toMatchObject({ scaleDivisor: { min: 1, max: 32767 }, tempLayerLayer: { min: 0, max: 9 }, rotationDegrees: { min: -360, max: 360 } })
+const code = (promise: Promise<unknown>) => promise.then(() => null, (error: unknown) => (error instanceof DaxSettingsError ? error.code : error))
+
+describe('the pointer modes', () => {
+  it('are read per slot, with their names, values and the ranges the keyboard accepts; a slot without a name is free', async () => {
+    const { modes, free, reserved, mouseLayer } = await listPointerModes(connect())
+    const [pointer, scroll] = modes
+    expect(modes).toHaveLength(2)
+    expect(pointer).toMatchObject({ slot: 0, name: 'Pointer', builtIn: true, calledOnly: false, scaleMultiplier: 1, scaleDivisor: 1, xySwapEnabled: true, xInvert: true, written: false })
+    expect(scroll).toMatchObject({ slot: 1, name: 'Scroll', scaleDivisor: 64, yInvert: true, xyToScrollEnabled: true, activeLayers: 1 << 6 })
+    expect(pointer.ranges).toMatchObject({ scaleDivisor: { min: 1, max: 32767 }, rotationDegrees: { min: -360, max: 360 } })
+    expect(free).toEqual(Array.from({ length: FREE_MODE_SLOTS }, (_, index) => index + 2))
+    expect(reserved).toEqual([
+      { slot: 0, name: 'Pointer' },
+      { slot: 1, name: 'Scroll' },
+    ])
+    expect(mouseLayer).toMatchObject({ enabled: false, layer: 0, activationDelayMs: 100, deactivationDelayMs: 500, written: false, ranges: { layer: { min: 0, max: 9 } } })
   })
 
-  it('take a number or a switch in their own slot only', async () => {
+  it('makes a mode by naming a free slot, which starts off unless called, at ×1', async () => {
     const api = connect()
-    await writeProcessor(api, 1, 'scaleMultiplier', 3)
-    await writeProcessor(api, 1, 'activeLayers', 1 << 5)
-    const [pointer, scroll] = await listProcessors(api)
-    expect(scroll).toMatchObject({ scaleMultiplier: 3, activeLayers: 1 << 5, written: true })
-    expect(pointer).toMatchObject({ scaleMultiplier: 1, activeLayers: 0, written: false })
+    await nameMode(api, 2, 'Precision')
+    const { modes, free } = await listPointerModes(api)
+    expect(modes.map((mode) => mode.name)).toEqual(['Pointer', 'Scroll', 'Precision'])
+    expect(modes[2]).toMatchObject({ slot: 2, builtIn: false, calledOnly: true, scaleMultiplier: 1, scaleDivisor: 1, written: true })
+    expect(free).not.toContain(2)
   })
 
-  it('refuse a divisor the input listener cannot keep a remainder for', async () => {
-    const refusal = await writeProcessor(connect(), 0, 'scaleDivisor', 40000).catch((error: unknown) => error)
-    expect(refusal).toBeInstanceOf(DaxSettingsError)
-    expect((refusal as DaxSettingsError).code).toBe(DaxSettingsErrorCode.INVALID)
-  })
-
-  it('reset forgets only what was written to that processor, which Discard brings back', async () => {
+  it('refuses a name another mode shows or the firmware gives another mode, as the app says before writing', async () => {
     const api = connect()
-    await writeProcessor(api, 0, 'rotationDegrees', 90)
-    await writeProcessor(api, 1, 'scaleDivisor', 32)
+    await nameMode(api, 2, 'Precision')
+    expect(await code(nameMode(api, 3, 'Precision'))).toBe(DaxSettingsErrorCode.INVALID)
+    await nameMode(api, 0, 'Fast')
+    // Pointer is renamed, yet its firmware name stays its own: a reset must not repeat a name.
+    expect(await code(nameMode(api, 3, 'Pointer'))).toBe(DaxSettingsErrorCode.INVALID)
+    const listed = await listPointerModes(api)
+    expect(nameProblem('Precision', 3, listed)).not.toBeNull()
+    expect(nameProblem('Pointer', 3, listed)).not.toBeNull()
+    expect(nameProblem('Pointer', 0, listed)).toBeNull()
+    expect(nameProblem('Precision', 2, listed)).toBeNull()
+    expect(nameProblem('x'.repeat(25), 3, listed)).not.toBeNull()
+    expect(nameProblem('', 3, listed)).not.toBeNull()
+  })
+
+  it('takes a number or a switch in its own slot only, and keeps the mouse layer apart from every mode', async () => {
+    const api = connect()
+    await writeMode(api, 1, 'scaleMultiplier', 3)
+    await writeMode(api, 1, 'calledOnly', true)
+    await writeMouseLayer(api, 'enabled', true)
+    const { modes, mouseLayer } = await listPointerModes(api)
+    expect(modes[1]).toMatchObject({ scaleMultiplier: 3, calledOnly: true, written: true })
+    // The mouse layer's settings sit in slot 0, yet Pointer has nothing written.
+    expect(modes[0]).toMatchObject({ scaleMultiplier: 1, written: false })
+    expect(mouseLayer).toMatchObject({ enabled: true, written: true })
+  })
+
+  it('reset forgets what was written: a firmware mode shows its values again, a made one is gone, and Discard brings either back', async () => {
+    const api = connect()
+    await writeMode(api, 0, 'rotationDegrees', 90)
+    await nameMode(api, 2, 'Precision')
+    await writeMode(api, 2, 'scaleDivisor', 3)
     await api.save(DAX_POINTER_IDENTIFIER)
-    await resetProcessor(api, 0)
-    const [pointer, scroll] = await listProcessors(api)
-    expect(pointer).toMatchObject({ rotationDegrees: 0, written: false })
-    expect(scroll).toMatchObject({ scaleDivisor: 32, written: true })
+    await resetMode(api, 0)
+    await resetMode(api, 2)
+    const reset = await listPointerModes(api)
+    expect(reset.modes[0]).toMatchObject({ name: 'Pointer', rotationDegrees: 0, written: false })
+    expect(reset.free).toContain(2)
     const unsaved = (await api.list(DAX_POINTER_IDENTIFIER)).filter((setting) => setting.unsaved)
-    expect(unsaved.map(({ key, slot }) => ({ key, slot }))).toEqual([{ key: POINTER_KEYS.rotationDegrees, slot: 0 }])
+    expect(unsaved.map(({ key, slot }) => ({ key, slot }))).toEqual(
+      expect.arrayContaining([
+        { key: POINTER_KEYS.rotationDegrees, slot: 0 },
+        { key: 'name', slot: 2 },
+        { key: POINTER_KEYS.scaleDivisor, slot: 2 },
+      ]),
+    )
     await api.discard(DAX_POINTER_IDENTIFIER)
-    expect((await listProcessors(api))[0]).toMatchObject({ rotationDegrees: 90, written: true })
+    const back = await listPointerModes(api)
+    expect(back.modes[0]).toMatchObject({ rotationDegrees: 90, written: true })
+    expect(back.modes[2]).toMatchObject({ name: 'Precision', scaleDivisor: 3 })
+  })
+
+  it('refuses a divisor the input listener cannot keep a remainder for', async () => {
+    expect(await code(writeMode(connect(), 0, 'scaleDivisor', 40000))).toBe(DaxSettingsErrorCode.INVALID)
+  })
+
+  it('says the firmware does not match when a setting the app expects is missing', async () => {
+    // A firmware from before modes: no called_only, and no mouse layer of the whole owner.
+    const old = pointerOwner()
+    const settings = old.settings.filter((setting) => setting.key !== POINTER_KEYS.calledOnly)
+    settings.push({ key: 'temp_layer_on', slots: 8, kind: DaxSettingKind.BOOL, defaultValue: () => encodeBool(false) })
+    const error = await listPointerModes(connect({ ...old, settings })).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(MissingSettingError)
+    expect((error as Error).message).toMatch(/called_only/)
   })
 })

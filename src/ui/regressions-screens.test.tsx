@@ -69,10 +69,20 @@ describe('what each screen puts where', () => {
     expect(within(screen.getByRole('main')).getByRole('textbox', { name: 'Layer name' })).toBeDefined()
   })
 
-  it('keeps the sensor beside the pointer and scroll settings, not among them', async () => {
-    await connect('Trackball')
-    const sensor = await screen.findByRole('region', { name: 'Sensor' })
-    expect(screen.getByRole('main').contains(sensor)).toBe(false)
+  it('lists the trackball modes in the rail, with the mouse layer and the sensor as items for every mode', async () => {
+    const user = await connect('Trackball')
+    const rail = await screen.findByRole('navigation', { name: 'Trackball' })
+    expect(within(rail).getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Pointer×1 · always on',
+      'Scroll×0.0156 · on Layer 6',
+      '+ New mode',
+      'Mouse layerOff',
+      'SensorResolution',
+    ])
+    // The mouse layer is one setting of the whole trackball, not part of a mode.
+    expect(within(screen.getByRole('region', { name: 'Pointer' })).queryByText(/layer while the ball moves/)).toBeNull()
+    await user.click(within(rail).getByRole('button', { name: /^Mouse layer/ }))
+    expect(within(screen.getByRole('main', { name: 'Mouse layer' })).getByRole('checkbox', { name: 'Switch to a layer while the ball moves' })).toBeDefined()
   })
 
   it('opens the demo keyboard with the macro its keymap plays, as the firmware declares it', async () => {

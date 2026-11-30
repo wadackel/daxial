@@ -596,7 +596,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                 value={binding}
                 behaviors={keyboard.behaviors}
                 layers={layers}
-                macros={keyboard.macros}
+                names={keyboard}
                 disabled={busy}
                 onChange={(edit) => void store.editKeyBindings(layer.id, [single], edit)}
               />
@@ -677,7 +677,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                   values={selected.map((position) => layer.bindings[position] ?? { behaviorId: 0, param1: 0, param2: 0 })}
                   behaviors={keyboard.behaviors}
                   layers={layers}
-                  macros={keyboard.macros}
+                  names={keyboard}
                   disabled={busy}
                   onChange={(edit) => void store.editKeyBindings(layer.id, selected, edit)}
                 />

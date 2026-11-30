@@ -19,20 +19,23 @@ import { fake, connect, key, addLongTexts } from './regressions-helpers'
 afterEach(cleanup)
 
 describe('what is still unsaved survives a visit to another screen', () => {
-  it('keeps one trackball card unsaved when the other is reset after coming back', async () => {
+  it('keeps one trackball mode unsaved when the other is reset after coming back', async () => {
     const user = await connect('Trackball')
-    const [pointerDivisor, scrollDivisor] = await screen.findAllByRole('spinbutton', { name: 'Divide by' })
-    await user.clear(pointerDivisor)
-    await user.type(pointerDivisor, '3{Enter}')
+    const divisor = async (name: string) => within(await screen.findByRole('region', { name })).getByRole('spinbutton', { name: 'Divide by' })
+    await user.clear(await divisor('Pointer'))
+    await user.type(await divisor('Pointer'), '3{Enter}')
     await screen.findByText('Unsaved changes')
-    await user.clear(scrollDivisor)
-    await user.type(scrollDivisor, '32{Enter}')
+    await user.click(screen.getByRole('button', { name: /^Scroll/ }))
+    await user.clear(await divisor('Scroll'))
+    await user.type(await divisor('Scroll'), '32{Enter}')
     await user.click(screen.getByRole('tab', { name: 'Keymap' }))
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
-    const scroll = within(await screen.findByRole('region', { name: 'Scroll' }))
+    await user.click(await screen.findByRole('button', { name: /^Scroll/ }))
+    const scroll = within(screen.getByRole('main', { name: 'Mode Scroll' }))
     await user.click(await scroll.findByRole('button', { name: 'Reset' }))
     await vi.waitFor(() => expect(scroll.queryByRole('button', { name: 'Reset' })).toBeNull())
-    expect(within(screen.getByRole('region', { name: 'Pointer' })).getByRole('spinbutton', { name: 'Divide by' })).toHaveProperty('value', '3')
+    await user.click(screen.getByRole('button', { name: /^Pointer/ }))
+    expect(await divisor('Pointer')).toHaveProperty('value', '3')
     expect(screen.getByText('Unsaved changes')).toBeDefined()
   })
 
@@ -332,9 +335,10 @@ describe('saving while a field shows a value it refused', () => {
 describe('a Reset that leaves a field as it was', () => {
   it('drops a refused resolution when the sensor is reset, though its value did not change', async () => {
     const user = await connect('Trackball')
-    const sensor = () => within(screen.getByRole('region', { name: 'Sensor' }))
+    await user.click(await screen.findByRole('button', { name: /^Sensor/ }))
+    const sensor = () => within(screen.getByRole('main', { name: 'Sensor' }))
     const cpi = () => sensor().getByRole('spinbutton', { name: 'Resolution' })
-    await screen.findByRole('region', { name: 'Sensor' })
+    await screen.findByRole('main', { name: 'Sensor' })
     // Written back to the default, so the sensor offers a reset that changes nothing.
     await user.clear(cpi())
     await user.type(cpi(), '800{Enter}')
@@ -404,8 +408,9 @@ describe('a button pressed with the keyboard that removes or switches off itself
 
   it('leaves the focus on the sensor slider after its Reset goes', async () => {
     const user = await connect('Trackball')
-    const sensor = () => within(screen.getByRole('region', { name: 'Sensor' }))
-    const cpi = await within(await screen.findByRole('region', { name: 'Sensor' })).findByRole('spinbutton', { name: 'Resolution' })
+    await user.click(await screen.findByRole('button', { name: /^Sensor/ }))
+    const sensor = () => within(screen.getByRole('main', { name: 'Sensor' }))
+    const cpi = await within(await screen.findByRole('main', { name: 'Sensor' })).findByRole('spinbutton', { name: 'Resolution' })
     await user.clear(cpi)
     await user.type(cpi, '900{Enter}')
     await press(user, await sensor().findByRole('button', { name: 'Reset' }))

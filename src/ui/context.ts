@@ -20,6 +20,7 @@ export const describeContext = (keyboard: ConnectedKeyboard): DescribeContext =>
   behaviors: new Map(keyboard.behaviors.map((behavior) => [behavior.id, behavior])),
   layers: layerLabels(keyboard),
   macros: keyboard.macros ? new Map(keyboard.macros.map((macro) => [macro.slot, macro.name])) : undefined,
+  modes: new Map(keyboard.modes.map((mode) => [mode.slot, mode.name])),
 })
 
 /** Keys by their legends on the first layer, which is how a combo's keys are named wherever it is listed. */

@@ -3070,6 +3070,42 @@
    "id": 31,
    "displayName": "Transparent",
    "metadata": []
+  },
+  {
+   "id": 32,
+   "displayName": "Hold Pointer Mode",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Mode",
+       "range": {
+        "min": 0,
+        "max": 7
+       }
+      }
+     ],
+     "param2": []
+    }
+   ]
+  },
+  {
+   "id": 33,
+   "displayName": "Toggle Pointer Mode",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Mode",
+       "range": {
+        "min": 0,
+        "max": 7
+       }
+      }
+     ],
+     "param2": []
+    }
+   ]
   }
  ],
  "encoders": [
@@ -3410,80 +3446,55 @@
    "owner": "dax_pointer",
    "settings": [
     {
-     "key": "name",
-     "kind": "bytes",
-     "readOnly": true,
-     "defaults": [
-      "506f696e746572",
-      "5363726f6c6c"
-     ]
-    },
-    {
-     "key": "scale_mul",
+     "key": "mouse_layer",
      "kind": "int32",
      "readOnly": false,
-     "min": 1,
-     "max": 65535,
+     "min": 0,
+     "max": 9,
      "defaults": [
-      1,
-      1
-     ]
-    },
-    {
-     "key": "scale_div",
-     "kind": "int32",
-     "readOnly": false,
-     "min": 1,
-     "max": 32767,
-     "defaults": [
-      1,
-      64
-     ]
-    },
-    {
-     "key": "rotation",
-     "kind": "int32",
-     "readOnly": false,
-     "min": -360,
-     "max": 360,
-     "defaults": [
-      0,
       0
      ]
     },
     {
-     "key": "xy_swap",
+     "key": "mouse_layer_after_ms",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 60000,
+     "defaults": [
+      100
+     ]
+    },
+    {
+     "key": "mouse_layer_back_ms",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 60000,
+     "defaults": [
+      500
+     ]
+    },
+    {
+     "key": "mouse_layer_on",
      "kind": "bool",
      "readOnly": false,
      "defaults": [
-      true,
       false
      ]
     },
     {
-     "key": "x_invert",
+     "key": "called_only",
      "kind": "bool",
      "readOnly": false,
      "defaults": [
+      false,
+      false,
       true,
-      false
-     ]
-    },
-    {
-     "key": "y_invert",
-     "kind": "bool",
-     "readOnly": false,
-     "defaults": [
-      false,
-      true
-     ]
-    },
-    {
-     "key": "xy_to_scroll",
-     "kind": "bool",
-     "readOnly": false,
-     "defaults": [
-      false,
+      true,
+      true,
+      true,
+      true,
       true
      ]
     },
@@ -3495,49 +3506,139 @@
      "max": 2147483647,
      "defaults": [
       0,
-      64
-     ]
-    },
-    {
-     "key": "temp_layer_on",
-     "kind": "bool",
-     "readOnly": false,
-     "defaults": [
-      false,
-      false
-     ]
-    },
-    {
-     "key": "temp_layer",
-     "kind": "int32",
-     "readOnly": false,
-     "min": 0,
-     "max": 9,
-     "defaults": [
+      64,
+      0,
+      0,
+      0,
+      0,
       0,
       0
      ]
     },
     {
-     "key": "temp_layer_after_ms",
-     "kind": "int32",
+     "key": "name",
+     "kind": "bytes",
      "readOnly": false,
-     "min": 0,
-     "max": 60000,
      "defaults": [
-      100,
-      100
+      "506f696e746572",
+      "5363726f6c6c",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
      ]
     },
     {
-     "key": "temp_layer_back_ms",
+     "key": "rotation",
      "kind": "int32",
      "readOnly": false,
-     "min": 0,
-     "max": 60000,
+     "min": -360,
+     "max": 360,
      "defaults": [
-      500,
-      500
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "key": "scale_div",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 1,
+     "max": 32767,
+     "defaults": [
+      1,
+      64,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "key": "scale_mul",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 1,
+     "max": 65535,
+     "defaults": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "key": "x_invert",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "key": "xy_swap",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "key": "xy_to_scroll",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "key": "y_invert",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
      ]
     }
    ]

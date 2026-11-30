@@ -220,18 +220,20 @@ describe('found by exploratory testing', () => {
     expect(moved.getAttribute('aria-current')).toBe('true')
   })
 
-  it('resets a trackball card to the firmware values without asking, keeps that for Save, and shows small ratios', async () => {
+  it('resets a trackball mode to the firmware values without asking, keeps that for Save, and shows small ratios', async () => {
     const user = await connect('Trackball')
     const pointer = () => within(screen.getByRole('region', { name: 'Pointer' }))
-    expect(pointer().queryByRole('button', { name: 'Reset' })).toBeNull()
-    const divisor = (await screen.findAllByRole('spinbutton', { name: 'Divide by' }))[0]
+    const mode = () => within(screen.getByRole('main', { name: 'Mode Pointer' }))
+    await screen.findByRole('region', { name: 'Pointer' })
+    expect(mode().queryByRole('button', { name: 'Reset' })).toBeNull()
+    const divisor = pointer().getByRole('spinbutton', { name: 'Divide by' })
     await user.clear(divisor)
     await user.type(divisor, '3000{Enter}')
     await screen.findByText('Unsaved changes')
     expect(pointer().getByText(/×0\.000333/)).toBeDefined()
-    await user.click(pointer().getByRole('button', { name: 'Reset' }))
+    await user.click(mode().getByRole('button', { name: 'Reset' }))
     await vi.waitFor(() => expect(pointer().getByText('= ×1')).toBeDefined())
-    expect(pointer().queryByRole('button', { name: 'Reset' })).toBeNull()
+    expect(mode().queryByRole('button', { name: 'Reset' })).toBeNull()
     expect(screen.getByText('Unsaved changes')).toBeDefined()
   })
 
@@ -333,20 +335,21 @@ describe('found by the third exploratory pass', () => {
     expect(screen.getByRole('button', { name: /^Left encoder, Layer 3, Clockwise/ }).getAttribute('aria-label')).toContain('held 20 ms')
   })
 
-  it('drops a refused number when the card is reset, though its value did not change', async () => {
+  it('drops a refused number when the mode is reset, though its value did not change', async () => {
     const user = await connect('Trackball')
     const pointer = () => within(screen.getByRole('region', { name: 'Pointer' }))
-    // Something written, so the card offers a reset.
-    const multiplier = pointer().getByRole('spinbutton', { name: 'Multiply by' })
+    const mode = () => within(screen.getByRole('main', { name: 'Mode Pointer' }))
+    // Something written, so the mode offers a reset.
+    const multiplier = await within(await screen.findByRole('region', { name: 'Pointer' })).findByRole('spinbutton', { name: 'Multiply by' })
     await user.clear(multiplier)
     await user.type(multiplier, '2{Enter}')
-    await pointer().findByRole('button', { name: 'Reset' })
+    await mode().findByRole('button', { name: 'Reset' })
     const divisor = pointer().getByRole('spinbutton', { name: 'Divide by' })
     await user.clear(divisor)
     await user.type(divisor, '0{Enter}')
     await user.tab()
     expect(divisor).toHaveProperty('value', '0')
-    await user.click(pointer().getByRole('button', { name: 'Reset' }))
+    await user.click(mode().getByRole('button', { name: 'Reset' }))
     await vi.waitFor(() => expect(pointer().getByRole('spinbutton', { name: 'Divide by' })).toHaveProperty('value', '1'))
     expect(pointer().getByRole('spinbutton', { name: 'Divide by' }).getAttribute('aria-invalid')).toBe('false')
   })
@@ -492,6 +495,7 @@ describe('found on the real keyboard', () => {
     await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
     await user.click(await screen.findByRole('tab', { name: 'Trackball' }))
     const speed = () => within(screen.getByRole('region', { name: 'Pointer' })).getByRole('spinbutton', { name: 'Multiply by' })
+    await screen.findByRole('region', { name: 'Pointer' })
     await user.clear(speed())
     await user.type(speed(), '3{Enter}')
     await screen.findByText('Unsaved changes')
@@ -500,6 +504,7 @@ describe('found on the real keyboard', () => {
     render(<App store={new KeyboardStore()} connectors={[same]} />)
     await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
     await user.click(await screen.findByRole('tab', { name: 'Trackball' }))
+    await screen.findByRole('region', { name: 'Pointer' })
     await vi.waitFor(() => expect(speed()).toHaveProperty('value', '3'))
     expect(screen.queryByText('All changes saved')).toBeNull()
     await user.click(screen.getByRole('button', { name: 'Discard' }))

@@ -485,7 +485,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
             )}
 
             <Section title="What it does">
-              <BindingEditor key={slot} value={config.binding} behaviors={keyboard.behaviors} layers={layers} macros={keyboard.macros} disabled={busy} onChange={(edit) => apply((before) => ({ binding: edit(before.binding) }))} />
+              <BindingEditor key={slot} value={config.binding} behaviors={keyboard.behaviors} layers={layers} names={keyboard} disabled={busy} onChange={(edit) => apply((before) => ({ binding: edit(before.binding) }))} />
             </Section>
 
             <LayerPicker

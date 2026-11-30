@@ -1,7 +1,7 @@
 import type { GetBehaviorDetailsResponse } from '../gen/behaviors_pb.js'
 import { baseKeycode, keycodeLabel, MODIFIERS, splitModifiers } from '../keys/keycodes'
 import { humanize } from './names'
-import { accepts, type BindingValue, isMacroSlot, type ParamDescriptor, type ParamEditor, paramEditors } from './params'
+import { accepts, type BindingValue, isMacroSlot, isModeSlot, type ParamDescriptor, type ParamEditor, paramEditors } from './params'
 import { decodeTwoAxis, type TwoAxisKind, twoAxisKind } from './two-axis'
 
 export interface DescribeContext {
@@ -10,11 +10,15 @@ export interface DescribeContext {
   layers: { id: number; label: string }[]
   /** Macro names by slot, when the keyboard has runtime macros and listed them. Without them a macro shows its number. */
   macros?: Map<number, string>
+  /** Pointer mode names by slot, when the keyboard has pointer modes. */
+  modes?: Map<number, string>
 }
 
 const NO_MACRO = 'No macro'
+const NO_MODE = 'No mode'
 
 export const macroLabel = (slot: number, macros: Map<number, string> | undefined) => (macros ? macros.get(slot) || NO_MACRO : String(slot))
+export const modeLabel = (slot: number, modes: Map<number, string> | undefined) => (modes ? modes.get(slot) || NO_MODE : String(slot))
 
 export type BindingTone = 'key' | 'layer' | 'action' | 'transparent' | 'none' | 'unknown'
 
@@ -41,6 +45,8 @@ const SHORT_NAMES: Record<string, string> = {
   'External Power': 'Ext Pwr',
   Bootloader: 'Boot',
   'Runtime Macro': 'Macro',
+  'Hold Pointer Mode': 'Hold mode',
+  'Toggle Pointer Mode': 'Toggle mode',
 }
 
 function matchDescriptor(editor: ParamEditor, value: number, params: { layerIds: number[] }): ParamDescriptor | undefined {
@@ -60,7 +66,7 @@ function formatParam(editor: ParamEditor, value: number, context: DescribeContex
     case 'layerId':
       return context.layers.find((layer) => layer.id === value)?.label ?? `Layer ${value}`
     case 'range':
-      return isMacroSlot(match) ? macroLabel(value, context.macros) : String(value)
+      return isMacroSlot(match) ? macroLabel(value, context.macros) : isModeSlot(match) ? modeLabel(value, context.modes) : String(value)
     case 'nil':
     case undefined:
       return String(value)
@@ -145,6 +151,6 @@ export function bindingPhrase(binding: BindingValue, context: DescribeContext): 
 
 export function phraseOf({ primary, secondary }: BindingDescription): string {
   // "Macro" before "No macro" would say the word twice.
-  if (primary === NO_MACRO) return primary
+  if (primary === NO_MACRO || primary === NO_MODE) return primary
   return [secondary, primary].filter(Boolean).join(' ') || 'Nothing'
 }

@@ -65,7 +65,8 @@ async function connectCounting() {
   await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
   await screen.findByRole('heading', { name: 'dax6' })
   await user.click(screen.getByRole('tab', { name: 'Trackball' }))
-  const sensor = await screen.findByRole('region', { name: 'Sensor' })
+  await user.click(await screen.findByRole('button', { name: /^Sensor/ }))
+  const sensor = await screen.findByRole('main', { name: 'Sensor' })
   const settled = async () => {
     await store.settled()
     return requests
@@ -233,7 +234,8 @@ describe('App', () => {
   it('changes the sensor resolution within its range, and resets it to the firmware default until Discard', async () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
-    const sensor = await screen.findByRole('region', { name: 'Sensor' })
+    await user.click(await screen.findByRole('button', { name: /^Sensor/ }))
+    const sensor = await screen.findByRole('main', { name: 'Sensor' })
     const cpi = within(sensor).getByRole('spinbutton', { name: 'Resolution' })
     expect(cpi).toHaveProperty('value', '1400')
 
@@ -242,9 +244,9 @@ describe('App', () => {
     await screen.findByText('Unsaved changes')
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await screen.findByText('All changes saved')
-    await vi.waitFor(() => expect(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '800'))
+    await vi.waitFor(() => expect(within(screen.getByRole('main', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '800'))
 
-    const shown = () => within(screen.getByRole('region', { name: 'Sensor' }))
+    const shown = () => within(screen.getByRole('main', { name: 'Sensor' }))
     // A reset waits for Save like any other edit, so it asks nothing and Discard takes it back.
     await user.click(shown().getByRole('button', { name: 'Reset' }))
     await screen.findByText('Unsaved changes')
@@ -265,7 +267,7 @@ describe('App', () => {
     const { sensor } = await connectCounting()
     const slider = within(sensor).getByRole('slider', { name: 'Resolution' })
     fireEvent.change(slider, { target: { value: '900' } })
-    await vi.waitFor(() => expect(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '900'))
+    await vi.waitFor(() => expect(within(screen.getByRole('main', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '900'))
     await screen.findByText('Unsaved changes')
   })
 
@@ -276,7 +278,7 @@ describe('App', () => {
     for (const value of ['900', '1000', '1100', '1200', '1300']) fireEvent.input(slider, { target: { value } })
     expect(await settled()).toBe(before)
     fireEvent.change(slider, { target: { value: '1300' } })
-    await vi.waitFor(() => expect(within(screen.getByRole('region', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '1300'))
+    await vi.waitFor(() => expect(within(screen.getByRole('main', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '1300'))
     // The write and the read back that follows every write.
     expect(await settled()).toBe(before + 2)
   })
@@ -288,7 +290,7 @@ describe('App', () => {
     expect(slider).toHaveProperty('value', '2000')
     await user.click(screen.getByRole('button', { name: 'Discard' }))
     await vi.waitFor(() => {
-      const region = within(screen.getByRole('region', { name: 'Sensor' }))
+      const region = within(screen.getByRole('main', { name: 'Sensor' }))
       expect(region.getByRole('slider')).toHaveProperty('value', (region.getByRole('spinbutton') as HTMLInputElement).value)
     })
   })
@@ -296,6 +298,7 @@ describe('App', () => {
   it('keeps a saved trackball speed and shows it as a ratio', async () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
+    await user.click(await screen.findByRole('button', { name: /^Scroll/ }))
     const scroll = await screen.findByRole('region', { name: 'Scroll' })
     expect(within(scroll).getByText(/×0\.0156/)).toBeDefined()
     const divisor = within(scroll).getByRole('spinbutton', { name: 'Divide by' })

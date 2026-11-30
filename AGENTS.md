@@ -42,9 +42,10 @@ names it. Firmware, sensor, devicetree and hardware work is about that keyboard 
   in the comment that turns the rule off for its line.
 - **Every write to the keyboard is RAM until saved**: the keymap, and every feature screen. No
   screen holds an edit back to write it later.
-- **The sensor resolution, the pointer processors, the encoder bindings and the gesture settings
-  are RAM until saved, a reset included.** They are typed dax settings, listed and written through
-  `dax_settings` by owner and key; a pointer processor is a slot of the `dax_pointer` owner. The
+- **The sensor resolution, the pointer modes, the mouse layer, the encoder bindings and the gesture
+  settings are RAM until saved, a reset included.** They are typed dax settings, listed and written
+  through `dax_settings` by owner and key; a pointer mode is a slot of the `dax_pointer` owner, and
+  the mouse layer is one setting of that owner (`mouse_layer_*`, slot 0, part of no mode). The
   keys and their forms are at the top of `proto/modules/dax/settings/settings.proto`. The fake
   keyboard takes each owner's keys, forms and defaults from the snapshot it is seeded from
   (`settingsOwnersOf`; the encoder bindings from `encoderSettings`, with the counts the keyboard
@@ -65,6 +66,15 @@ names it. Firmware, sensor, devicetree and hardware work is about that keyboard 
   default. A macro that comes with the devicetree cannot be deleted; once
   edited it can be reset, which also waits for Save.
   A refusal carries a code (`DaxMacroError.code`), never read from its sentence.
+- **Pointer modes are RAM until saved, making, renaming and deleting one included.** A mode is a
+  fixed slot, the number `&dax_mode_hold` and `&dax_mode_toggle` call, so a rename keeps every call.
+  A slot without a name is free: naming it makes a mode, and resetting every key of a slot made at
+  runtime deletes it. A mode the devicetree names cannot be deleted, only reset. The keyboard refuses
+  a name another mode shows or the devicetree gives another mode; `nameProblem` says the same first.
+  A mode is named, never numbered: the store keeps the names (`keyboard.modes`) from the shared read
+  `pointerModeList`, as it keeps the macros', and a binding that calls one shows and chooses it by
+  name (`isModeSlot`). An encoder turn or a gesture is offered only the toggle (`tapOnly` on
+  `BindingEditor`).
 - **A combo's layer mask counts layers by position in the keymap, not by
   layer id.** The two differ once layers have been reordered in ZMK Studio.
 - **No per-keyboard branches in `src/`.** Name, serial, layout, behaviors and
@@ -288,9 +298,8 @@ Found on hardware; each has a guard or a test, so check here before "simplifying
 
 - A renamed layer is not counted as unsaved and is not undone by discard; an over-long name gets
   no answer at all (`StudioApi.setLayerName`, `KeyboardStore`).
-- Layer bitmasks in the pointer processors, the combos and the gesture profiles count layer
-  positions in keymap order, not layer ids. So does the layer a pointer processor holds while it
-  moves (`tempLayerLayer`).
+- Layer bitmasks in the pointer modes, the combos and the gesture profiles count layer positions in
+  keymap order, not layer ids. So does the mouse layer (`MouseLayerSettings.layer`).
 - Studio notifications raised while no program holds the serial port open pile up in the firmware's
   256-byte transmit buffer, and the firmware waits forever once it is full, which stops the whole
   keyboard. So the app must turn gesture events off before it lets go of the port, and a firmware

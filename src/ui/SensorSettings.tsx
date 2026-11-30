@@ -4,7 +4,7 @@ import type { KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { DAX_TRACKBALL_IDENTIFIER, readResolution, resetResolution, type SensorResolution, writeResolution } from '../subsystems/dax-trackball'
 import { FieldEpoch } from './field-epoch'
-import { Inspector, NumberField, ResetButton } from './kit'
+import { NumberField, ResetButton, ScreenHead } from './kit'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -75,7 +75,13 @@ function SensorSlider({ cpi, min, max, busy, onCommit }: { cpi: SensorResolution
 /** The trackball sensor's own resolution, as opposed to the scaling applied to its reports. */
 export function SensorSettings({ store, busy, revision }: Props) {
   const { data: cpi, write } = useDeviceData(store, revision, loadCpi)
-  if (!cpi) return null
+  if (!cpi) {
+    return (
+      <main className="panel main center">
+        <p className="help">Reading sensor settings…</p>
+      </main>
+    )
+  }
 
   const change = (value: number) =>
     write(async (session) => {
@@ -88,37 +94,29 @@ export function SensorSettings({ store, busy, revision }: Props) {
       store.markPending(DAX_TRACKBALL_IDENTIFIER)
     })
   return (
-    <Inspector
-      label="Sensor"
-      title="Sensor"
-      subtitle="The trackball sensor itself, before pointer or scroll speed is applied"
-      footer={
-        <>
-          {cpi.written && (
-            <div className="hstack">
-              <ResetButton disabled={busy} onReset={reset} />
-            </div>
-          )}
-          <span>
-            {cpi.written && 'Reset brings back the resolution the firmware comes with. '}
-            Applies at once. Save keeps it after a restart.
-          </span>
-        </>
-      }
-    >
-      <NumberField
-        label="Resolution"
-        unit="CPI"
-        value={cpi.value}
-        min={cpi.min}
-        max={cpi.max}
-        defaultValue={cpi.defaultValue}
-        hint={`Between ${cpi.min} and ${cpi.max}`}
-        disabled={busy}
-        onCommit={(value) => void change(value)}
-      />
-      <SensorSlider cpi={cpi} min={cpi.min} max={cpi.max} busy={busy} onCommit={(value) => void change(value)} />
-      <p className="help">How finely the sensor reports movement. A higher value moves the pointer further for the same roll.</p>
-    </Inspector>
+    <main className="panel main" aria-label="Sensor">
+      <ScreenHead title="Sensor">The trackball sensor itself, before any mode's speed applies. Applies at once. Save keeps it after a restart.</ScreenHead>
+      <div className="stack max-w-[520px]">
+        <NumberField
+          label="Resolution"
+          unit="CPI"
+          value={cpi.value}
+          min={cpi.min}
+          max={cpi.max}
+          defaultValue={cpi.defaultValue}
+          hint={`Between ${cpi.min} and ${cpi.max}`}
+          disabled={busy}
+          onCommit={(value) => void change(value)}
+        />
+        <SensorSlider cpi={cpi} min={cpi.min} max={cpi.max} busy={busy} onCommit={(value) => void change(value)} />
+        <p className="help">How finely the sensor reports movement. A higher value moves the pointer further for the same roll.</p>
+      </div>
+      {cpi.written && (
+        <div className="hstack mt-auto flex-wrap pt-2">
+          <ResetButton disabled={busy} onReset={reset} />
+          <span className="help">Reset brings back the resolution the firmware comes with.</span>
+        </div>
+      )}
+    </main>
   )
 }

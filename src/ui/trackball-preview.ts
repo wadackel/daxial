@@ -1,6 +1,6 @@
-import type { ProcessorSettings } from '../subsystems/dax-pointer'
+import type { ModeSettings } from '../subsystems/dax-pointer'
 
-type Direction = Pick<ProcessorSettings, 'rotationDegrees' | 'xInvert' | 'yInvert' | 'xySwapEnabled' | 'xyToScrollEnabled'>
+type Direction = Pick<ModeSettings, 'rotationDegrees' | 'xInvert' | 'yInvert' | 'xySwapEnabled' | 'xyToScrollEnabled'>
 
 /** What the sensor's own move up and to the right, (1, −1), is sent as. */
 export const SENSOR_MOVE = { x: 1, y: -1 }
@@ -8,8 +8,8 @@ export const SENSOR_MOVE = { x: 1, y: -1 }
 const round = (value: number) => Math.round(value * 1000) / 1000 || 0
 
 /**
- * The vector a processor sends for the sensor's move (1, −1), in the processor's own numbers. It
- * follows the pointer processor: rotation first, then inversion on the sensor's axes, then the
+ * The vector a mode sends for the sensor's move (1, −1), in the mode's own numbers. It follows
+ * the pointer processor: rotation first, then inversion on the sensor's axes, then the
  * swap, which scrolling overrides.
  */
 export function sentAs(settings: Direction): { x: number; y: number } {

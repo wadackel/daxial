@@ -43,8 +43,8 @@ const SCREENS: Screen[] = [
   {
     name: 'trackball',
     tab: 'Trackball',
-    // Nothing to select, so wait for the sensor's editor, which appears only once its value is read.
-    select: (page) => page.getByRole('region', { name: 'Sensor' }).waitFor(),
+    // The first mode is selected already; its editor appears only once the modes are read.
+    select: (page) => page.getByRole('region', { name: 'Pointer' }).waitFor(),
   },
   {
     name: 'gestures',

@@ -205,7 +205,8 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
             value={current}
             behaviors={keyboard.behaviors}
             layers={layers}
-            macros={keyboard.macros}
+            names={keyboard}
+            tapOnly
             disabled={busy}
             onChange={(edit) => apply((before) => ({ ...edit(before), tapMs: before.tapMs }))}
           />

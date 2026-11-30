@@ -19,8 +19,11 @@ export interface FakeSettingDefinition {
   readOnly?: boolean
   /** Null where the slot has no default. */
   defaultValue(slot: number): Uint8Array | null
-  /** What the owner refuses beyond its kind, as the firmware's `validate`. */
-  accepts?(slot: number, value: Uint8Array): boolean
+  /**
+   * What the owner refuses beyond its kind, as the firmware's `validate`. `shown` gives what another
+   * slot of the owner holds, unchecked: what was written, else its default.
+   */
+  accepts?(slot: number, value: Uint8Array, shown: (key: string, slot: number) => Uint8Array | null): boolean
 }
 
 export interface FakeSettingsOwner {
@@ -41,7 +44,9 @@ const same = (left: Uint8Array | null, right: Uint8Array | null) =>
 const sizeOf = (definition: FakeSettingDefinition) =>
   definition.kind === settings.Kind.INT32 ? 4 : definition.kind === settings.Kind.BOOL ? 1 : (definition.size ?? 32)
 
-function accepts(definition: FakeSettingDefinition, slot: number, value: Uint8Array): boolean {
+type Shown = (key: string, slot: number) => Uint8Array | null
+
+function accepts(definition: FakeSettingDefinition, slot: number, value: Uint8Array, shown: Shown): boolean {
   if (value.length === 0 || value.length > sizeOf(definition)) return false
   switch (definition.kind) {
     case settings.Kind.INT32: {
@@ -55,7 +60,7 @@ function accepts(definition: FakeSettingDefinition, slot: number, value: Uint8Ar
     case settings.Kind.BYTES:
       break
   }
-  return definition.accepts?.(slot, value) ?? true
+  return definition.accepts?.(slot, value, shown) ?? true
 }
 
 /** The dax settings layer: each slot is unset or holds bytes, in RAM and as last saved. */
@@ -75,6 +80,12 @@ export function createFakeDaxSettings(owners: FakeSettingsOwner[]): FakeDaxSetti
   const ownerExists = (owner: string) => owners.some((candidate) => candidate.owner === owner)
   const find = (owner: string, key: string, slot: number) =>
     slots.find((entry) => entry.owner === owner && entry.definition.key === key && entry.slot === slot)
+  const shownBy =
+    (owner: string): Shown =>
+    (key, slot) => {
+      const entry = find(owner, key, slot)
+      return entry ? (entry.live ?? entry.definition.defaultValue(slot)) : null
+    }
 
   const error = (code: settings.ErrorCode, message: string): settings.Response['responseType'] => ({
     case: 'error',
@@ -89,7 +100,7 @@ export function createFakeDaxSettings(owners: FakeSettingsOwner[]): FakeDaxSetti
   const describe = (entry: Slot) => {
     const { definition, slot, live } = entry
     const fallback = definition.defaultValue(slot)
-    const readable = live !== null && !definition.readOnly && accepts(definition, slot, live)
+    const readable = live !== null && !definition.readOnly && accepts(definition, slot, live, shownBy(entry.owner))
     return create(settings.SettingSchema, {
       key: definition.key,
       slot,
@@ -126,7 +137,7 @@ export function createFakeDaxSettings(owners: FakeSettingsOwner[]): FakeDaxSetti
       case 'write': {
         const entry = target(type.value.owner, type.value.key, type.value.slot)
         if (!('definition' in entry)) return entry
-        if (!accepts(entry.definition, entry.slot, type.value.value)) return error(settings.ErrorCode.INVALID, 'Not a value of this setting')
+        if (!accepts(entry.definition, entry.slot, type.value.value, shownBy(entry.owner))) return error(settings.ErrorCode.INVALID, 'Not a value of this setting')
         entry.live = type.value.value.slice()
         return status(1)
       }

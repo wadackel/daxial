@@ -8,7 +8,7 @@ import { ConnectCancelled, type Transport } from '../rpc/transport'
 import { DAX_ENCODER_IDENTIFIER, type EncoderBinding, type EncoderTurn, resetEncoderBinding, writeEncoderBinding } from '../subsystems/dax-encoder'
 import type { DaxSettingsApi } from '../subsystems/dax-settings'
 import type { MacroList } from '../subsystems/dax-macro'
-import { answerOf, FEATURE_CHANGES, FEATURE_RELEASE, forgetReads, listenToSharedReads, macroList, type SharedAnswers, type SharedRead, sharedReadsOf } from './features'
+import { answerOf, FEATURE_CHANGES, FEATURE_RELEASE, forgetReads, listenToSharedReads, macroList, pointerModeList, type SharedAnswers, type SharedRead, sharedReadsOf } from './features'
 import { settle } from './settle'
 
 export interface ConnectedKeyboard extends KeyboardModel {
@@ -28,16 +28,25 @@ export interface ConnectedKeyboard extends KeyboardModel {
    * when the keyboard would not list them, and a key that plays one shows its number.
    */
   macros: MacroName[] | null
+  /** The pointer modes by slot, so a key that calls one can show its name. Empty without pointer modes. */
+  modes: ModeName[]
 }
 
-export interface MacroName {
+export interface NamedSlot {
   slot: number
   name: string
 }
+export type MacroName = NamedSlot
+export type ModeName = NamedSlot
+
+/** What a binding that names a slot shows: the macros and the pointer modes, by slot. */
+export type SlotNames = Pick<ConnectedKeyboard, 'macros' | 'modes'>
 
 const macroNames = (list: MacroList | undefined): MacroName[] => list?.macros.map(({ slot, name }) => ({ slot, name })) ?? []
+const modeNames = (list: Awaited<ReturnType<typeof pointerModeList>> | undefined): ModeName[] =>
+  list && 'modes' in list ? list.modes.map(({ slot, name }) => ({ slot, name })) : []
 
-const sameMacros = (a: readonly MacroName[] | null, b: readonly MacroName[]) =>
+const sameNames = (a: readonly NamedSlot[] | null, b: readonly NamedSlot[]) =>
   a !== null && a.length === b.length && a.every((each, index) => each.slot === b[index].slot && each.name === b[index].name)
 
 /**
@@ -212,7 +221,7 @@ export class KeyboardStore {
       const unlisted = failures.has(macroList) && !answerOf(early, macroList)
       this.unlistedMacros = unlisted ? `The keyboard would not list its macros, so a key that plays one shows its number. ${message(failures.get(macroList))}` : null
       const macros = unlisted ? null : macroNames(answerOf(early, macroList))
-      this.update({ phase: 'connected', keyboard: { ...model, simulated: transport.simulated === true, unsaved, savedKeymap: unsaved ? null : model.keymap, macros, subsystems: opened.subsystemIdentifiers }, shared: early, error: this.unlistedMacros })
+      this.update({ phase: 'connected', keyboard: { ...model, simulated: transport.simulated === true, unsaved, savedKeymap: unsaved ? null : model.keymap, macros, modes: modeNames(answerOf(early, pointerModeList)), subsystems: opened.subsystemIdentifiers }, shared: early, error: this.unlistedMacros })
     } catch (error) {
       await session?.close()
       if (generation === this.generation) this.reset(error instanceof ConnectCancelled ? null : message(error))
@@ -458,7 +467,9 @@ export class KeyboardStore {
     const shared = new Map(this.state.shared).set(read, answer)
     const { keyboard } = this.state
     const macros = read === macroList ? macroNames(answerOf(shared, macroList)) : null
-    this.update(keyboard && macros && !sameMacros(keyboard.macros, macros) ? { shared, keyboard: { ...keyboard, macros } } : { shared })
+    const modes = read === pointerModeList ? modeNames(answerOf(shared, pointerModeList)) : null
+    const named = { ...(macros && !sameNames(keyboard?.macros ?? null, macros) && { macros }), ...(modes && !sameNames(keyboard?.modes ?? null, modes) && { modes }) }
+    this.update(keyboard && Object.keys(named).length > 0 ? { shared, keyboard: { ...keyboard, ...named } } : { shared })
     if (macros && this.unlistedMacros !== null) {
       // The keys show names again, so the banner that said they show numbers is no longer true.
       if (this.state.error === this.unlistedMacros) this.update({ error: null, readBack: false })

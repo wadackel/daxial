@@ -37,7 +37,7 @@
   <tr>
     <td width="50%">
       <img src="https://wadackel.github.io/daxial/readme/trackball.png" alt="The Trackball screen">
-      <p><b>Trackball</b><br>Speed, direction, scrolling and the sensor's resolution.</p>
+      <p><b>Trackball</b><br>Pointer modes a key calls, such as a slow one for fine positioning, the mouse layer and the sensor's resolution.</p>
     </td>
     <td width="50%">
       <img src="https://wadackel.github.io/daxial/readme/gestures.png" alt="The Gestures screen">

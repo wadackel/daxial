@@ -10,6 +10,7 @@ import * as daxSettings from '../gen/dax/settings/settings_pb.js'
 import * as studio from '../gen/studio_pb.js'
 import { FrameDecoder } from '../rpc/framing'
 import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
+import { DAX_POINTER_IDENTIFIER } from '../subsystems/dax-pointer'
 import { DAX_SETTINGS_IDENTIFIER } from '../subsystems/dax-settings'
 import { defaultFakeSubsystems } from '../subsystems/fakes'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
@@ -19,7 +20,8 @@ import { App } from './App'
  * A connected app, and how many requests the settings subsystem has had so far. Reading the gestures
  * is a few pages of its list, so their number says how often the gestures were read. The trackball
  * screen is left alone here: the sensor's resolution is read from the same subsystem. The encoder
- * bindings are too, by the store rather than a screen, so their requests are not counted.
+ * bindings and the pointer mode names are too, by the store rather than a screen, so their requests
+ * are not counted.
  */
 async function connect() {
   const model = fromSnapshot(snapshot as DeviceSnapshot)
@@ -37,7 +39,7 @@ async function connect() {
         const { subsystemIndex, payload } = subsystem.value.requestType.value
         if (subsystemIndex !== settings) continue
         const { requestType } = fromBinary(daxSettings.RequestSchema, payload)
-        if (!requestType.value || !('owner' in requestType.value) || requestType.value.owner !== DAX_ENCODER_IDENTIFIER) requests++
+        if (!requestType.value || !('owner' in requestType.value) || !KEPT_BY_STORE.has(requestType.value.owner)) requests++
       }
       await forward.write(chunk)
     },
@@ -54,6 +56,8 @@ async function connect() {
   }
   return { user, settled }
 }
+
+const KEPT_BY_STORE = new Set([DAX_ENCODER_IDENTIFIER, DAX_POINTER_IDENTIFIER])
 
 afterEach(cleanup)
 

@@ -499,7 +499,8 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                 value={selected.gesture.binding}
                 behaviors={keyboard.behaviors}
                 layers={layers}
-                macros={keyboard.macros}
+                names={keyboard}
+                tapOnly
                 disabled={busy}
                 onChange={(edit) =>
                   changeGesture(selected.index, (gesture) => {

@@ -75,6 +75,15 @@ export function accepts(descriptor: ParamDescriptor, value: number, context: Par
 /** The dax macro behaviors name the parameter that holds a macro's slot "Macro". */
 export const isMacroSlot = (descriptor: ParamDescriptor) => descriptor.valueType.case === 'range' && descriptor.name === 'Macro'
 
+/** The dax pointer mode behaviors name the parameter that holds a mode's slot "Mode". */
+export const isModeSlot = (descriptor: ParamDescriptor) => descriptor.valueType.case === 'range' && descriptor.name === 'Mode'
+
+/**
+ * The behavior that keeps a pointer mode on while it is pressed. An encoder turn or a gesture presses
+ * and releases at once, so there it would be on for an instant; they offer the toggle instead.
+ */
+export const isHeldModeCall = (displayName: string) => displayName === 'Hold Pointer Mode'
+
 // ZMK's Bluetooth behavior takes 0 for Clear Selected Profile, and its "Clear" actions forget pairings
 // for good, so a parameter that falls back to a default never lands on one, whatever the order of the
 // choices the firmware lists.
@@ -146,13 +155,14 @@ export function normalizeBinding(
 }
 
 /** What a parameter is, as far as it means the same thing in every behavior that takes it. */
-type ParamMeaning = 'layer' | 'key' | 'macro'
+type ParamMeaning = 'layer' | 'key' | 'macro' | 'mode'
 
 function meaningOf(editor: ParamEditor): ParamMeaning | undefined {
   if (editor.kind !== 'described') return undefined
   if (editor.descriptors.some((descriptor) => descriptor.valueType.case === 'layerId')) return 'layer'
   if (editor.descriptors.some((descriptor) => descriptor.valueType.case === 'hidUsage')) return 'key'
   if (editor.descriptors.some(isMacroSlot)) return 'macro'
+  if (editor.descriptors.some(isModeSlot)) return 'mode'
   return undefined
 }
 
@@ -168,7 +178,8 @@ function pick(editor: ParamEditor, kept: Map<ParamMeaning, number>, context: Par
  * The binding a key starts from when it switches to `to`. A layer stays a layer, a key stays a key
  * and a macro stays a macro; every other number means something of its own in each behavior (a mouse
  * button is not a Bluetooth action), so the rest start from the new behavior's default. A key goes to
- * the tapped half of a hold-tap, and from a hold-tap the tapped key is the one kept.
+ * the tapped half of a hold-tap, and from a hold-tap the tapped key is the one kept. A mode stays a
+ * mode, so a hold of one becomes a toggle of the same.
  */
 export function switchBinding(
   from: GetBehaviorDetailsResponse | undefined,

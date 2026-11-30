@@ -6,6 +6,7 @@ import { type MacroDetail, MacroSource } from './dax-macro'
 import { createFakeDaxMacro } from './dax-macro-fake'
 import { DaxSettingKind } from './dax-settings'
 import { createFakeDaxSettings, type FakeSettingDefinition, type FakeSettingsOwner } from './dax-settings-fake'
+import { DAX_POINTER_IDENTIFIER, MODE_NAME_BYTES, POINTER_NAME_KEY } from './dax-pointer'
 import { createFakeDaxSystem } from './dax-system-fake'
 import type { FakeSubsystem } from './fake'
 import { createFakeRuntimeCombo } from './runtime-combo-fake'
@@ -17,9 +18,27 @@ export type { FakeSubsystem } from './fake'
  * and the defaults come from the snapshot.
  */
 const settingRules = (seed: KeyboardSeed, owner: SettingsOwnerDeclaration): Record<string, Pick<FakeSettingDefinition, 'size' | 'accepts'>> => {
+  if (owner.owner === DAX_POINTER_IDENTIFIER) return { [POINTER_NAME_KEY]: modeNameRules(owner) }
   if (owner.owner !== DAX_GESTURE_IDENTIFIER) return {}
   const profiles = owner.settings.find((setting) => setting.key === 'profile_name')?.defaults.length ?? 0
   return { gesture: gestureSlotRules(seed.behaviors, profiles) }
+}
+
+/**
+ * A pointer mode's name, as the firmware checks it: at most MODE_NAME_BYTES bytes without a NUL, and
+ * no name another slot shows or has from the devicetree.
+ */
+function modeNameRules(owner: SettingsOwnerDeclaration): Pick<FakeSettingDefinition, 'size' | 'accepts'> {
+  const declaration = owner.settings.find((setting) => setting.key === POINTER_NAME_KEY)
+  const given = (slot: number) => (declaration ? defaultBytes(declaration, slot) : null)
+  const same = (left: Uint8Array | null, right: Uint8Array) => left !== null && left.length === right.length && left.every((byte, index) => byte === right[index])
+  const slots = declaration?.defaults.length ?? 0
+  return {
+    size: MODE_NAME_BYTES,
+    accepts: (slot, value, shown) =>
+      !value.includes(0) &&
+      Array.from({ length: slots }, (_, other) => other).every((other) => other === slot || (!same(shown(POINTER_NAME_KEY, other), value) && !same(given(other), value))),
+  }
 }
 
 /** The dax settings owners of a seeded keyboard, as its snapshot records them, the encoder bindings aside. */

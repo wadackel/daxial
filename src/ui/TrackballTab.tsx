@@ -1,12 +1,32 @@
-import { trackballApi as api } from '../app/features'
+import { useEffect, useRef, useState } from 'react'
+import { pointerModeList, trackballApi as api } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
-import { DAX_POINTER_IDENTIFIER, listProcessors, type Processor, type ProcessorSetting, type ProcessorSettings, resetProcessor, writeProcessor } from '../subsystems/dax-pointer'
+import { isModeSlot } from '../keymap/params'
+import {
+  conditionOf,
+  DAX_POINTER_IDENTIFIER,
+  type Mode,
+  type ModeCondition,
+  type ModeSetting,
+  type ModeSettings,
+  type MouseLayerSetting,
+  type MouseLayerSettings,
+  nameMode,
+  nameProblem,
+  type PointerModes,
+  resetMode,
+  resetMouseLayer,
+  writeMode,
+  writeMouseLayer,
+} from '../subsystems/dax-pointer'
+import { DaxSettingsError, DaxSettingsErrorCode } from '../subsystems/dax-settings'
 import { hasSensorSettings } from '../subsystems/dax-trackball'
-import { layerLabels } from './context'
-import { ArrowIcon } from './icons'
-import { Body, LayerPicker, NumberField, ResetButton, ScreenHead, Section, SelectField, Switch } from './kit'
+import { type LayerLabel, layerLabels } from './context'
+import { ArrowIcon, TrackballIcon } from './icons'
+import { Body, EmptyNote, Inspector, LayerPicker, NumberField, PanelToggle, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, Segmented, SelectField, Switch, TextField } from './kit'
 import { SensorSettings } from './SensorSettings'
+import { loadOtherBindings, slotUses } from './slot-users'
 import { SENSOR_MOVE, sentAs } from './trackball-preview'
 import { useDeviceData } from './use-device-data'
 
@@ -17,22 +37,28 @@ interface Props {
   revision: number
 }
 
-const loadProcessors = (session: DeviceSession) => listProcessors(api(session))
+const APPLIES = 'Applies at once. Save keeps it after a restart.'
+
+const loadCallers = (session: DeviceSession) => loadOtherBindings(session, { macros: true })
 
 /** Three significant digits below a thousand, so a small ratio still reads as a number: 1/3000 is ×0.000333. */
-const ratio = (processor: Processor) => {
-  const value = processor.scaleMultiplier / processor.scaleDivisor
+const ratio = (mode: ModeSettings) => {
+  const value = mode.scaleMultiplier / mode.scaleDivisor
   return `×${value >= 1000 ? Math.round(value) : Number(value.toPrecision(3))}`
 }
 
-const humanize = (name: string) => {
-  const words = name
-    .replace(/([a-z0-9])([A-Z])/g, '$1 $2')
-    .split(/[\s_-]+/)
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase()
-  return words.charAt(0).toUpperCase() + words.slice(1)
+const layerNames = (mask: number, layers: LayerLabel[]) => layers.filter((_, position) => Math.floor(mask / 2 ** position) % 2 === 1).map((layer) => layer.label)
+
+/** When the mode is on by itself, in a few words. */
+function conditionWords(mode: Mode, layers: LayerLabel[]): string {
+  switch (conditionOf(mode)) {
+    case 'always':
+      return 'always on'
+    case 'layers':
+      return `on ${layerNames(mode.activeLayers, layers).join(', ') || 'chosen layers'}`
+    case 'called':
+      return 'when called'
+  }
 }
 
 /** An arrow from just behind the center to 18 units ahead of it, along a direction of any length. */
@@ -46,11 +72,11 @@ const arrowPath = ({ x, y }: { x: number; y: number }) => {
 }
 
 /**
- * What one movement of the sensor is sent as, in the processor's own numbers. It says nothing about
- * where the pointer goes or which way a page scrolls: that depends on how the sensor is mounted and
- * on what the output codes drive, and the app knows neither.
+ * What one movement of the sensor is sent as, in the mode's own numbers. It says nothing about where
+ * the pointer goes or which way a page scrolls: that depends on how the sensor is mounted and on what
+ * the output codes drive, and the app knows neither.
  */
-function DirectionPreview({ processor }: { processor: ProcessorSettings }) {
+function DirectionPreview({ mode }: { mode: ModeSettings }) {
   const arrow = { fill: 'none', stroke: '#1b1d27', strokeWidth: 3, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
   return (
     <div className="preview" aria-hidden="true">
@@ -68,7 +94,7 @@ function DirectionPreview({ processor }: { processor: ProcessorSettings }) {
           <path d="M14 36H58M36 16V56" stroke="#c9cdd8" strokeWidth={1} />
           <text x="58" y="32" textAnchor="end" className="preview-axis">+X</text>
           <text x="40" y="56" className="preview-axis">+Y</text>
-          <path d={arrowPath(sentAs(processor))} {...arrow} />
+          <path d={arrowPath(sentAs(mode))} {...arrow} />
         </svg>
         Sent as
       </span>
@@ -76,108 +102,346 @@ function DirectionPreview({ processor }: { processor: ProcessorSettings }) {
   )
 }
 
+/** A mode needs its name first, so the row opens a field, as New macro does. */
+function NewMode(props: { modes: PointerModes; full: boolean; busy: boolean; onCreate: (name: string) => Promise<boolean> }) {
+  const [open, setOpen] = useState(false)
+  const [name, setName] = useState('')
+  const opener = useRef<HTMLButtonElement>(null)
+  // Closing the field with Escape gives the focus back to the row that opened it.
+  const closed = useRef(false)
+  useEffect(() => {
+    if (open || !closed.current) return
+    closed.current = false
+    opener.current?.focus()
+  }, [open])
+  const problem = name === '' ? null : nameProblem(name, null, props.modes)
+  if (props.full) return <span className="help px-3 pt-2">The keyboard holds no more modes. Delete one to make room.</span>
+  if (!open) {
+    return (
+      <button ref={opener} type="button" aria-expanded={false} className="row add" onClick={() => setOpen(true)}>
+        + New mode
+      </button>
+    )
+  }
+  return (
+    <form
+      className="field px-3 pt-2"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (name === '' || problem) return
+        void props.onCreate(name).then((created) => {
+          if (!created) return
+          setName('')
+          setOpen(false)
+        })
+      }}
+    >
+      <label htmlFor="new-mode-name" className="label">
+        New mode
+      </label>
+      <div className="hstack">
+        <input
+          id="new-mode-name"
+          value={name}
+          placeholder="Name"
+          autoFocus
+          disabled={props.busy}
+          aria-invalid={problem !== null}
+          aria-describedby="new-mode-hint"
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== 'Escape') return
+            setName('')
+            closed.current = true
+            setOpen(false)
+          }}
+          className="control min-w-0"
+        />
+        <button type="submit" disabled={props.busy || name === '' || problem !== null} className="btn primary !h-[38px] !px-3">
+          Create
+        </button>
+      </div>
+      <span id="new-mode-hint" className={problem ? 'err' : 'help'}>
+        {problem ?? 'It starts off unless a key calls it, at ×1, so making it changes nothing yet.'}
+      </span>
+    </form>
+  )
+}
+
+type View = { kind: 'mode'; slot: number } | { kind: 'mouse-layer' } | { kind: 'sensor' }
+
 export function TrackballTab({ keyboard, store, busy, revision }: Props) {
-  const { data: processors, write } = useDeviceData(store, revision, loadProcessors)
+  const { data, write } = useDeviceData(store, revision, pointerModeList)
+  const { data: callers } = useDeviceData(store, revision, loadCallers)
+  const [view, setView] = useState<View | null>(null)
+  // "On chosen layers" picked while no layer is: the keyboard still runs the mode everywhere until one is.
+  const [choosingLayers, setChoosingLayers] = useState<number | null>(null)
   const layers = layerLabels(keyboard)
 
-  if (!processors || processors.length === 0) {
+  if (!data || !('modes' in data)) {
     return (
       <Body>
         <main className="panel main center">
-          <p className="help">{processors ? 'This keyboard has no trackball settings to change.' : 'Reading trackball settings…'}</p>
+          {data ? <p className="err max-w-[480px] text-center">{data.problem}</p> : <p className="help">Reading trackball settings…</p>}
         </main>
       </Body>
     )
   }
 
-  const change = <K extends ProcessorSetting>(slot: number, setting: K, value: ProcessorSettings[K]) =>
+  const sensor = hasSensorSettings(keyboard.subsystems)
+  const current: View =
+    view?.kind === 'mode' && data.modes.some((mode) => mode.slot === view.slot)
+      ? view
+      : view?.kind === 'mouse-layer' || (view?.kind === 'sensor' && sensor)
+        ? view
+        : data.modes[0]
+          ? { kind: 'mode', slot: data.modes[0].slot }
+          : { kind: 'mouse-layer' }
+  const mode = current.kind === 'mode' ? data.modes.find((each) => each.slot === current.slot) : undefined
+  const select = (next: View) => {
+    setView(next)
+    setChoosingLayers(null)
+  }
+  const focusRail = () =>
+    requestAnimationFrame(() => (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus())
+
+  /** Every change, making, renaming and deleting a mode included, stays in RAM until the shared Save. */
+  const run = (change: (session: DeviceSession) => Promise<void>) =>
     write(async (session) => {
-      await writeProcessor(api(session), slot, setting, value)
-      store.markPending(DAX_POINTER_IDENTIFIER)
+      try {
+        await change(session)
+        store.markPending(DAX_POINTER_IDENTIFIER)
+        return true
+      } catch (error) {
+        // The keyboard checks a name as the app does; a refusal means another mode took it meanwhile.
+        if (error instanceof DaxSettingsError && error.code === DaxSettingsErrorCode.INVALID) throw new Error('The keyboard refused that value. Another mode may have the name already.')
+        throw error
+      }
     })
-  const reset = (slot: number) =>
-    write(async (session) => {
-      await resetProcessor(api(session), slot)
-      store.markPending(DAX_POINTER_IDENTIFIER)
+  const change = <K extends ModeSetting>(slot: number, setting: K, value: ModeSettings[K]) => void run((session) => writeMode(api(session), slot, setting, value))
+  const changeMouseLayer = <K extends MouseLayerSetting>(setting: K, value: MouseLayerSettings[K]) => void run((session) => writeMouseLayer(api(session), setting, value))
+  const setCondition = (target: Mode, condition: ModeCondition) => {
+    setChoosingLayers(condition === 'layers' && target.activeLayers === 0 ? target.slot : null)
+    if (condition === 'called') return change(target.slot, 'calledOnly', true)
+    void run(async (session) => {
+      if (condition === 'always' && target.activeLayers !== 0) await writeMode(api(session), target.slot, 'activeLayers', 0)
+      if (target.calledOnly) await writeMode(api(session), target.slot, 'calledOnly', false)
     })
+  }
+
+  const uses = (slot: number) => slotUses({ keyboard, layers, others: callers, macros: callers?.macros, matches: isModeSlot, slot })
+  /** What turns the mode on, as sentences. */
+  const turnedOnBy = (target: Mode) => {
+    const { keys, others } = uses(target.slot)
+    const own =
+      conditionOf(target) === 'always'
+        ? 'It is always on.'
+        : conditionOf(target) === 'layers'
+          ? `It is on while ${layerNames(target.activeLayers, layers).join(' or ')} is active.`
+          : 'It is off unless a key calls it.'
+    const calls = [keys === '' ? '' : `Keys that call it: ${keys}.`, others.length === 0 ? '' : `${keys === '' ? 'Called' : 'Also called'} by ${others.join(', ')}.`].filter(Boolean).join(' ')
+    if (!callers) return `${own} ${calls} Reading what else calls it…`.replace(/\s+/g, ' ')
+    if (calls === '' && conditionOf(target) === 'called') return 'Nothing turns it on yet: no key calls it.'
+    return [own, calls].filter(Boolean).join(' ')
+  }
+  /** Why the mode cannot be deleted now, or '' when it can. */
+  const stillCalled = (slot: number) => {
+    const { keys, others } = uses(slot)
+    // Deleting frees the mode's number for the next one made, and whatever still called it would call that one.
+    if (!callers) return 'Reading what calls this mode…'
+    if (callers.unread.length) return `The keyboard would not list its ${callers.unread.join(' and ')}, so what calls this mode is not known. Open the screen again to retry.`
+    if (keys === '' && others.length === 0) return ''
+    return `${keys === '' ? '' : `Keys still call it (${keys}). `}${others.length === 0 ? '' : `Still called by ${others.join(', ')}. `}Give them something else first.`
+  }
+
+  const total = data.modes.length + data.free.length
+  const { mouseLayer } = data
 
   return (
     <Body>
-      <main className="panel main">
-        <ScreenHead title="Trackball">Roll the ball while you change a value. Applies at once. Save keeps it after a restart.</ScreenHead>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(280px,1fr))] gap-x-[14px] gap-y-0">
-          {processors.map((processor) => (
-            <section key={processor.slot} aria-label={humanize(processor.name)} className="card !grid row-span-6 min-w-0 grid-rows-subgrid">
-              <div className="hstack">
-                <h2>{humanize(processor.name)}</h2>
-                {processor.written && (
-                  <span className="ml-auto">
-                    <ResetButton className="btn sm ghost" disabled={busy} onReset={() => reset(processor.slot)} />
-                  </span>
-                )}
-              </div>
-
-              <Section title="Speed">
-                <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
-                  <NumberField label="Multiply by" value={processor.scaleMultiplier} {...processor.ranges.scaleMultiplier} disabled={busy} onCommit={(value) => void change(processor.slot, 'scaleMultiplier', value)} />
-                  <NumberField label="Divide by" value={processor.scaleDivisor} {...processor.ranges.scaleDivisor} disabled={busy} onCommit={(value) => void change(processor.slot, 'scaleDivisor', value)} />
-                  <span className="mono leading-[38px] font-semibold">= {ratio(processor)}</span>
-                </div>
-              </Section>
-
-              <Section title="Direction">
-                <div className="flex flex-wrap items-center gap-3">
-                  <div className="stack min-w-[220px] flex-1">
-                    <Switch label="Swap left-right with up-down" checked={processor.xySwapEnabled} disabled={busy} onChange={(value) => void change(processor.slot, 'xySwapEnabled', value)} />
-                    <Switch label="Reverse left-right" checked={processor.xInvert} disabled={busy} onChange={(value) => void change(processor.slot, 'xInvert', value)} />
-                    <Switch label="Reverse up-down" checked={processor.yInvert} disabled={busy} onChange={(value) => void change(processor.slot, 'yInvert', value)} />
-                    <div className="max-w-[160px]">
-                      <NumberField label="Rotate by" unit="degrees" value={processor.rotationDegrees} {...processor.ranges.rotationDegrees} disabled={busy} onCommit={(value) => void change(processor.slot, 'rotationDegrees', value)} />
-                    </div>
-                  </div>
-                  <DirectionPreview processor={processor} />
-                </div>
-                {processor.xyToScrollEnabled && processor.xySwapEnabled && <p className="help">Swap has no effect while movement turns into scrolling.</p>}
-              </Section>
-
-              <Section title="Scrolling">
-                <Switch label="Turn movement into scrolling" checked={processor.xyToScrollEnabled} disabled={busy} onChange={(value) => void change(processor.slot, 'xyToScrollEnabled', value)} />
-              </Section>
-
-              <LayerPicker
-                label="Active on layers"
-                hint={processor.activeLayers === 0 ? 'None chosen: it runs on every layer.' : 'Runs only while one of these is active.'}
-                mask={processor.activeLayers}
-                layers={layers}
-                disabled={busy}
-                onChange={(mask) => void change(processor.slot, 'activeLayers', mask)}
-              />
-
-              <Section title="While the ball moves">
-                <Switch label="Switch to a layer" checked={processor.tempLayerEnabled} disabled={busy} onChange={(value) => void change(processor.slot, 'tempLayerEnabled', value)} />
-                {processor.tempLayerEnabled ? (
-                  <>
-                    <SelectField
-                      label="Layer"
-                      value={processor.tempLayerLayer}
-                      options={layers.map((layer, position) => ({ value: position, label: layer.label }))}
-                      disabled={busy}
-                      onChange={(value) => void change(processor.slot, 'tempLayerLayer', value)}
-                    />
-                    <div className="two">
-                      <NumberField label="Switch after" unit="ms" value={processor.tempLayerActivationDelayMs} {...processor.ranges.tempLayerActivationDelayMs} disabled={busy} onCommit={(value) => void change(processor.slot, 'tempLayerActivationDelayMs', value)} />
-                      <NumberField label="Switch back after" unit="ms" value={processor.tempLayerDeactivationDelayMs} {...processor.ranges.tempLayerDeactivationDelayMs} disabled={busy} onCommit={(value) => void change(processor.slot, 'tempLayerDeactivationDelayMs', value)} />
-                    </div>
-                  </>
-                ) : (
-                  <span className="help">Turn it on to hold a layer for as long as the ball keeps moving.</span>
-                )}
-              </Section>
-            </section>
+      <Rail label="Trackball" wide>
+        <RailGroup title={`Modes · ${data.modes.length} of ${total}`}>
+          {data.modes.map((each) => (
+            <RailItem key={each.slot} selected={current.kind === 'mode' && current.slot === each.slot} onSelect={() => select({ kind: 'mode', slot: each.slot })} detail={`${ratio(each)} · ${conditionWords(each, layers)}`}>
+              {each.name}
+            </RailItem>
           ))}
-        </div>
-      </main>
-      {hasSensorSettings(keyboard.subsystems) && <SensorSettings store={store} busy={busy} revision={revision} />}
+          <NewMode
+            modes={data}
+            full={data.free.length === 0}
+            busy={busy}
+            onCreate={async (name) => {
+              const slot = data.free[0]
+              const done = await run((session) => nameMode(api(session), slot, name))
+              if (done) select({ kind: 'mode', slot })
+              return done === true
+            }}
+          />
+        </RailGroup>
+        <RailGroup title="All modes">
+          <RailItem selected={current.kind === 'mouse-layer'} onSelect={() => select({ kind: 'mouse-layer' })} detail={mouseLayer.enabled ? `${layers[mouseLayer.layer]?.label ?? `Layer ${mouseLayer.layer}`} while the ball moves` : 'Off'}>
+            Mouse layer
+          </RailItem>
+          {sensor && (
+            <RailItem selected={current.kind === 'sensor'} onSelect={() => select({ kind: 'sensor' })} detail="Resolution">
+              Sensor
+            </RailItem>
+          )}
+        </RailGroup>
+      </Rail>
+
+      {current.kind === 'sensor' && <SensorSettings store={store} busy={busy} revision={revision} />}
+
+      {current.kind === 'mouse-layer' && (
+        <main className="panel main" aria-label="Mouse layer">
+          <ScreenHead title="Mouse layer">A layer the keyboard switches to while the ball moves, whichever modes are on. {APPLIES}</ScreenHead>
+          <div className="stack max-w-[520px]">
+            <Switch label="Switch to a layer while the ball moves" checked={mouseLayer.enabled} disabled={busy} onChange={(value) => changeMouseLayer('enabled', value)} />
+            {mouseLayer.enabled && (
+              <>
+                <SelectField
+                  label="Layer"
+                  value={mouseLayer.layer}
+                  options={layers.map((layer, position) => ({ value: position, label: layer.label }))}
+                  disabled={busy}
+                  onChange={(value) => changeMouseLayer('layer', value)}
+                />
+                <div className="two">
+                  <NumberField label="Switch after" unit="ms" value={mouseLayer.activationDelayMs} {...mouseLayer.ranges.activationDelayMs} hint="Movement this soon after a key press does not switch." disabled={busy} onCommit={(value) => changeMouseLayer('activationDelayMs', value)} />
+                  <NumberField label="Switch back after" unit="ms" value={mouseLayer.deactivationDelayMs} {...mouseLayer.ranges.deactivationDelayMs} hint="Once the ball stops." disabled={busy} onCommit={(value) => changeMouseLayer('deactivationDelayMs', value)} />
+                </div>
+              </>
+            )}
+            <p className="help">
+              A key bound on that layer, a modifier, or a key that calls a mode keeps the layer; any other key leaves it. While a key holds or toggles a mode on, the layer stays after the ball stops, so a
+              click after a pause still lands on it.
+            </p>
+          </div>
+          {mouseLayer.written && (
+            <div className="hstack mt-auto flex-wrap pt-2">
+              <ResetButton disabled={busy} onReset={() => run((session) => resetMouseLayer(api(session)))} />
+              <span className="help">Reset turns the mouse layer off, with the delays the firmware comes with.</span>
+            </div>
+          )}
+        </main>
+      )}
+
+      {current.kind === 'mode' && !mode && (
+        <main className="panel main center">
+          <PanelToggle side="rail" />
+          <EmptyNote icon={<TrackballIcon size={20} />} title="No modes yet" className="max-w-[420px] text-center">
+            <span className="help">A mode changes the ball's speed or direction while a key calls it. Name one under New mode on the left to start.</span>
+          </EmptyNote>
+        </main>
+      )}
+
+      {mode && (
+        <>
+          <main className="panel main" aria-label={`Mode ${mode.name}`}>
+            <ScreenHead title={mode.name}>
+              Roll the ball while you change a value. To call it from a key, a combo, an encoder turn or a gesture, give it Hold Pointer Mode or Toggle Pointer Mode and choose{' '}
+              <strong className="text-fg">{mode.name}</strong>.
+            </ScreenHead>
+            <div className="stack max-w-[680px]">
+              <TextField
+                key={mode.slot}
+                label="Name"
+                value={mode.name}
+                disabled={busy}
+                hint={`${APPLIES} Whatever calls the mode keeps calling it.`}
+                check={(typed) => nameProblem(typed, mode.slot, data)}
+                onCommit={(typed) => {
+                  if (typed !== mode.name) void run((session) => nameMode(api(session), mode.slot, typed))
+                }}
+              />
+              <Section title="What turns it on">
+                <p className="help">{turnedOnBy(mode)}</p>
+              </Section>
+              <Section title="What it does">
+                <div className="flex flex-wrap items-center gap-4">
+                  <span className="mono text-[22px] font-semibold">{ratio(mode)}</span>
+                  <DirectionPreview mode={mode} />
+                </div>
+                <p className="help">Every mode that is on applies, in this list's order: speeds multiply. A gesture is read before any mode but Pointer, so it keeps its size.</p>
+              </Section>
+            </div>
+            <div className="hstack mt-auto flex-wrap pt-2">
+              {mode.builtIn ? (
+                mode.written && (
+                  <>
+                    <ResetButton disabled={busy} onReset={() => run((session) => resetMode(api(session), mode.slot)).then((done) => done && focusRail())} />
+                    <span className="help">Reset brings back the values the firmware comes with. A mode that comes with the firmware cannot be deleted.</span>
+                  </>
+                )
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="btn"
+                    disabled={busy || stillCalled(mode.slot) !== ''}
+                    onClick={() =>
+                      void run((session) => resetMode(api(session), mode.slot)).then((done) => {
+                        if (!done) return
+                        setView(null)
+                        focusRail()
+                      })
+                    }
+                  >
+                    Delete
+                  </button>
+                  <span className="help">{stillCalled(mode.slot) || APPLIES}</span>
+                </>
+              )}
+            </div>
+          </main>
+          <Inspector label={mode.name} title={mode.name} subtitle="Speed, direction and when it is on" selection={mode.slot} footer={<span>{APPLIES}</span>}>
+            <Section title="Speed">
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
+                <NumberField label="Multiply by" value={mode.scaleMultiplier} {...mode.ranges.scaleMultiplier} disabled={busy} onCommit={(value) => change(mode.slot, 'scaleMultiplier', value)} />
+                <NumberField label="Divide by" value={mode.scaleDivisor} {...mode.ranges.scaleDivisor} disabled={busy} onCommit={(value) => change(mode.slot, 'scaleDivisor', value)} />
+                <span className="mono leading-[38px] font-semibold">= {ratio(mode)}</span>
+              </div>
+              <span className="help">Applies to scrolling as well as to the pointer.</span>
+            </Section>
+
+            <Section title="Direction">
+              <Switch label="Swap left-right with up-down" checked={mode.xySwapEnabled} disabled={busy} onChange={(value) => change(mode.slot, 'xySwapEnabled', value)} />
+              <Switch label="Reverse left-right" checked={mode.xInvert} disabled={busy} onChange={(value) => change(mode.slot, 'xInvert', value)} />
+              <Switch label="Reverse up-down" checked={mode.yInvert} disabled={busy} onChange={(value) => change(mode.slot, 'yInvert', value)} />
+              <div className="max-w-[160px]">
+                <NumberField label="Rotate by" unit="degrees" value={mode.rotationDegrees} {...mode.ranges.rotationDegrees} disabled={busy} onCommit={(value) => change(mode.slot, 'rotationDegrees', value)} />
+              </div>
+              <Switch label="Turn movement into scrolling" checked={mode.xyToScrollEnabled} disabled={busy} onChange={(value) => change(mode.slot, 'xyToScrollEnabled', value)} />
+              {mode.xyToScrollEnabled && mode.xySwapEnabled && <p className="help">Swap has no effect while movement turns into scrolling.</p>}
+            </Section>
+
+            <Section title="When it is on">
+              <Segmented
+                label="By itself"
+                value={choosingLayers === mode.slot ? 'layers' : conditionOf(mode)}
+                options={[
+                  { value: 'always', label: 'Always' },
+                  { value: 'layers', label: 'On layers' },
+                  { value: 'called', label: 'When called' },
+                ]}
+                disabled={busy}
+                onChange={(condition) => setCondition(mode, condition)}
+              />
+              {(conditionOf(mode) === 'layers' || choosingLayers === mode.slot) && (
+                <LayerPicker
+                  label="Layers"
+                  hint={mode.activeLayers === 0 ? 'Choose a layer. Until then it is on everywhere.' : 'On while one of these is active.'}
+                  mask={mode.activeLayers}
+                  layers={layers}
+                  disabled={busy}
+                  onChange={(mask) => change(mode.slot, 'activeLayers', mask)}
+                />
+              )}
+              <span className="help">A key that calls the mode turns it on in addition, whatever is chosen here.</span>
+            </Section>
+          </Inspector>
+        </>
+      )}
     </Body>
   )
 }

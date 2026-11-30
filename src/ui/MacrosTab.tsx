@@ -1,14 +1,10 @@
 import { useEffect, useRef, useState } from 'react'
-import { macroApi as api, comboSlots, gestureConfig, macroList } from '../app/features'
+import { macroApi as api, macroList } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
-import { settle } from '../app/settle'
 import type { DeviceSession } from '../device/session'
 import { bindingPhrase, type DescribeContext } from '../keymap/describe'
-import { type BindingValue, isMacroSlot, normalizeBinding, paramEditors } from '../keymap/params'
+import { type BindingValue, isMacroSlot, normalizeBinding } from '../keymap/params'
 import { HID_PAGE_KEYBOARD, keycodeLabel } from '../keys/keycodes'
-import { nodeLabel, sensorLabel } from '../keymap/names'
-import { DAX_GESTURE_IDENTIFIER, type GestureDirection } from '../subsystems/dax-gesture'
-import { comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
 import {
   DAX_MACRO_IDENTIFIER,
   type DaxMacroApi,
@@ -29,6 +25,7 @@ import { Body, EmptyNote, Inspector, NumberField, PanelToggle, Rail, RailGroup, 
 import { dropIndex, movedIndex } from './reorder'
 import { walkItems } from './walk'
 import { cleanName, tooLongFor } from './text'
+import { loadOtherBindings, slotUses } from './slot-users'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -120,7 +117,7 @@ function StepEditor(props: {
             disabled={props.busy}
             onChange={(next) => props.onChange(bindingStep(next, binding))}
           />
-          <BindingEditor value={binding} behaviors={props.keyboard.behaviors} layers={props.layers} macros={props.keyboard.macros} disabled={props.busy} onChange={(edit) => props.onChange(bindingStep(kind, edit(binding)))} />
+          <BindingEditor value={binding} behaviors={props.keyboard.behaviors} layers={props.layers} names={props.keyboard} disabled={props.busy} onChange={(edit) => props.onChange(bindingStep(kind, edit(binding)))} />
         </>
       )
     }
@@ -244,18 +241,8 @@ function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; bus
   )
 }
 
-const ARROWS: Record<GestureDirection, string> = { up: '↑', down: '↓', left: '←', right: '→' }
-
-/** What else can play a macro besides a key. A feature the keyboard has but will not list is named in `unread`: what plays a macro there is unknown. */
-const loadOtherUsers = async (session: DeviceSession) => {
-  const combos = session.subsystem(RUNTIME_COMBO_IDENTIFIER) ? await settle(comboSlots(session)) : null
-  const gestures = session.subsystem(DAX_GESTURE_IDENTIFIER) ? await settle(gestureConfig(session)) : null
-  return {
-    combos: combos?.ok ? combos.value : null,
-    gestures: gestures?.ok ? gestures.value : null,
-    unread: [combos?.ok === false ? 'combos' : '', gestures?.ok === false ? 'gestures' : ''].filter(Boolean),
-  }
-}
+/** What else can play a macro besides a key; the macros themselves are this screen's own read. */
+const loadOtherUsers = (session: DeviceSession) => loadOtherBindings(session, { macros: false })
 
 export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data, write } = useDeviceData(store, revision, loadMacros)
@@ -362,55 +349,10 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const focusRail = () =>
     requestAnimationFrame(() => (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus())
 
-  // Only the keymap is at hand here; combos, gestures and encoder turns are read by their own screens.
-  const behaviorsById = new Map(keyboard.behaviors.map((behavior) => [behavior.id, behavior]))
-  /** The parameters of a binding that name this macro. */
-  const playing = (binding: BindingValue, macroSlot: number) => {
-    const behavior = behaviorsById.get(binding.behaviorId)
-    if (!behavior) return []
-    const editors = paramEditors(behavior, binding, { layerIds: layers.map((layer) => layer.id) })
-    return (['param1', 'param2'] as const).filter((param) => {
-      const editor = editors[param]
-      return editor.kind === 'described' && editor.descriptors.some(isMacroSlot) && binding[param] === macroSlot
-    })
-  }
-  const keysPlaying = (macroSlot: number) =>
-    keyboard.keymap.layers.flatMap((layer, position) =>
-      layer.bindings.flatMap((binding, keyPosition) => {
-        const params = playing(binding, macroSlot)
-        return params.length === 0 ? [] : [{ layerId: layer.id, label: layers[position]?.label ?? `layer ${position}`, keyPosition, binding, playing: params }]
-      }),
-    )
-  const places = (macroSlot: number) => {
-    const counts = new Map<string, number>()
-    for (const { label } of keysPlaying(macroSlot)) counts.set(label, (counts.get(label) ?? 0) + 1)
-    return [...counts].map(([label, count]) => `${count} on ${label}`).join(', ')
-  }
+  const uses = (macroSlot: number) => slotUses({ keyboard, layers, others, macros: details, matches: isMacroSlot, slot: macroSlot, exceptMacro: macroSlot })
+  const places = (macroSlot: number) => uses(macroSlot).keys
   /** Combos, gestures, other macros and encoder turns that play the macro, each as a few words. */
-  const otherUsers = (macroSlot: number) => {
-    const plays = (binding: BindingValue | undefined) => binding !== undefined && playing(binding, macroSlot).length > 0
-    const layerName = (id: number) => layers.find((layer) => layer.id === id)?.label ?? `layer ${id}`
-    return [
-      ...(others?.combos?.slots ?? []).flatMap((combo, slot) =>
-        combo && !isEmptyCombo(combo) && plays(comboConfigOf(combo).binding) ? [`the combo ${combo.name || `in slot ${slot}`}`] : [],
-      ),
-      ...(others?.gestures?.slots ?? []).flatMap((gesture) => {
-        if (!gesture || !plays(gesture.binding)) return []
-        const set = others?.gestures?.profiles.find((profile) => profile.index === gesture.profile)?.name
-        return [`the gesture ${gesture.pattern.map((direction) => ARROWS[direction]).join(' ')}${set ? ` in ${nodeLabel(set)}` : ''}`]
-      }),
-      ...[...details].flatMap(([slot, { name, steps }]) =>
-        slot !== macroSlot && steps.some(({ step }) => (step.case === 'down' || step.case === 'up' || step.case === 'tap') && plays(step.value)) ? [`the macro ${name}`] : [],
-      ),
-      ...(keyboard.encoders ?? []).flatMap((encoder) =>
-        encoder.layers.flatMap((turn) =>
-          ([['clockwise', turn.cwBinding], ['counterclockwise', turn.ccwBinding]] as const).flatMap(([direction, binding]) =>
-            plays(binding) ? [`the ${sensorLabel(encoder.sensor.name).toLowerCase()} turned ${direction} on ${layerName(turn.layer)}`] : [],
-          ),
-        ),
-      ),
-    ]
-  }
+  const otherUsers = (macroSlot: number) => uses(macroSlot).others
   const playedBy = (macroSlot: number) => {
     const where = places(macroSlot)
     const also = otherUsers(macroSlot)

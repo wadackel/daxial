@@ -3,7 +3,7 @@ import type { DeviceSession } from '../device/session'
 import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
 import { DAX_GESTURE_IDENTIFIER, DaxGestureApi } from '../subsystems/dax-gesture'
 import { DAX_SETTINGS_IDENTIFIER, DaxSettingsApi } from '../subsystems/dax-settings'
-import { DAX_POINTER_IDENTIFIER } from '../subsystems/dax-pointer'
+import { DAX_POINTER_IDENTIFIER, listPointerModes, MissingSettingError, type PointerModes } from '../subsystems/dax-pointer'
 import { DAX_TRACKBALL_IDENTIFIER } from '../subsystems/dax-trackball'
 import { RUNTIME_COMBO_IDENTIFIER, RuntimeComboApi } from '../subsystems/runtime-combo'
 import { DAX_MACRO_IDENTIFIER, DaxMacroApi } from '../subsystems/dax-macro'
@@ -110,6 +110,18 @@ export const forgetReads = (session: DeviceSession): void => void reads.delete(s
 export const comboSlots = sharedRead(RUNTIME_COMBO_IDENTIFIER, (session) => comboApi(session).listSlots())
 export const gestureConfig = sharedRead(DAX_GESTURE_IDENTIFIER, (session) => gestureApi(session).load())
 export const macroList = sharedRead(DAX_MACRO_IDENTIFIER, (session) => macroApi(session).listMacros())
+/**
+ * The pointer modes and the mouse layer, or why this version of the app cannot show them: a firmware
+ * without a setting the app expects is no failed read, and its screen says so.
+ */
+export const pointerModeList = sharedRead(DAX_POINTER_IDENTIFIER, async (session): Promise<PointerModes | { problem: string }> => {
+  try {
+    return await listPointerModes(trackballApi(session))
+  } catch (error) {
+    if (error instanceof MissingSettingError) return { problem: error.message }
+    throw error
+  }
+})
 
 interface FeatureChanges {
   save(session: DeviceSession): Promise<unknown>
