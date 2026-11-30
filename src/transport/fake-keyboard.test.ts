@@ -8,7 +8,10 @@ import { DeviceSession } from '../device/session'
 import { type DeviceSnapshot, fromSnapshot, type KeyboardSeed, readFeatures, toSnapshot } from '../device/snapshot'
 import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
 import { DAX_POINTER_IDENTIFIER, POINTER_KEYS } from '../subsystems/dax-pointer'
+import { comboApi, macroApi } from '../app/features'
+import { MacroSource } from '../subsystems/dax-macro'
 import { DAX_SYSTEM_IDENTIFIER, DaxSystemApi, RebootMode } from '../subsystems/dax-system'
+import { ComboSource, comboConfigOf } from '../subsystems/runtime-combo'
 import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
 import { createFakeDevice, createFakeKeyboard, type FakeDevice } from './fake-keyboard'
 
@@ -48,6 +51,27 @@ describe('fake keyboard', () => {
   it('reads back exactly the snapshot it was seeded with', async () => {
     const session = await DeviceSession.open(createFakeKeyboard(seed()))
     expect(toSnapshot({ ...(await loadKeyboard(session)), ...(await readFeatures(session)) })).toEqual(snapshot)
+    await session.close()
+  })
+
+  it('plays back a snapshot of a keyboard whose macros and combos were edited and saved', async () => {
+    const edited = await DeviceSession.open(createFakeKeyboard(seed()))
+    const macros = macroApi(edited)
+    await macros.appendStep(0, { step: { case: 'delay', value: { delayMs: 20 } } })
+    await macros.appendStep(await macros.createMacro('runtime'), { step: { case: 'delay', value: { delayMs: 5 } } })
+    const combos = comboApi(edited)
+    await combos.deleteCombo(1)
+    const free = (await combos.listSlots()).slots.findIndex((slot) => slot === null)
+    await combos.setCombo(free, { ...comboConfigOf((await combos.listSlots()).slots[0]!), keyPositions: [5, 6] })
+    await macros.save()
+    await combos.save()
+    const recorded = { ...(await loadKeyboard(edited)), ...(await readFeatures(edited)) }
+    await edited.close()
+    expect(recorded.macros!.macros.map(({ source }) => source)).toEqual([MacroSource.OVERRIDDEN, MacroSource.RUNTIME])
+    expect(recorded.combos!.combos.map(({ source }) => source)).toEqual(expect.arrayContaining([ComboSource.OVERRIDDEN, ComboSource.RUNTIME]))
+
+    const session = await DeviceSession.open(createFakeKeyboard(recorded))
+    expect(toSnapshot({ ...(await loadKeyboard(session)), ...(await readFeatures(session)) })).toEqual(toSnapshot(recorded))
     await session.close()
   })
 

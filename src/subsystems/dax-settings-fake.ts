@@ -4,8 +4,9 @@ import { DAX_SETTINGS_IDENTIFIER } from './dax-settings'
 import type { FakeSubsystem } from './fake'
 
 /**
- * One setting as a firmware owner declares it. The keys and forms of the dax owners are listed at
- * the top of proto/modules/dax/settings/settings.proto; the fakes built from them must match it.
+ * One setting as a firmware owner declares it. A fake keyboard takes the keys, forms and defaults
+ * from its snapshot (`settingsOwnersOf`); the encoder bindings follow
+ * proto/modules/dax/settings/settings.proto (`encoderSettings`).
  */
 export interface FakeSettingDefinition {
   key: string

@@ -45,11 +45,12 @@ export interface DeviceFeatures {
   /** The declared settings only: what was written over a default is the owner's, not the firmware's. */
   settings: SettingsOwnerDeclaration[] | null
   /**
-   * Every macro the keyboard shows. One listed as a default or as overridden comes with the devicetree;
-   * the devicetree body of an overridden one cannot be read, so the body shown stands in for it.
+   * Every macro the keyboard shows, with its source, as it shows it: a snapshot records the keyboard as
+   * it is, edits saved to it included, as it records the keymap. The devicetree body of an overridden
+   * macro is not listed, so the body shown stands in for it.
    */
   macros: { list: Omit<MacroList, 'macros'>; settings: MacroGlobalSettings; macros: MacroDetail[] } | null
-  /** Every combo the keyboard lists, with its source, and the global settings. */
+  /** Every combo the keyboard lists, with its source, and the global settings, as it shows them. */
   combos: { settings: ComboGlobalSettings; combos: Combo[] } | null
 }
 
@@ -72,7 +73,7 @@ export interface DeviceSnapshot {
 const full = { alwaysEmitImplicit: true }
 
 const KINDS: Record<SettingKindName, DaxSettingKind> = { int32: DaxSettingKind.INT32, bool: DaxSettingKind.BOOL, bytes: DaxSettingKind.BYTES }
-const KIND_NAMES = Object.fromEntries(Object.entries(KINDS).map(([name, kind]) => [kind, name])) as Record<DaxSettingKind, SettingKindName>
+const KIND_NAMES = Object.fromEntries(Object.entries(KINDS).map(([name, kind]) => [kind, name])) as Partial<Record<DaxSettingKind, SettingKindName>>
 
 const hex = (bytes: Uint8Array) => Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('')
 
@@ -105,6 +106,7 @@ export function declareSettings(listed: DaxSetting[]): SettingDeclaration[] {
     let declaration = declarations.find((each) => each.key === setting.key)
     if (!declaration) {
       const kind = KIND_NAMES[setting.kind]
+      if (!kind) throw new Error(`${setting.key} is of a kind this app does not know (${setting.kind})`)
       declaration = { key: setting.key, kind, readOnly: setting.readOnly, ...(kind === 'int32' ? { min: setting.min, max: setting.max } : {}), defaults: [] }
       declarations.push(declaration)
     }
@@ -117,10 +119,14 @@ export function declareSettings(listed: DaxSetting[]): SettingDeclaration[] {
 /** Reads what a snapshot keeps of the keyboard's own subsystems. Every request only reads. */
 export async function readFeatures(session: DeviceSession): Promise<DeviceFeatures> {
   const settingsChannel = session.subsystem(DAX_SETTINGS_IDENTIFIER)
-  const owners = SNAPSHOT_SETTINGS_OWNERS.filter((owner) => session.subsystemIndex(owner) !== null)
-  const settings = settingsChannel
-    ? await Promise.all(owners.map(async (owner) => ({ owner, settings: declareSettings(await new DaxSettingsApi(settingsChannel).list(owner)) })))
-    : null
+  const settings = await (async () => {
+    if (!settingsChannel) return null
+    const declared: SettingsOwnerDeclaration[] = []
+    for (const owner of SNAPSHOT_SETTINGS_OWNERS) {
+      if (session.subsystemIndex(owner) !== null) declared.push({ owner, settings: declareSettings(await new DaxSettingsApi(settingsChannel).list(owner)) })
+    }
+    return declared
+  })()
 
   const macroChannel = session.subsystem(DAX_MACRO_IDENTIFIER)
   const macros = await (async () => {

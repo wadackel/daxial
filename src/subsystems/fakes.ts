@@ -93,7 +93,8 @@ export function defaultFakeSubsystems(seed: KeyboardSeed): FakeSubsystem[] {
         maxNameLength: list.maxNameLength,
         tapMs: settings.tapMs,
         defaults: macros.filter(fromDevicetree),
-        stored: macros.filter((each) => each.source === MacroSource.RUNTIME),
+        // An overridden macro is a default and a saved record; the devicetree's body is not listed.
+        stored: macros.filter((each) => each.source === MacroSource.RUNTIME || each.source === MacroSource.OVERRIDDEN),
       }),
     )
   }

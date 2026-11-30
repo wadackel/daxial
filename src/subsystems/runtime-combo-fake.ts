@@ -7,8 +7,10 @@ import { RUNTIME_COMBO_IDENTIFIER } from './runtime-combo'
 interface FakeOptions {
   behaviorIds: Iterable<number>
   /**
-   * The combos as a keyboard lists them. One listed as a default or as overridden is a devicetree
-   * default, which a slot shows until something is written there; one written at runtime is stored.
+   * The combos as a keyboard lists them, played back as listed. One listed as a default is a
+   * devicetree default; one written at runtime is a saved record. An overridden one is both, the body
+   * shown standing in for the devicetree's, which the keyboard does not list. One listed as empty
+   * holds a record this firmware cannot read.
    */
   combos?: combo.Combo[]
   /** The module's global settings; CONFIG_ZMK_DAX_COMBO_MAX_COMBOS is `maxCombo`. */
@@ -89,7 +91,10 @@ export function createFakeRuntimeCombo(options: FakeOptions): FakeSubsystem {
 
   let saved: Slot[] = []
   for (const each of options.combos ?? []) {
-    if (each.source === combo.ComboSource.RUNTIME) saved[each.index] = { body: bodyOf(each), behavior: bindingOf(each), name: each.name }
+    if (each.source === combo.ComboSource.RUNTIME || each.source === combo.ComboSource.OVERRIDDEN) {
+      saved[each.index] = { body: bodyOf(each), behavior: bindingOf(each), name: each.name }
+    }
+    if (each.source === combo.ComboSource.EMPTY) saved[each.index] = UNREADABLE
   }
   for (const slot of options.unreadable ?? []) saved[slot] = UNREADABLE
   let live = [...saved]

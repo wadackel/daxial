@@ -15,7 +15,7 @@ interface FakeOptions {
   /** The id of `&kp`, which the firmware reports so a client can build key steps. */
   keyPressBehaviorId?: number
   defaults?: FakeMacroDefault[]
-  /** Macros written at runtime and saved, in slots with no default. */
+  /** Macros written at runtime and saved, over a default or in a slot without one. */
   stored?: FakeMacroDefault[]
   /** CONFIG_ZMK_DAX_MACRO_COUNT. */
   count?: number
