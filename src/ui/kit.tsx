@@ -192,6 +192,7 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
             // left over, the field shows the real value again, so a later discard or a value the
             // keyboard adjusted is what the user sees, and leaving the field writes nothing.
             if (event.key === 'Enter' && parse(event.currentTarget.value) !== null) {
+              event.preventDefault()
               commit(event.currentTarget.value)
               setTyped(null)
             }
@@ -279,7 +280,10 @@ export function TextField({ label, value, placeholder, disabled, hint, check, au
         onKeyDown={(event) => {
           if (event.nativeEvent.isComposing) return
           // Enter applies in place: the focus stays where the user is working.
-          if (event.key === 'Enter') commit()
+          if (event.key === 'Enter') {
+            event.preventDefault()
+            commit()
+          }
           if (event.key === 'Escape') {
             setTyped(null)
             onCancel?.()

@@ -146,7 +146,9 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   every bitmask in the firmware uses.
 - **Keyboard use**: screen shortcuts are window listeners that stand down while a text box has
   focus or a dialog is open, so they work when nothing has focus. A single letter or digit is a
-  shortcut only under those conditions. Add a new shortcut to `ShortcutsDialog.tsx` as well.
+  shortcut only under those conditions. Add a new shortcut to the list in `src/ui/shortcuts.ts` as
+  well, with a check in `src/ui/shortcuts-list.test.tsx`, which presses every line of that list
+  with the keys it shows, a line under Everywhere on every screen.
 - **A focused control in a screen (inside its `Body`) that goes away or is switched off keeps the
   focus** through `useFocusKeeper` (`src/ui/focus-keeper.ts`). After a key, the focus goes to
   what was mounted in the control's place, as a field whose `key` changed, or else to the

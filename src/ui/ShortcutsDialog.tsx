@@ -1,52 +1,6 @@
 import { useEffect, useRef } from 'react'
 import { Kbd } from './kit'
-
-const GROUPS: { title: string; lines: [string, string[]][] }[] = [
-  {
-    title: 'Everywhere',
-    lines: [
-      ['Commands', ['⌘K']],
-      ['Save', ['⌘S']],
-      ['Discard changes', ['⌘⇧Z']],
-      ['Next screen, previous screen', ['⌘]', '⌘[']],
-      ['This list', ['?']],
-      ['Close, cancel', ['Esc']],
-    ],
-  },
-  {
-    title: 'Keymap',
-    lines: [
-      ['Move across keys', ['←', '↑', '↓', '→']],
-      ['Add the next key to the selection', ['⇧←', '⇧↑', '⇧↓', '⇧→']],
-      ['Stop waiting for a key after a click, so the shortcuts below work', ['Esc']],
-      ['Wait for a key again', ['Enter']],
-      ['Clear the selection', ['Esc']],
-      ['Search for a key by name', ['/']],
-      ['Make the keys fall through', ['⌫']],
-      ['Make the keys do nothing', ['X']],
-      ['Select the whole layer', ['⌘A']],
-      ['Copy, paste the selected keys', ['⌘C', '⌘V']],
-      ['Go to a layer', ['0', '–', '9']],
-      ['Rename the layer', ['F2']],
-    ],
-  },
-  {
-    title: 'Lists and tables',
-    lines: [
-      ['Previous, next item in a list', ['↑', '↓']],
-      ['Move across the turns of an encoder', ['←', '↑', '↓', '→']],
-      ['Leave a search or a text field as it was', ['Esc']],
-    ],
-  },
-  {
-    title: 'Numbers',
-    lines: [
-      ['One step up or down', ['↑', '↓']],
-      ['Ten steps', ['⇧↑', '⇧↓']],
-      ['Apply', ['Enter']],
-    ],
-  },
-]
+import { SHORTCUT_GROUPS } from './shortcuts'
 
 const WORDS: Record<string, string> = {
   '⌘': 'Command', '⇧': 'Shift', '⌥': 'Option', '⌫': 'Backspace', '←': 'Left arrow', '→': 'Right arrow', '↑': 'Up arrow', '↓': 'Down arrow',
@@ -72,7 +26,7 @@ export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
           </button>
         </div>
         <div className="keys-list">
-          {GROUPS.map((group) => (
+          {SHORTCUT_GROUPS.map((group) => (
             <div key={group.title} className="stack gap-1">
               <h3 className="caps">{group.title}</h3>
               {group.lines.map(([label, keys]) => (

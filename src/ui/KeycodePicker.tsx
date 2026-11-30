@@ -91,6 +91,7 @@ export function KeycodePicker({ values, disabled, onChange }: Props) {
           }
           if (event.key === 'Escape') leave()
           else if (event.key === 'Enter' && !disabled && query.trim() !== '' && visible[0]) {
+            event.preventDefault()
             pick(visible[0].value)
             leave()
           }

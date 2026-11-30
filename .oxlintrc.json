@@ -11,6 +11,7 @@
     "react/only-export-components": ["warn", { "allowConstantExport": true }],
     "typescript/no-misused-promises": "warn",
     "typescript/switch-exhaustiveness-check": "warn",
+    "daxial/enter-takes-the-key-press": "error",
     "daxial/input-type-kept-as-typed": "error",
     "daxial/reset-is-reset-button": "error",
     "daxial/save-and-discard-through-workspace": "error",

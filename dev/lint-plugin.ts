@@ -131,9 +131,106 @@ const behaviorSwitchedBySwitchBinding = {
   },
 }
 
+/** Every node under a node, the node included. */
+const descendants = function* (node: AstNode): Generator<AstNode> {
+  yield node
+  for (const [key, value] of Object.entries(node)) {
+    if (key === 'parent') continue
+    for (const each of Array.isArray(value) ? value : [value]) {
+      if (each !== null && typeof each === 'object' && typeof (each as AstNode).type === 'string') yield* descendants(each as AstNode)
+    }
+  }
+}
+
+const callsPreventDefault = (node: AstNode) =>
+  [...descendants(node)].some((each) => each.type === 'CallExpression' && child(child(each, 'callee') ?? each, 'property')?.name === 'preventDefault')
+
+const isFunction = (node: AstNode) => node.type === 'FunctionDeclaration' || node.type === 'FunctionExpression' || node.type === 'ArrowFunctionExpression'
+
+const enclosingFunction = (node: AstNode) => {
+  for (let up = node.parent; up; up = up.parent) if (isFunction(up)) return up
+  return null
+}
+
+/** The `if` or `?:` whose test holds the comparison, through `&&`, `||` and `!`, and the last `&&` it is the left of. */
+const testedIn = (comparison: AstNode) => {
+  let afterAnd: AstNode | null = null
+  let at = comparison
+  for (let parent = at.parent; parent; at = parent, parent = parent.parent) {
+    if (parent.type === 'LogicalExpression' || parent.type === 'UnaryExpression') {
+      if (parent.operator === '&&' && child(parent, 'left') === at) afterAnd = child(parent, 'right') ?? null
+      continue
+    }
+    const tested = (parent.type === 'IfStatement' || parent.type === 'ConditionalExpression') && child(parent, 'test') === at
+    return { test: tested ? parent : null, afterAnd }
+  }
+  return { test: null, afterAnd }
+}
+
+/** The statements after `statement` in its block: what `if (event.key !== 'Enter') return` leads to. */
+const followingStatements = (statement: AstNode): AstNode[] => {
+  const block = statement.parent
+  const body = block && (block.type === 'BlockStatement' || block.type === 'Program') ? (block.body as AstNode[]) : null
+  return body ? body.slice(body.indexOf(statement) + 1) : []
+}
+
+/**
+ * What runs when the key is the one compared with: the branch of the `if` or `?:` it is tested in,
+ * what follows `&&`, or, for a comparison that is negated, the statements after its `if`. A comparison
+ * kept in a variable gives the whole function.
+ */
+const actsOn = (comparison: AstNode, negated: boolean): AstNode[] => {
+  const { test, afterAnd } = testedIn(comparison)
+  if (negated && test?.type === 'IfStatement') return followingStatements(test)
+  if (!negated && test) return [child(test, 'consequent')!]
+  if (!negated && afterAnd) return [afterAnd]
+  const whole = enclosingFunction(comparison)
+  return whole ? [whole] : []
+}
+
+/** The keys whose press goes on to click the focused button once its keydown is over. */
+const ACTIVATING = new Set(['Enter', ' '])
+
+const enterTakesTheKeyPress = {
+  create: (context: RuleContext) => {
+    const file = context.filename.replaceAll('\\', '/')
+    if (!file.includes('/src/') || /\.test\.tsx?$/.test(file)) return {}
+    // `event.key`, or the `key` the window handlers make of it, lowercased when it is one character.
+    const isKey = (node: AstNode | null | undefined) =>
+      (node?.type === 'MemberExpression' && child(node, 'property')?.name === 'key') || (node?.type === 'Identifier' && node.name === 'key')
+    const isActivating = (node: AstNode | null | undefined) => node?.type === 'Literal' && ACTIVATING.has(node.value as string)
+    const check = (node: AstNode, acts: AstNode[]) => {
+      if (acts.some(callsPreventDefault)) return
+      context.report({
+        node,
+        message:
+          'A key handler that acts on Enter or Space calls event.preventDefault() where it acts. Otherwise the rest of the key press goes on to ' +
+          'whatever the action focused: a dialog that focuses its button as it opens is clicked shut, as a command chosen with Enter in the commands once was.',
+      })
+    }
+    return {
+      BinaryExpression(node: AstNode) {
+        if (!['===', '==', '!==', '!='].includes(node.operator as string)) return
+        const [left, right] = [child(node, 'left'), child(node, 'right')]
+        if (!((isKey(left) && isActivating(right)) || (isKey(right) && isActivating(left)))) return
+        check(node, actsOn(node, (node.operator as string).startsWith('!')))
+      },
+      SwitchCase(node: AstNode) {
+        if (!isActivating(child(node, 'test')) || !isKey(child(node.parent!, 'discriminant'))) return
+        // A case falls through to the ones below it until one leaves the switch.
+        const cases = (node.parent!.cases as AstNode[]).slice((node.parent!.cases as AstNode[]).indexOf(node))
+        const leaves = (each: AstNode) => ['BreakStatement', 'ReturnStatement', 'ThrowStatement'].includes((each.consequent as AstNode[]).at(-1)?.type ?? '')
+        const end = cases.findIndex(leaves)
+        check(node, end === -1 ? cases : cases.slice(0, end + 1))
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: 'daxial' },
   rules: {
+    'enter-takes-the-key-press': enterTakesTheKeyPress,
     'input-type-kept-as-typed': inputTypeKeptAsTyped,
     'reset-is-reset-button': resetIsResetButton,
     'save-and-discard-through-workspace': saveAndDiscardThroughWorkspace,
