@@ -12,6 +12,9 @@ workflows:
         - 'actions/upload-artifact@v7.0.2'
         - 'actions/upload-pages-artifact@v5.0.0'
         - 'jdx/mise-action@v5.2.9'
+    '.github/workflows/jactionlint.yaml':
+        - 'actions/checkout@v7.0.1'
+        - 'jdx/mise-action@v5.2.9'
     '.github/workflows/verify-lockfile.yaml':
         - 'actions/checkout@v7.0.1'
 dependencies:

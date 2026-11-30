@@ -1,6 +1,6 @@
 # Development
 
-Node and pnpm as pinned in `mise.toml`. The rules the code keeps, and why, are in
+Node, pnpm and jactionlint as pinned in `mise.toml`. The rules the code keeps, and why, are in
 [`AGENTS.md`](../AGENTS.md).
 
 ## Commands
@@ -10,6 +10,7 @@ Node and pnpm as pinned in `mise.toml`. The rules the code keeps, and why, are i
 | `pnpm dev` | Start the app (`/`), plus `/dev.html` with the hardware bridge connector |
 | `pnpm bridge` | Relay the keyboard's serial port to `ws://127.0.0.1:8787` so a headless browser can drive real hardware |
 | `pnpm typecheck`, `pnpm lint` | Type check and lint |
+| `jactionlint` | Lint the workflows, `dependabot.yaml` and `actions.lock` (installed by `mise install`); CI runs it when they change |
 | `pnpm test` | Unit tests, including the app's keyboard contract against the fake keyboard |
 | `pnpm test:device` | The same contract against the keyboard on USB: the keymap and every feature subsystem, by reading, changing RAM, reading back and discarding |
 | `DAXIAL_FLASH_WRITES=1 pnpm test:device` | Also the steps that write to flash; each restores what it changed |

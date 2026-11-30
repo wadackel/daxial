@@ -1,0 +1,37 @@
+name: jactionlint
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/**
+      - .github/dependabot.yaml
+      - mise.toml
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/**
+      - .github/dependabot.yaml
+      - mise.toml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: jactionlint-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  jactionlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      # jactionlint checks `run:` scripts with the shellcheck on PATH; pinning it here keeps CI and a
+      # local run on the same version instead of the runner image's.
+      - uses: jdx/mise-action@v5.2.9
+        with:
+          install_args: jactionlint shellcheck
+      - run: jactionlint --format github

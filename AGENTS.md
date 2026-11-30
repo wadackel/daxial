@@ -196,6 +196,10 @@ Run all three; each sees something the others cannot.
      the port in the browser's own dialog. This is the only check that covers
      `src/transport/web-serial.ts`, including disconnect and reconnect.
 
+A change under `.github/` also runs `jactionlint` (pinned in `mise.toml` with the shellcheck it
+uses; CI runs it when a workflow, `dependabot.yaml` or `mise.toml` changes) and, when it adds or
+changes a `uses:`, `gh actions-lock` to update `actions.lock`, which jactionlint checks as well.
+
 When a change alters what the fake keyboard must do, change
 `test/keyboard-scenarios.ts` first and make both the fake and the hardware run
 pass; a fake that drifts from the firmware hides bugs. The contract covers what
