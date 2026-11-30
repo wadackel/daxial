@@ -18,7 +18,8 @@
     "prepare": "buf generate",
     "bridge": "tsx dev/bridge.ts",
     "identify": "tsx dev/identify.ts",
-    "check:proto": "tsx dev/check-proto.ts"
+    "check:proto": "tsx dev/check-proto.ts",
+    "readme-images": "tsx dev/readme-images.ts"
   },
   "dependencies": {
     "@bufbuild/protobuf": "^2.16.0",
@@ -41,6 +42,7 @@
     "@vitejs/plugin-react": "^6.1.1",
     "jsdom": "^30.1.2",
     "oxlint": "^1.81.0",
+    "playwright-core": "^1.65.1",
     "serialport": "^13.0.0",
     "tailwindcss": "^4.3.3",
     "tsx": "^4.23.15",
