@@ -1,9 +1,6 @@
 <p align="center">
   <a href="https://wadackel.github.io/daxial/">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="https://wadackel.github.io/daxial/readme/logo-dark.png">
-      <img src="https://wadackel.github.io/daxial/readme/logo-light.png" alt="daxial" width="135">
-    </picture>
+    <img src="https://wadackel.github.io/daxial/readme/logo.png" alt="daxial" width="159">
   </a>
 </p>
 
@@ -21,10 +18,7 @@
 </p>
 
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="https://wadackel.github.io/daxial/readme/hero-dark.png">
-    <img src="https://wadackel.github.io/daxial/readme/hero-light.png" alt="The Keymap screen: the Space key is selected and its Mod-Tap binding is open in the editor">
-  </picture>
+  <img src="https://wadackel.github.io/daxial/readme/hero.png" alt="The Keymap screen: the Space key is selected and its Mod-Tap binding is open in the editor">
 </p>
 
 ## What you can change

@@ -145,29 +145,20 @@ async function captureScreens(browser: Browser, url: string) {
 }
 
 /** The home screen's orbit motif: rings of dots spreading from a point above the picture. */
-function orbit(theme: 'light' | 'dark') {
-  const dark = theme === 'dark'
-  const ink = dark ? '#c9cbe0' : INK
-  const parts = [`<circle cx="800" cy="40" r="300" fill="none" stroke="${ACCENT}" stroke-width="1.5" opacity="${dark ? 0.35 : 0.22}"/>`]
+function orbit() {
+  const parts = [`<circle cx="800" cy="40" r="300" fill="none" stroke="${ACCENT}" stroke-width="1.5" opacity="0.22"/>`]
   for (let y = 12; y < 940; y += 28) {
     for (let x = 12; x < 1600; x += 28) {
       const d = Math.hypot(x - 800, y - 40)
-      if (Math.abs(d - 430) < 13) parts.push(`<circle cx="${x}" cy="${y}" r="2.2" fill="${ACCENT}" opacity="${dark ? 0.8 : 0.55}"/>`)
-      else if (Math.abs(d - 600) < 13) parts.push(`<circle cx="${x}" cy="${y}" r="2.2" fill="${ink}" opacity="${dark ? 0.35 : 0.28}"/>`)
+      if (Math.abs(d - 430) < 13) parts.push(`<circle cx="${x}" cy="${y}" r="2.2" fill="${ACCENT}" opacity="0.55"/>`)
+      else if (Math.abs(d - 600) < 13) parts.push(`<circle cx="${x}" cy="${y}" r="2.2" fill="${INK}" opacity="0.28"/>`)
       else {
         const opacity = 0.24 - d / 3600
-        if (opacity > 0.04) parts.push(`<circle cx="${x}" cy="${y}" r="1.5" fill="${ink}" opacity="${opacity.toFixed(3)}"/>`)
+        if (opacity > 0.04) parts.push(`<circle cx="${x}" cy="${y}" r="1.5" fill="${INK}" opacity="${opacity.toFixed(3)}"/>`)
       }
     }
   }
   return `<svg viewBox="0 0 1600 940" preserveAspectRatio="xMidYMin slice" aria-hidden="true">${parts.join('')}</svg>`
-}
-
-/** The favicon with its bar recolored for a dark page; the logo's CSS gives it its size. */
-function mark(bar: string) {
-  const recolored = FAVICON.replace(`fill="${INK}"`, `fill="${bar}"`)
-  if (bar !== INK && recolored === FAVICON) throw new Error('public/favicon.svg: the bar could not be recolored')
-  return recolored
 }
 
 const dataUrl = (png: Buffer) => `data:image/png;base64,${png.toString('base64')}`
@@ -178,31 +169,28 @@ function compositions(shots: Map<string, Capture>) {
     if (!capture) throw new Error(`no capture of ${name}`)
     return dataUrl(capture[part])
   }
-  const logo = (theme: 'light' | 'dark') =>
-    `<div class="logo ${theme}" id="logo-${theme}">${mark(theme === 'dark' ? '#f0f6fc' : INK)}<span>daxial</span></div>`
-  const hero = (theme: 'light' | 'dark') =>
-    `<div class="stage ${theme}" id="hero-${theme}">${orbit(theme)}<div class="win"><img src="${shot('keymap', 'full')}" alt=""></div></div>`
+  // One light picture each, never a dark variant: GitHub picks a <picture> source by the device's
+  // color scheme, not by the GitHub theme, so a dark device on a light GitHub got the dark logo.
+  // The logo sits on a white plate so it reads on a dark GitHub page as well.
+  const logo = `<div class="logo" id="logo">${FAVICON}<span>daxial</span></div>`
+  const hero = `<div class="stage" id="hero">${orbit()}<div class="win"><img src="${shot('keymap', 'full')}" alt=""></div></div>`
   const crop = (screen: Screen) => `<div class="crop" id="crop-${screen.name}"><img src="${shot(screen.name, 'tile')}" alt=""></div>`
   return `<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@800&display=block">
 <style>
 html,body{margin:0;background:transparent}
 body{display:flex;flex-direction:column;align-items:flex-start;gap:24px;padding:24px}
-.logo{display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px 20px;font:800 34px/1 Manrope,sans-serif;letter-spacing:-.03em}
+.logo{display:flex;flex-direction:column;align-items:center;gap:8px;padding:20px 32px 22px;border-radius:20px;background:#fff;color:${INK};font:800 34px/1 Manrope,sans-serif;letter-spacing:-.03em}
 .logo svg{width:84px;height:84px}
-.logo.light{color:${INK}}
-.logo.dark{color:#f0f6fc}
 .stage{position:relative;width:960px;height:540px;border-radius:16px;overflow:hidden;background:#eceef8}
-.stage.dark{background:#15162a}
 .stage svg{position:absolute;inset:0;width:100%;height:100%}
 .win{position:absolute;left:64px;right:64px;top:56px;border-radius:12px 12px 0 0;overflow:hidden;box-shadow:0 0 0 1px rgb(27 29 39/.08),0 18px 50px rgb(40 40 120/.18)}
-.stage.dark .win{box-shadow:0 0 0 1px rgb(255 255 255/.14),0 18px 50px rgb(0 0 0/.5)}
 .win img{display:block;width:100%}
 .crop{position:relative;width:560px;height:350px;border-radius:12px;overflow:hidden;background:#f1f2f6}
 .crop img{display:block;width:100%;height:100%}
 .crop::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:inset 0 0 0 1px rgb(27 29 39/.12)}
 </style></head><body>
-${logo('light')}${logo('dark')}${hero('light')}${hero('dark')}${SCREENS.map(crop).join('')}
+${logo}${hero}${SCREENS.map(crop).join('')}
 </body></html>`
 }
 
@@ -210,7 +198,7 @@ async function compose(browser: Browser, shots: Map<string, Capture>, out: strin
   const page = await browser.newPage({ viewport: { width: 1100, height: 800 }, deviceScaleFactor: 2 })
   await page.setContent(compositions(shots), { waitUntil: 'networkidle' })
   await assertFonts(page, ['Manrope'])
-  const ids = ['logo-light', 'logo-dark', 'hero-light', 'hero-dark', ...SCREENS.map((screen) => `crop-${screen.name}`)]
+  const ids = ['logo', 'hero', ...SCREENS.map((screen) => `crop-${screen.name}`)]
   for (const id of ids) {
     await page.locator(`#${id}`).screenshot({ path: join(out, `${id.replace(/^crop-/, '')}.png`), omitBackground: true })
   }
