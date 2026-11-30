@@ -6,7 +6,25 @@ import { findStudioPort, openSerialTransport } from './serial-transport.ts'
 // Framing stays in the browser; the bridge never interprets the stream.
 const PORT = Number(process.env.DAXIAL_BRIDGE_PORT ?? 8787)
 
-const server = new WebSocketServer({ host: '127.0.0.1', port: PORT })
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]'])
+
+// Listening on 127.0.0.1 does not stop a page from another site: the browser opens the socket for
+// it. Only a page served from this machine, such as `pnpm dev`, may drive the keyboard.
+function servedLocally(origin: string | undefined): boolean {
+  if (!origin || !URL.canParse(origin)) return false
+  const { protocol, hostname } = new URL(origin)
+  return protocol === 'http:' && LOOPBACK_HOSTS.has(hostname)
+}
+
+const server = new WebSocketServer({
+  host: '127.0.0.1',
+  port: PORT,
+  verifyClient: ({ origin }: { origin: string | undefined }) => {
+    if (servedLocally(origin)) return true
+    console.warn(`refused a client from ${origin ?? 'no origin'}`)
+    return false
+  },
+})
 let occupied = false
 
 server.on('connection', (socket) => {
