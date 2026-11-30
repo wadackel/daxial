@@ -40,7 +40,12 @@ const SCREENS: Screen[] = [
     tab: 'Encoders',
     select: (page) => page.getByRole('button', { name: /^Left encoder, Layer 3, Clockwise:/ }).click(),
   },
-  { name: 'trackball', tab: 'Trackball' },
+  {
+    name: 'trackball',
+    tab: 'Trackball',
+    // Nothing to select, so wait for the sensor's editor, which appears only once its value is read.
+    select: (page) => page.getByRole('region', { name: 'Sensor' }).waitFor(),
+  },
   {
     name: 'gestures',
     tab: 'Gestures',
@@ -155,11 +160,12 @@ function orbit(theme: 'light' | 'dark') {
   return `<svg viewBox="0 0 1600 940" preserveAspectRatio="xMidYMin slice" aria-hidden="true">${parts.join('')}</svg>`
 }
 
-/** The favicon at the logo's size, its bar recolored for a dark page. */
-const mark = (bar: string) =>
-  FAVICON.replace(/\bwidth="\d+"/, 'width="84"')
-    .replace(/\bheight="\d+"/, 'height="84"')
-    .replace(`fill="${INK}"`, `fill="${bar}"`)
+/** The favicon with its bar recolored for a dark page; the logo's CSS gives it its size. */
+function mark(bar: string) {
+  const recolored = FAVICON.replace(`fill="${INK}"`, `fill="${bar}"`)
+  if (bar !== INK && recolored === FAVICON) throw new Error('public/favicon.svg: the bar could not be recolored')
+  return recolored
+}
 
 const dataUrl = (png: Buffer) => `data:image/png;base64,${png.toString('base64')}`
 
@@ -180,6 +186,7 @@ function compositions(shots: Map<string, Capture>) {
 html,body{margin:0;background:transparent}
 body{display:flex;flex-direction:column;align-items:flex-start;gap:24px;padding:24px}
 .logo{display:flex;flex-direction:column;align-items:center;gap:8px;padding:8px 20px;font:800 34px/1 Manrope,sans-serif;letter-spacing:-.03em}
+.logo svg{width:84px;height:84px}
 .logo.light{color:${INK}}
 .logo.dark{color:#f0f6fc}
 .stage{position:relative;width:960px;height:540px;border-radius:16px;overflow:hidden;background:#eceef8}
