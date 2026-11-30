@@ -1,0 +1,26 @@
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['config:recommended'],
+
+  // Dependabot updates the GitHub Actions together with .github/workflows/actions.lock.
+  enabledManagers: ['npm'],
+
+  minimumReleaseAge: '7 days',
+
+  // GitHub's Dependabot alerts are off for this repository, so the advisories come from osv.dev.
+  // A fix for one skips the 7 days and the groups below (Renovate's vulnerabilityAlerts defaults).
+  osvVulnerabilityAlerts: true,
+
+  packageRules: [
+    {
+      matchDepTypes: ['dependencies'],
+      matchUpdateTypes: ['minor', 'patch'],
+      groupName: 'dependencies (non-major)',
+    },
+    {
+      matchDepTypes: ['devDependencies'],
+      matchUpdateTypes: ['minor', 'patch'],
+      groupName: 'devDependencies (non-major)',
+    },
+  ],
+}
