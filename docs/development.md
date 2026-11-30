@@ -1,6 +1,6 @@
 # Development
 
-Node and pnpm as pinned in `.mise.toml`. The rules the code keeps, and why, are in
+Node and pnpm as pinned in `mise.toml`. The rules the code keeps, and why, are in
 [`AGENTS.md`](../AGENTS.md).
 
 ## Commands
@@ -44,7 +44,7 @@ port is present.
 ## Merging
 
 `main` takes changes through pull requests, and the one check it requires is
-`automerge-gate/all-passed` (`.github/workflows/automerge-gate.yml`). It waits for every other
+`automerge-gate/all-passed` (`.github/workflows/automerge-gate.yaml`). It waits for every other
 check on the pull request, from any workflow, and passes once they have all passed. A new workflow
 is covered without changing the ruleset. With auto-merge on, a pull request merges as soon as the
 gate passes.
@@ -52,5 +52,5 @@ gate passes.
 ## Deployment
 
 A push to `main` runs the checks and publishes the build to GitHub Pages
-(`.github/workflows/ci.yml`), together with the README's pictures, which CI renders from that build
+(`.github/workflows/ci.yaml`), together with the README's pictures, which CI renders from that build
 on every change.
