@@ -1,6 +1,6 @@
 import * as combo from '../gen/dax/combo/combo_pb.js'
 import type { BindingValue } from '../keymap/params'
-import { oneofCaller, refusedAsNull, type SubsystemChannel, SubsystemError } from './channel'
+import { type OneofCall, oneofCaller, type SubsystemChannel, SubsystemError } from './channel'
 
 export const RUNTIME_COMBO_IDENTIFIER = 'dax_combo'
 
@@ -70,31 +70,32 @@ const isUint = (value: number, max: number) => Number.isInteger(value) && value 
 
 /** Every request writes RAM only, a reset included; `save` persists and `discard` reverts, like the keymap. */
 export class RuntimeComboApi {
-  private readonly call: ReturnType<typeof oneofCaller<combo.Request, combo.Response>>
+  private readonly call: OneofCall<combo.Request, combo.Response>
   constructor(channel: SubsystemChannel) {
     this.call = oneofCaller({ channel, subsystem: RUNTIME_COMBO_IDENTIFIER, prefix: PREFIX, request: combo.RequestSchema, response: combo.ResponseSchema })
   }
 
   async getGlobalSettings(): Promise<ComboGlobalSettings> {
-    const response = await this.call({ case: 'getGlobalSettings', value: {} })
-    if (response.case !== 'getGlobalSettings' || !response.value.settings) {
-      throw fail('the keyboard sent no global settings')
-    }
-    return response.value.settings
+    const { settings } = await this.call({ case: 'getGlobalSettings', value: {} }, 'getGlobalSettings')
+    if (!settings) throw fail('the keyboard sent no global settings')
+    return settings
   }
 
+  /**
+   * Every slot from one list. The firmware also answers for a single slot, but it refuses an empty one
+   * with a sentence and no code, which cannot be told from any other refusal.
+   */
   async listSlots(): Promise<ComboSlots> {
     const settings = await this.getGlobalSettings()
+    if (settings.maxCombo > COMBO_LIMITS.combosPerList) {
+      throw fail(`the keyboard has ${settings.maxCombo} combo slots, more than one list holds`)
+    }
+    const { combos } = await this.call({ case: 'listCombos', value: {} }, 'listCombos')
     const slots: (Combo | null)[] = Array.from({ length: settings.maxCombo }, () => null)
-    for (const each of await this.listCombos(settings.maxCombo)) {
+    for (const each of combos) {
       if (each.index < slots.length) slots[each.index] = each
     }
     return { settings, slots }
-  }
-
-  async getCombo(index: number): Promise<Combo | null> {
-    const response = await refusedAsNull(this.call({ case: 'getCombo', value: { index } }))
-    return response?.case === 'getCombo' ? (response.value.combo ?? null) : null
   }
 
   async setCombo(index: number, config: ComboConfig): Promise<void> {
@@ -109,19 +110,22 @@ export class RuntimeComboApi {
     if (!isUint(timeoutMs, COMBO_LIMITS.maxMs) || !isUint(requirePriorIdleMs, COMBO_LIMITS.maxMs)) {
       throw fail(`a time must be 0 to ${COMBO_LIMITS.maxMs} ms`)
     }
-    await this.call({
-      case: 'setCombo',
-      value: {
-        index,
-        keyPositions,
-        behavior: binding,
-        layerMask: config.layerMask,
-        enabled: config.enabled,
-        timeoutMs,
-        requirePriorIdleMs,
-        slowReleaseOverride: config.slowReleaseOverride,
+    await this.call(
+      {
+        case: 'setCombo',
+        value: {
+          index,
+          keyPositions,
+          behavior: binding,
+          layerMask: config.layerMask,
+          enabled: config.enabled,
+          timeoutMs,
+          requirePriorIdleMs,
+          slowReleaseOverride: config.slowReleaseOverride,
+        },
       },
-    })
+      'status',
+    )
   }
 
   /** An empty name shows the firmware default's name again, where the slot has one. */
@@ -129,54 +133,39 @@ export class RuntimeComboApi {
     if (byteLength(name) > COMBO_LIMITS.nameBytes) {
       throw fail(`a name can be at most ${COMBO_LIMITS.nameBytes} bytes`)
     }
-    await this.call({ case: 'setComboName', value: { index, name } })
+    await this.call({ case: 'setComboName', value: { index, name } }, 'status')
   }
 
   /** The firmware keeps the slot and turns the combo off, so a default underneath stays hidden. */
   async deleteCombo(index: number): Promise<void> {
-    await this.call({ case: 'deleteCombo', value: { index } })
+    await this.call({ case: 'deleteCombo', value: { index } }, 'status')
   }
 
   /** Forgets what was written to the slot, so its firmware default (or nothing) shows again. */
   async resetCombo(index: number): Promise<void> {
-    await this.call({ case: 'resetCombo', value: { index } })
+    await this.call({ case: 'resetCombo', value: { index } }, 'status')
   }
 
   async setTimeoutMs(timeoutMs: number): Promise<void> {
     if (!isUint(timeoutMs, COMBO_LIMITS.maxMs) || timeoutMs === 0) throw fail(`the timeout must be 1 to ${COMBO_LIMITS.maxMs} ms`)
-    await this.call({ case: 'setTimeoutMs', value: { timeoutMs } })
+    await this.call({ case: 'setTimeoutMs', value: { timeoutMs } }, 'status')
   }
 
   async setSlowRelease(slowRelease: boolean): Promise<void> {
-    await this.call({ case: 'setSlowRelease', value: { slowRelease } })
+    await this.call({ case: 'setSlowRelease', value: { slowRelease } }, 'status')
   }
 
   async setRequirePriorIdleMs(requirePriorIdleMs: number): Promise<void> {
     if (!isUint(requirePriorIdleMs, COMBO_LIMITS.maxMs)) throw fail(`the idle time must be 0 to ${COMBO_LIMITS.maxMs} ms`)
-    await this.call({ case: 'setRequirePriorIdleMs', value: { requirePriorIdleMs } })
+    await this.call({ case: 'setRequirePriorIdleMs', value: { requirePriorIdleMs } }, 'status')
   }
 
   /** Resolves with the number of records the keyboard wrote: only what changed since the last save. */
   async save(): Promise<number> {
-    const response = await this.call({ case: 'save', value: {} })
-    return response.case === 'status' ? response.value.affectedCount : 0
+    return (await this.call({ case: 'save', value: {} }, 'status')).affectedCount
   }
 
   async discard(): Promise<void> {
-    await this.call({ case: 'discard', value: {} })
+    await this.call({ case: 'discard', value: {} }, 'status')
   }
-
-  private async listCombos(maxCombo: number): Promise<Combo[]> {
-    if (maxCombo <= COMBO_LIMITS.combosPerList) {
-      const response = await this.call({ case: 'listCombos', value: {} })
-      return response.case === 'listCombos' ? response.value.combos : []
-    }
-    const combos: Combo[] = []
-    for (let index = 0; index < maxCombo; index++) {
-      const each = await this.getCombo(index)
-      if (each) combos.push(each)
-    }
-    return combos
-  }
-
 }

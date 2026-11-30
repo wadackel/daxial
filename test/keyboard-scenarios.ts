@@ -58,6 +58,9 @@ const until = async (condition: () => boolean, timeoutMs = 2000) => {
   while (!condition() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 10))
 }
 
+/** One combo slot as the app reads it: from the list of every slot. */
+const comboAt = async (session: DeviceSession, index: number) => (await comboApi(session).listSlots()).slots[index]
+
 /** The contract the app relies on, checked identically against the fake keyboard and real hardware. */
 export function describeKeyboard(name: string, { open, flashWrites, requiredSubsystems, restart }: ScenarioOptions): void {
   describe(name, () => {
@@ -587,17 +590,16 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     it('applies a combo edit and a combo name at once and reverts both on discard', async ({ skip }) => {
       need(skip, RUNTIME_COMBO_IDENTIFIER)
       const api = comboApi(session)
-      const { settings, slots } = await api.listSlots()
-      expect(await api.getCombo(settings.maxCombo)).toBeNull()
+      const { slots } = await api.listSlots()
       const original = slots.find((combo) => !isEmptyCombo(combo))
       // A keyboard with no combo at all has nothing to edit without writing one for good.
       if (!original) return skip()
       try {
         await api.setCombo(original.index, { ...comboConfigOf(original), enabled: !original.enabled })
         await api.setComboName(original.index, 'contract')
-        expect(await api.getCombo(original.index)).toMatchObject({ enabled: !original.enabled, name: 'contract' })
+        expect(await comboAt(session, original.index)).toMatchObject({ enabled: !original.enabled, name: 'contract' })
         await api.discard()
-        expect(await api.getCombo(original.index)).toMatchObject({ enabled: original.enabled, name: original.name })
+        expect(await comboAt(session, original.index)).toMatchObject({ enabled: original.enabled, name: original.name })
       } finally {
         // Only after the discard was judged: if it did not undo the edit, the keyboard is not left renamed.
         await api.setCombo(original.index, comboConfigOf(original)).catch(() => undefined)
@@ -620,9 +622,9 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         // Rewriting every combo took over three seconds for eight of them; one changed record must not.
         expect(performance.now() - started).toBeLessThan(1000)
         await api.resetCombo(slot)
-        expect(await api.getCombo(slot)).toBeNull()
+        expect(await comboAt(session, slot)).toBeNull()
         await api.discard()
-        expect(await api.getCombo(slot)).toMatchObject({ keyPositions: config.keyPositions, behavior: config.binding })
+        expect(await comboAt(session, slot)).toMatchObject({ keyPositions: config.keyPositions, behavior: config.binding })
       } finally {
         await api.resetCombo(slot).catch(() => undefined)
         await api.save().catch(() => undefined)
@@ -641,9 +643,9 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         await api.setCombo(original.index, override)
         await api.save()
         await api.resetCombo(original.index)
-        expect(await api.getCombo(original.index)).toMatchObject({ source: ComboSource.DEFAULT })
+        expect(await comboAt(session, original.index)).toMatchObject({ source: ComboSource.DEFAULT })
         await api.discard()
-        expect(await api.getCombo(original.index)).toMatchObject({ source: ComboSource.OVERRIDDEN, keyPositions: override.keyPositions })
+        expect(await comboAt(session, original.index)).toMatchObject({ source: ComboSource.OVERRIDDEN, keyPositions: override.keyPositions })
       } finally {
         await api.resetCombo(original.index).catch(() => undefined)
         await api.save().catch(() => undefined)
@@ -664,7 +666,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         // Left unsaved, so the restart is seen to happen: it must be gone afterwards.
         await api.setComboName(slot, 'not saved')
         await restartKeyboard()
-        expect(await comboApi(session).getCombo(slot)).toMatchObject({
+        expect(await comboAt(session, slot)).toMatchObject({
           keyPositions: config.keyPositions,
           name: 'contract',
           behavior: config.binding,

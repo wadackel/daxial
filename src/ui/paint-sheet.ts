@@ -60,7 +60,7 @@ async function loadFonts(sheet: Sheet) {
     want(SUB_FONT, (item.legend.sub ?? '') + (item.legend.band?.text ?? ''))
   }
   // Without the fonts (offline, or a browser that will not say) the fallbacks draw the same picture.
-  await Promise.all([...wanted].map(([font, text]) => document.fonts?.load(font, text).catch(() => undefined)))
+  await Promise.allSettled([...wanted].map(([font, text]) => document.fonts?.load(font, text)))
 }
 
 /** The hold along the bottom of a key: the layers icon for a layer, then the hold, centered together. */

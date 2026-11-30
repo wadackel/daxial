@@ -154,6 +154,17 @@ export function decodeGesture(bytes: Uint8Array): Gesture | null {
   }
 }
 
+/**
+ * A slot as the keyboard lists it: null when it is free (empty) or removed (0xFE). Any other value
+ * that is not a whole gesture throws, so a value this app cannot read is never offered as a free slot.
+ */
+function listedGesture(bytes: Uint8Array): Gesture | null {
+  if (bytes.length === 0 || (bytes.length === 1 && bytes[0] === SLOT_DELETED)) return null
+  const gesture = decodeGesture(bytes)
+  if (!gesture || gesture.pattern.length === 0) throw fail(`a gesture slot holds ${bytes.length} bytes that are no gesture this app can read`)
+  return gesture
+}
+
 /** Writes go to RAM; `save` and `discard` cover all gesture settings at once. */
 export class DaxGestureApi {
   private readonly settings: DaxSettingsApi
@@ -201,7 +212,11 @@ export class DaxGestureApi {
       if (value === null) throw fail(`${setting?.key ?? 'a setting'} is not a number`)
       return value
     }
-    const flag = (setting: DaxSetting | undefined) => decodeBool(setting?.value ?? null) === true
+    const flag = (setting: DaxSetting | undefined) => {
+      const value = decodeBool(setting?.value ?? null)
+      if (value === null) throw fail(`${setting?.key ?? 'a setting'} is not on or off`)
+      return value
+    }
 
     const tuning: GestureTuning = {
       strokeSize: number(one(TUNING_KEYS.strokeSize)),
@@ -224,7 +239,7 @@ export class DaxGestureApi {
     }))
 
     const slots = slotsOf(GESTURE_KEY).map(({ value }) => {
-      const gesture = decodeGesture(value)
+      const gesture = listedGesture(value)
       return gesture && gesture.profile < profiles.length ? gesture : null
     })
     return { tuning, profiles, slots }

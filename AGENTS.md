@@ -191,7 +191,9 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
 - **A macro is named, never numbered**: a binding that plays one shows and chooses it by name
   (`macros` on `BindingEditor`, `isMacroSlot` in `params.ts`). The store keeps the names
   (`keyboard.macros`), taken from each answer of the shared macro list (`macroList`), so the macros
-  screen's own reads and the store's after every save and discard both reach every screen.
+  screen's own reads and the store's after every save and discard both reach every screen. The one
+  exception is a keyboard that would not list its macros at connect: `keyboard.macros` is null, the
+  connect says why in the error banner, and a macro shows its number until the names arrive.
 - **No hidden element may stretch the page.** A visually hidden element is absolutely placed, so
   every panel that scrolls is `position: relative` (see `index.css`). After a change, check
   `document.documentElement.scrollHeight === innerHeight` with a long inspector open.
@@ -292,6 +294,10 @@ Found on hardware; each has a guard or a test, so check here before "simplifying
   runtime macro module they replaced left 108 bytes there on `dax6` at every boot (its default macro).
 - A settings reset reassigns behavior local ids. Never store a behavior id outside the keyboard;
   read it from the connected keyboard each time.
+- The combo subsystem refuses a request for one empty slot with a sentence and no code, which cannot
+  be told from any other refusal. The app reads combos only from the list of every slot
+  (`RuntimeComboApi.listSlots`), which leaves an empty slot out, and refuses a keyboard with more
+  slots than one list holds (16) rather than show the rest as free.
 - A keyboard on USB can list two `usbmodem` ports, and only one answers Studio RPC. The device
   tools ask each port and take the one that answers (`findStudioPort`); set `DAXIAL_PORT` only when
   two keyboards answer.

@@ -18,6 +18,8 @@ function connect(maxCombos?: number, unreadable?: number[]) {
   return new RuntimeComboApi(channel)
 }
 
+const slot = async (api: RuntimeComboApi, index: number) => (await api.listSlots()).slots[index]
+
 const config = (patch: Partial<ComboConfig> = {}): ComboConfig => ({
   keyPositions: [1, 2],
   binding: { behaviorId: 7, param1: 0x070004, param2: 0 },
@@ -47,19 +49,15 @@ describe('RuntimeComboApi against the fake', () => {
     expect(slots.slice(5)).toEqual([null, null, null])
   })
 
-  it('reads slot by slot when the firmware holds more combos than one list response', async () => {
-    const api = connect(20)
-    const { slots } = await api.listSlots()
-    expect(slots).toHaveLength(20)
-    expect(slots[3]?.name).toBe('to_device_right')
-    expect(slots[19]).toBeNull()
+  it('refuses a keyboard with more slots than one list holds instead of showing the rest as free', async () => {
+    await expect(connect(20).listSlots()).rejects.toThrow('20 combo slots, more than one list holds')
   })
 
   it('overrides a default at once and reverts it on discard', async () => {
     const api = connect()
     await api.setCombo(0, config({ keyPositions: [0, 28], layerMask: 0b100, timeoutMs: 80 }))
     await api.setComboName(0, 'device')
-    expect(await api.getCombo(0)).toMatchObject({
+    expect(await slot(api, 0)).toMatchObject({
       name: 'device',
       keyPositions: [0, 28],
       layerMask: 0b100,
@@ -68,7 +66,7 @@ describe('RuntimeComboApi against the fake', () => {
     })
 
     await api.discard()
-    expect(await api.getCombo(0)).toMatchObject({ name: 'to_device', keyPositions: [0, 29], source: ComboSource.DEFAULT })
+    expect(await slot(api, 0)).toMatchObject({ name: 'to_device', keyPositions: [0, 29], source: ComboSource.DEFAULT })
   })
 
   it('adds a combo in a free slot and keeps it across a discard once saved', async () => {
@@ -94,10 +92,10 @@ describe('RuntimeComboApi against the fake', () => {
   it('turns a combo off on delete, keeping the slot, and brings the default back on reset', async () => {
     const api = connect()
     await api.deleteCombo(1)
-    expect(await api.getCombo(1)).toMatchObject({ enabled: false, keyPositions: [20, 21], source: ComboSource.OVERRIDDEN })
+    expect(await slot(api, 1)).toMatchObject({ enabled: false, keyPositions: [20, 21], source: ComboSource.OVERRIDDEN })
 
     await api.resetCombo(1)
-    expect(await api.getCombo(1)).toMatchObject({ enabled: true, source: ComboSource.DEFAULT })
+    expect(await slot(api, 1)).toMatchObject({ enabled: true, source: ComboSource.DEFAULT })
   })
 
   it('keeps a reset in RAM until saved, like any other edit', async () => {
@@ -107,11 +105,11 @@ describe('RuntimeComboApi against the fake', () => {
     expect(await api.save()).toBe(2)
     await api.resetCombo(5)
     await api.resetCombo(0)
-    expect(await api.getCombo(5)).toBeNull()
-    expect(await api.getCombo(0)).toMatchObject({ keyPositions: [0, 29], source: ComboSource.DEFAULT })
+    expect(await slot(api, 5)).toBeNull()
+    expect(await slot(api, 0)).toMatchObject({ keyPositions: [0, 29], source: ComboSource.DEFAULT })
     await api.discard()
-    expect(await api.getCombo(5)).toMatchObject({ keyPositions: [1, 2], source: ComboSource.RUNTIME })
-    expect(await api.getCombo(0)).toMatchObject({ keyPositions: [5, 6], source: ComboSource.OVERRIDDEN })
+    expect(await slot(api, 5)).toMatchObject({ keyPositions: [1, 2], source: ComboSource.RUNTIME })
+    expect(await slot(api, 0)).toMatchObject({ keyPositions: [5, 6], source: ComboSource.OVERRIDDEN })
   })
 
   it('lists a record it cannot read as a free slot, which a write or a reset clears', async () => {
@@ -121,9 +119,9 @@ describe('RuntimeComboApi against the fake', () => {
     expect(isEmptyCombo(slots[6])).toBe(true)
     await expect(api.setComboName(6, 'jk')).rejects.toThrow('-74')
     await api.setCombo(6, config())
-    expect(await api.getCombo(6)).toMatchObject({ keyPositions: [1, 2], source: ComboSource.RUNTIME })
+    expect(await slot(api, 6)).toMatchObject({ keyPositions: [1, 2], source: ComboSource.RUNTIME })
     await api.resetCombo(7)
-    expect(await api.getCombo(7)).toBeNull()
+    expect(await slot(api, 7)).toBeNull()
     expect(await api.save()).toBe(2)
   })
 
@@ -155,7 +153,7 @@ describe('RuntimeComboApi against the fake', () => {
     await expect(api.setCombo(5, config({ timeoutMs: 70000 }))).rejects.toThrow('0 to 65535')
     await expect(api.setComboName(5, 'x'.repeat(64))).rejects.toThrow('at most 63 bytes')
     await expect(api.setTimeoutMs(0)).rejects.toThrow('1 to 65535')
-    expect(await api.getCombo(5)).toBeNull()
+    expect(await slot(api, 5)).toBeNull()
   })
 
   it('reports what the firmware refuses', async () => {
@@ -163,6 +161,6 @@ describe('RuntimeComboApi against the fake', () => {
     await expect(api.setCombo(8, config())).rejects.toThrow('Runtime combo request failed: -22')
     await expect(api.setCombo(4, config({ binding: { behaviorId: 99, param1: 0, param2: 0 } }))).rejects.toThrow('failed: -19')
     await expect(api.deleteCombo(6)).rejects.toThrow('failed: -2')
-    expect(await api.getCombo(6)).toBeNull()
+    expect(await slot(api, 6)).toBeNull()
   })
 })

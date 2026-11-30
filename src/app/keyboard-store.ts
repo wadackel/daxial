@@ -3,11 +3,13 @@ import { encoderSettingsApi, type KeyboardModel, loadEncoders, loadKeyboard } fr
 import { DeviceSession } from '../device/session'
 import { BehaviorBindingSchema, type Keymap, KeymapSchema } from '../gen/keymap_pb.js'
 import { type BindingEdit, type BindingValue, sameBinding } from '../keymap/params'
+import { ClosedError } from '../rpc/client'
 import { ConnectCancelled, type Transport } from '../rpc/transport'
 import { DAX_ENCODER_IDENTIFIER, type EncoderBinding, type EncoderTurn, resetEncoderBinding, writeEncoderBinding } from '../subsystems/dax-encoder'
 import type { DaxSettingsApi } from '../subsystems/dax-settings'
 import type { MacroList } from '../subsystems/dax-macro'
 import { answerOf, FEATURE_CHANGES, FEATURE_RELEASE, forgetReads, listenToSharedReads, macroList, type SharedAnswers, type SharedRead, sharedReadsOf } from './features'
+import { settle } from './settle'
 
 export interface ConnectedKeyboard extends KeyboardModel {
   /** No hardware is behind it: the keyboard lives in this page and a reload loses it. */
@@ -21,8 +23,11 @@ export interface ConnectedKeyboard extends KeyboardModel {
    * keyboard found with unsaved edits does not say which they are.
    */
   savedKeymap: Keymap | null
-  /** The macros by slot, so a key that plays one can show its name. Empty without runtime macros. */
-  macros: MacroName[]
+  /**
+   * The macros by slot, so a key that plays one can show its name. Empty without runtime macros; null
+   * when the keyboard would not list them, and a key that plays one shows its number.
+   */
+  macros: MacroName[] | null
 }
 
 export interface MacroName {
@@ -32,15 +37,21 @@ export interface MacroName {
 
 const macroNames = (list: MacroList | undefined): MacroName[] => list?.macros.map(({ slot, name }) => ({ slot, name })) ?? []
 
-const sameMacros = (a: readonly MacroName[], b: readonly MacroName[]) =>
-  a.length === b.length && a.every((each, index) => each.slot === b[index].slot && each.name === b[index].name)
+const sameMacros = (a: readonly MacroName[] | null, b: readonly MacroName[]) =>
+  a !== null && a.length === b.length && a.every((each, index) => each.slot === b[index].slot && each.name === b[index].name)
 
 /**
  * Every shared read the keyboard can answer, one at a time. A read that fails leaves the answer
- * before it, as a screen's failed read leaves its data: a keyboard that will not list a feature still connects.
+ * before it, as a screen's failed read leaves its data: a keyboard that will not list a feature still
+ * connects. Resolves with the failures, by read.
  */
-const readShared = async (session: DeviceSession): Promise<void> => {
-  for (const read of sharedReadsOf(session)) await read(session).catch(() => undefined)
+const readShared = async (session: DeviceSession): Promise<Map<SharedRead<unknown>, unknown>> => {
+  const failures = new Map<SharedRead<unknown>, unknown>()
+  for (const read of sharedReadsOf(session)) {
+    const answer = await settle(read(session))
+    if (!answer.ok) failures.set(read, answer.error)
+  }
+  return failures
 }
 
 export interface StoreState {
@@ -65,6 +76,8 @@ export interface StoreState {
   /** A request to the keyboard is in flight. */
   busy: boolean
   error: string | null
+  /** The error on show is a `ReadBackError`: what was asked went through, and only reading it back failed. */
+  readBack: boolean
 }
 
 const DISCONNECTED: StoreState = {
@@ -77,6 +90,7 @@ const DISCONNECTED: StoreState = {
   shared: new Map(),
   busy: false,
   error: null,
+  readBack: false,
 }
 
 /** A keyboard that has stopped answering must not hold a disconnect for the client's whole timeout. */
@@ -103,6 +117,33 @@ const namesOf = (keymap: Keymap) => new Map(keymap.layers.map((layer) => [layer.
 
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error))
 
+/** A read after a write failed: what the store keeps is left as it was, so it may not be what the keyboard holds now. */
+const notReadBack = (error: unknown) => `the keyboard would not read it back, so some screens may be out of date. ${message(error)}`
+
+/** What was asked went through; only reading it back failed. Nothing was refused, so a Save may follow. */
+export class ReadBackError extends Error {
+  constructor(text: string) {
+    super(text)
+    this.name = 'ReadBackError'
+  }
+}
+
+/**
+ * Runs `work`, then reads back, whether `work` went through or not. A refusal is thrown with a failed
+ * read back added to it; otherwise resolves with the read back's failure, or null.
+ */
+async function readingBack(work: () => Promise<void>, readBack: () => Promise<unknown>): Promise<unknown> {
+  const done = await settle(work())
+  const unread = await readBack()
+  if (done.ok) return unread
+  if (unread === null) throw done.error
+  throw refusedAndNotReadBack(done.error, unread)
+}
+
+/** A refusal, with the read back that followed it failing too. */
+const refusedAndNotReadBack = (refusal: unknown, unread: unknown) =>
+  new Error(`${message(refusal)} The keyboard would not read it back either, so some screens may be out of date. ${message(unread)}`)
+
 /**
  * The single owner of the connection and of what the screens show. Every
  * change goes to the keyboard first; the state only ever reflects what the
@@ -117,6 +158,8 @@ export class KeyboardStore {
   private queue: Promise<void> = Promise.resolve()
   /** The error on show came from a read, so the next read may replace it. */
   private errorFromRead = false
+  /** The banner a connect put up for a macro list the keyboard would not give, until the names arrive. */
+  private unlistedMacros: string | null = null
   // The firmware does not count a renamed layer as unsaved and does not undo it on discard, so the
   // names as last known saved are kept here to answer both.
   private savedLayerNames = new Map<number, string>()
@@ -157,14 +200,19 @@ export class KeyboardStore {
       })
       const model = await loadKeyboard(opened)
       const unsaved = await opened.studio.checkUnsavedChanges()
-      await readShared(opened)
+      const failures = await readShared(opened)
+      // A connection that ended while the keyboard was read is no keyboard that would not list something.
+      if (opened.client.closed) throw new ClosedError()
       if (generation !== this.generation) {
         await opened.close()
         return
       }
       this.session = opened
       this.savedLayerNames = namesOf(model.keymap)
-      this.update({ phase: 'connected', keyboard: { ...model, simulated: transport.simulated === true, unsaved, savedKeymap: unsaved ? null : model.keymap, macros: macroNames(answerOf(early, macroList)), subsystems: opened.subsystemIdentifiers }, shared: early })
+      const unlisted = failures.has(macroList) && !answerOf(early, macroList)
+      this.unlistedMacros = unlisted ? `The keyboard would not list its macros, so a key that plays one shows its number. ${message(failures.get(macroList))}` : null
+      const macros = unlisted ? null : macroNames(answerOf(early, macroList))
+      this.update({ phase: 'connected', keyboard: { ...model, simulated: transport.simulated === true, unsaved, savedKeymap: unsaved ? null : model.keymap, macros, subsystems: opened.subsystemIdentifiers }, shared: early, error: this.unlistedMacros })
     } catch (error) {
       await session?.close()
       if (generation === this.generation) this.reset(error instanceof ConnectCancelled ? null : message(error))
@@ -183,7 +231,7 @@ export class KeyboardStore {
   }
 
   dismissError(): void {
-    this.update({ error: null })
+    this.update({ error: null, readBack: false })
   }
 
   /** Takes effect on the keyboard at once, in RAM; `saveChanges` makes it survive a power cycle. */
@@ -222,8 +270,9 @@ export class KeyboardStore {
         }
       } catch (error) {
         // Some keys may have been written before the one that failed: show what the keyboard has.
-        const read = await session.studio.getKeymap().catch(() => null)
-        if (read) await this.patchKeymap(session, read)
+        const read = await settle(session.studio.getKeymap())
+        if (!read.ok) throw refusedAndNotReadBack(error, read.error)
+        await this.patchKeymap(session, read.value)
         throw error
       }
       await this.patchKeymap(session, keymap)
@@ -237,8 +286,9 @@ export class KeyboardStore {
         await session.studio.setLayerName(layerId, name, keyboard.keymap.maxLayerNameLength)
       } catch (error) {
         // The keyboard may have taken the name and only its answer was lost: show what it has.
-        const read = await session.studio.getKeymap().catch(() => null)
-        if (read) await this.patchKeymap(session, read)
+        const read = await settle(session.studio.getKeymap())
+        if (!read.ok) throw refusedAndNotReadBack(error, read.error)
+        await this.patchKeymap(session, read.value)
         throw error
       }
       await this.patchKeymap(session, await session.studio.getKeymap())
@@ -306,11 +356,11 @@ export class KeyboardStore {
       this.patchKeyboard({ savedKeymap: keyboard.keymap })
       // Only what this visit edited: a save also fixes a feature's current values in flash, where
       // they would outlive a later change to the firmware's defaults.
-      try {
-        await this.settleFeatures([...this.pendingParts.keys()], (changes) => changes.save(session))
-      } finally {
-        await this.rereadKept(session)
-      }
+      const unread = await readingBack(
+        () => this.settleFeatures([...this.pendingParts.keys()], (changes) => changes.save(session)),
+        () => this.rereadKept(session),
+      )
+      if (unread !== null) throw new ReadBackError(`Saved, but ${notReadBack(unread)}`)
     })
   }
 
@@ -329,16 +379,16 @@ export class KeyboardStore {
       this.patchKeyboard({ savedKeymap: restored })
       // Every feature the keyboard has: edits left by an earlier visit are still on it, and the
       // firmware does not tell whether trackball or combo edits are waiting.
-      try {
-        await this.settleFeatures(keyboard.subsystems, (changes) => changes.discard(session))
-      } finally {
-        await this.rereadKept(session)
-      }
+      const unread = await readingBack(
+        () => this.settleFeatures(keyboard.subsystems, (changes) => changes.discard(session)),
+        () => this.rereadKept(session),
+      )
+      const notBack = unread === null ? '' : `Discarded, but ${notReadBack(unread)}`
       if (stuck.length > 0) {
-        throw new Error(
-          `The firmware cannot clear a layer name once set, so ${stuck.join(', ')} stays until you save it or restart the keyboard.`,
-        )
+        const kept = `The firmware cannot clear a layer name once set, so ${stuck.join(', ')} stays until you save it or restart the keyboard.`
+        throw new Error([kept, notBack].filter(Boolean).join(' '))
       }
+      if (unread !== null) throw new ReadBackError(notBack)
     })
   }
 
@@ -369,12 +419,16 @@ export class KeyboardStore {
       const api = encoderSettingsApi(session)
       const layerCount = keyboard.encoders?.[0]?.layers.length
       if (!api || !layerCount) throw new Error('This keyboard has no runtime encoder bindings.')
-      try {
-        if (await change(api, layerCount, keyboard)) this.markPending(DAX_ENCODER_IDENTIFIER)
-      } finally {
-        // Refused or not: the screen shows what the keyboard holds.
-        await this.rereadEncoders(session)
-      }
+      // Refused or not: the screen shows what the keyboard holds.
+      let wrote = false
+      const unread = await readingBack(
+        async () => {
+          wrote = await change(api, layerCount, keyboard)
+          if (wrote) this.markPending(DAX_ENCODER_IDENTIFIER)
+        },
+        () => this.rereadEncoders(session),
+      )
+      if (unread !== null) throw new ReadBackError(`${wrote ? 'Applied, but' : 'Nothing changed, but'} ${notReadBack(unread)}`)
     })
   }
 
@@ -382,16 +436,21 @@ export class KeyboardStore {
    * The revision a save or discard bumps makes each screen read its own data again, not what the
    * store keeps for every screen: the encoders and the answers of the shared reads.
    */
-  private async rereadKept(session: DeviceSession): Promise<void> {
-    await this.rereadEncoders(session)
-    await readShared(session)
+  private async rereadKept(session: DeviceSession): Promise<unknown> {
+    const encoders = await this.rereadEncoders(session)
+    const [shared] = (await readShared(session)).values()
+    return encoders ?? shared ?? null
   }
 
-  /** The encoders are part of the keyboard the store keeps, so a feature's settle does not reach them. */
-  private async rereadEncoders(session: DeviceSession): Promise<void> {
-    if (!this.state.keyboard?.encoders) return
-    const encoders = await loadEncoders(session).catch(() => undefined)
-    if (encoders && this.session === session) this.patchKeyboard({ encoders })
+  /**
+   * The encoders are part of the keyboard the store keeps, so a feature's settle does not reach them.
+   * Resolves with the failure, or null; a failed read leaves the encoders as they were.
+   */
+  private async rereadEncoders(session: DeviceSession): Promise<unknown> {
+    if (!this.state.keyboard?.encoders) return null
+    const encoders = await settle(loadEncoders(session))
+    if (encoders.ok && this.session === session) this.patchKeyboard({ encoders: encoders.value })
+    return encoders.ok ? null : encoders.error
   }
 
   /** Whichever screen's read it answers: what the others show can then never lag behind it. */
@@ -400,6 +459,11 @@ export class KeyboardStore {
     const { keyboard } = this.state
     const macros = read === macroList ? macroNames(answerOf(shared, macroList)) : null
     this.update(keyboard && macros && !sameMacros(keyboard.macros, macros) ? { shared, keyboard: { ...keyboard, macros } } : { shared })
+    if (macros && this.unlistedMacros !== null) {
+      // The keys show names again, so the banner that said they show numbers is no longer true.
+      if (this.state.error === this.unlistedMacros) this.update({ error: null, readBack: false })
+      this.unlistedMacros = null
+    }
   }
 
   /** Operations run one at a time, each against the state the previous one left. */
@@ -411,14 +475,14 @@ export class KeyboardStore {
       // What the screens read before a write says nothing about the keyboard after it.
       if (!readOnly) forgetReads(session)
       const clears = !readOnly || this.errorFromRead
-      this.update(clears ? { busy: true, error: null } : { busy: true })
+      this.update(clears ? { busy: true, error: null, readBack: false } : { busy: true })
       if (clears) this.errorFromRead = false
       try {
         await operation(session, keyboard)
       } catch (error) {
         if (this.session !== session) return
         this.errorFromRead = readOnly
-        this.update({ error: message(error) })
+        this.update({ error: message(error), readBack: error instanceof ReadBackError })
       } finally {
         if (this.session === session) this.update({ busy: false })
       }
@@ -439,6 +503,7 @@ export class KeyboardStore {
   private reset(error: string | null): void {
     this.pendingParts.clear()
     this.errorFromRead = false
+    this.unlistedMacros = null
     this.update({ ...DISCONNECTED, error })
   }
 

@@ -1,3 +1,4 @@
+import { ErrorConditions } from '../gen/meta_pb.js'
 import { MetaError, RpcClient, type RpcClientOptions } from '../rpc/client'
 import { StudioApi } from '../rpc/studio'
 import type { Transport } from '../rpc/transport'
@@ -39,9 +40,9 @@ export class DeviceSession {
     try {
       const studio = new StudioApi(client)
       const info = await studio.getDeviceInfo()
-      // Stock ZMK has no custom subsystems and refuses the request; any other failure is a real one.
-      const subsystems = await studio.listCustomSubsystems().catch((error) => {
-        if (error instanceof MetaError) return []
+      // Stock ZMK has no custom subsystems and answers that it has no handler; any other failure is a real one.
+      const subsystems = await studio.listCustomSubsystems().catch((error: unknown) => {
+        if (error instanceof MetaError && error.condition === ErrorConditions.RPC_NOT_FOUND) return []
         throw error
       })
       const indexes = new Map(subsystems.map((subsystem) => [subsystem.identifier, subsystem.index]))

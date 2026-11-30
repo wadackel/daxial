@@ -7,6 +7,8 @@ import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import { type Request as ComboRequest, RequestSchema as ComboRequestSchema, ResponseSchema as ComboResponseSchema } from '../gen/dax/combo/combo_pb.js'
+import { RequestSchema as MacroRequestSchema, ResponseSchema as MacroResponseSchema } from '../gen/dax/macro/macro_pb.js'
+import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
 import { RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
 import { createFakeRuntimeCombo, dax6ComboDefaults } from '../subsystems/runtime-combo-fake'
@@ -93,6 +95,66 @@ describe('macros by name', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Runtime Macro')
     await keys().findByRole('button', { name: 'Key 1: No macro, Macro' })
     expect(screen.getByText(/Nothing plays here yet/)).toBeDefined()
+  })
+
+  it('shows a macro by its number, and says why, when the keyboard will not list its macros', async () => {
+    const refusal = toBinary(MacroResponseSchema, create(MacroResponseSchema, { responseType: { case: 'error', value: { message: 'Busy' } } }))
+    const refusingList = (subsystem: FakeSubsystem): FakeSubsystem =>
+      subsystem.identifier !== DAX_MACRO_IDENTIFIER
+        ? subsystem
+        : { ...subsystem, handle: (payload, notify) => (fromBinary(MacroRequestSchema, payload).requestType.case === 'listMacros' ? refusal : subsystem.handle(payload, notify)) }
+    const seed = fromSnapshot(snapshot as DeviceSnapshot)
+    const user = userEvent.setup()
+    render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(seed, defaultFakeSubsystems(seed).map(refusingList)) }]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await screen.findByRole('heading', { name: 'dax6' })
+    expect(screen.getByText(/The keyboard would not list its macros, so a key that plays one shows its number\. Macro request failed: Busy/)).toBeDefined()
+
+    await user.click(key('Key 1: Q'))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Runtime Macro')
+    await keys().findByRole('button', { name: 'Key 1: 0, Macro' })
+    expect(screen.queryByText(/Nothing plays here yet/)).toBeNull()
+  })
+
+  it('leaves after Save and disconnect when the save went through and only reading back failed', async () => {
+    const refusal = toBinary(MacroResponseSchema, create(MacroResponseSchema, { responseType: { case: 'error', value: { message: 'Busy' } } }))
+    let refusing = false
+    const refusingList = (subsystem: FakeSubsystem): FakeSubsystem =>
+      subsystem.identifier !== DAX_MACRO_IDENTIFIER
+        ? subsystem
+        : { ...subsystem, handle: (payload, notify) => (refusing && fromBinary(MacroRequestSchema, payload).requestType.case === 'listMacros' ? refusal : subsystem.handle(payload, notify)) }
+    const seed = fromSnapshot(snapshot as DeviceSnapshot)
+    const user = userEvent.setup()
+    render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(seed, defaultFakeSubsystems(seed).map(refusingList)) }]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await screen.findByRole('heading', { name: 'dax6' })
+    await user.click(key('Key 1: Q'))
+    await user.keyboard('z')
+    await screen.findByText('Unsaved changes')
+
+    refusing = true
+    await user.keyboard('{Meta>}k{/Meta}')
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'disconn{Enter}')
+    await user.click(screen.getByRole('button', { name: 'Save and disconnect' }))
+    expect(await screen.findByRole('button', { name: /Fake keyboard/ })).toBeDefined()
+  })
+
+  it('does not say nothing plays a macro when the keyboard will not list its combos', async () => {
+    const refusal = toBinary(ComboResponseSchema, create(ComboResponseSchema, { responseType: { case: 'error', value: { message: 'Busy' } } }))
+    const refusingList = (subsystem: FakeSubsystem): FakeSubsystem =>
+      subsystem.identifier !== RUNTIME_COMBO_IDENTIFIER
+        ? subsystem
+        : { ...subsystem, handle: (payload, notify) => (fromBinary(ComboRequestSchema, payload).requestType.case === 'listCombos' ? refusal : subsystem.handle(payload, notify)) }
+    const seed = fromSnapshot(snapshot as DeviceSnapshot)
+    const user = userEvent.setup()
+    render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(seed, defaultFakeSubsystems(seed).map(refusingList)) }]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await screen.findByRole('heading', { name: 'dax6' })
+    await user.click(screen.getByRole('tab', { name: 'Macros' }))
+    await user.type(await screen.findByRole('textbox', { name: 'New macro' }), 'lonely{Enter}')
+    await screen.findByRole('main', { name: 'Macro lonely' })
+    expect(await screen.findByText(/The keyboard would not list its combos, so what else plays it is not known\./)).toBeDefined()
+    expect(screen.queryByText('Nothing plays it yet.')).toBeNull()
   })
 })
 

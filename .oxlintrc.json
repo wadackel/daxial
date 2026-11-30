@@ -28,6 +28,10 @@
     {
       "files": ["src/ui/use-device-data.ts", "**/*.test.ts", "**/*.test.tsx"],
       "rules": { "no-restricted-properties": "off" }
+    },
+    {
+      "files": ["src/**"],
+      "rules": { "daxial/no-empty-on-failure": "error" }
     }
   ]
 }

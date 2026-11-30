@@ -24,7 +24,7 @@ interface CommonProps {
   behaviors: GetBehaviorDetailsResponse[]
   layers: LayerLabel[]
   /** The macros a key can play, by slot. Without it a macro is picked by its number. */
-  macros?: MacroName[]
+  macros?: MacroName[] | null
   disabled?: boolean
 }
 
@@ -58,7 +58,7 @@ function DescribedParam(props: {
   descriptors: ParamDescriptor[]
   values: number[]
   layers: LayerLabel[]
-  macros?: MacroName[]
+  macros?: MacroName[] | null
   disabled?: boolean
   onChange: (edit: NumberEdit) => void
 }) {

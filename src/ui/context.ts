@@ -19,7 +19,7 @@ export interface Jump {
 export const describeContext = (keyboard: ConnectedKeyboard): DescribeContext => ({
   behaviors: new Map(keyboard.behaviors.map((behavior) => [behavior.id, behavior])),
   layers: layerLabels(keyboard),
-  macros: new Map(keyboard.macros.map((macro) => [macro.slot, macro.name])),
+  macros: keyboard.macros ? new Map(keyboard.macros.map((macro) => [macro.slot, macro.name])) : undefined,
 })
 
 /** Keys by their legends on the first layer, which is how a combo's keys are named wherever it is listed. */

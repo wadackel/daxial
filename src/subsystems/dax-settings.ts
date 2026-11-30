@@ -1,6 +1,5 @@
-import { create, fromBinary, type MessageInitShape, toBinary } from '@bufbuild/protobuf'
 import * as settings from '../gen/dax/settings/settings_pb.js'
-import { type SubsystemChannel, SubsystemError } from './channel'
+import { type OneofCall, oneofCaller, type SubsystemChannel, SubsystemError } from './channel'
 
 /** The typed settings of every dax feature, by owner (the feature's subsystem identifier) and key. */
 export const DAX_SETTINGS_IDENTIFIER = 'dax_settings'
@@ -55,9 +54,6 @@ export const decodeInt32 = (bytes: Uint8Array | null): number | null =>
 
 /** Null for anything that is not one byte. */
 export const decodeBool = (bytes: Uint8Array | null): boolean | null => (bytes?.length === 1 ? bytes[0] !== 0 : null)
-
-type RequestType = NonNullable<MessageInitShape<typeof settings.RequestSchema>['requestType']>
-
 const fail = (reason: string) => new SubsystemError(DAX_SETTINGS_IDENTIFIER, PREFIX, reason)
 
 /** The firmware never holds more; the bound only stops a keyboard that pages forever. */
@@ -65,18 +61,24 @@ const MAX_SETTINGS = 1024
 
 /** Writes and resets go to RAM; `save` and `discard` cover every setting of one owner. */
 export class DaxSettingsApi {
-  private readonly channel: SubsystemChannel
+  private readonly call: OneofCall<settings.Request, settings.Response>
   constructor(channel: SubsystemChannel) {
-    this.channel = channel
+    this.call = oneofCaller({
+      channel,
+      subsystem: DAX_SETTINGS_IDENTIFIER,
+      prefix: PREFIX,
+      request: settings.RequestSchema,
+      response: settings.ResponseSchema,
+      refusal: ({ code, message }) => new DaxSettingsError(code, message),
+    })
   }
 
   /** Every slot of every setting the owner has, in the order the keyboard keeps them. */
   async list(owner: string): Promise<DaxSetting[]> {
     const listed: DaxSetting[] = []
     for (;;) {
-      const page = await this.call({ case: 'list', value: { owner, offset: listed.length } })
-      if (page.case !== 'list') throw fail(`unexpected response ${page.case}`)
-      for (const setting of page.value.settings) {
+      const page = await this.call({ case: 'list', value: { owner, offset: listed.length } }, 'list')
+      for (const setting of page.settings) {
         listed.push({
           key: setting.key,
           slot: setting.slot,
@@ -91,41 +93,27 @@ export class DaxSettingsApi {
           unreadable: setting.unreadable,
         })
       }
-      if (listed.length >= page.value.total) return listed
-      if (page.value.settings.length === 0 || listed.length > MAX_SETTINGS) throw fail('the keyboard listed fewer settings than it counted')
+      if (listed.length >= page.total) return listed
+      if (page.settings.length === 0 || listed.length > MAX_SETTINGS) throw fail('the keyboard listed fewer settings than it counted')
     }
   }
 
   async write(owner: string, key: string, slot: number, value: Uint8Array): Promise<void> {
-    await this.call({ case: 'write', value: { owner, key, slot, value } })
+    await this.call({ case: 'write', value: { owner, key, slot, value } }, 'status')
   }
 
   /** Forgets what was written, so the default shows again. Discard brings back what was saved. */
   async reset(owner: string, key: string, slot: number): Promise<void> {
-    await this.call({ case: 'reset', value: { owner, key, slot } })
+    await this.call({ case: 'reset', value: { owner, key, slot } }, 'status')
   }
 
   /** How many slots it wrote. */
   async save(owner: string): Promise<number> {
-    return this.status(await this.call({ case: 'save', value: { owner } }))
+    return (await this.call({ case: 'save', value: { owner } }, 'status')).affectedCount
   }
 
   /** How many slots it put back. */
   async discard(owner: string): Promise<number> {
-    return this.status(await this.call({ case: 'discard', value: { owner } }))
-  }
-
-  private status(answer: settings.Response['responseType']): number {
-    if (answer.case !== 'status') throw fail(`unexpected response ${answer.case}`)
-    return answer.value.affectedCount
-  }
-
-  /** Not `oneofCaller`: it carries only the refusal's sentence, and a caller here needs its code. */
-  private async call(requestType: RequestType): Promise<settings.Response['responseType']> {
-    const request = create(settings.RequestSchema, { requestType })
-    const reply = await this.channel.call(toBinary(settings.RequestSchema, request))
-    const { responseType } = fromBinary(settings.ResponseSchema, reply)
-    if (responseType.case === 'error') throw new DaxSettingsError(responseType.value.code, responseType.value.message)
-    return responseType
+    return (await this.call({ case: 'discard', value: { owner } }, 'status')).affectedCount
   }
 }

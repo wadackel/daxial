@@ -102,7 +102,7 @@ export class RpcClient {
 
   call(body: RequestBody): Promise<ResponseBody> {
     const run = this.queue.then(() => this.exchange(body))
-    this.queue = run.catch(() => undefined)
+    this.queue = Promise.allSettled([run])
     return run
   }
 

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { macroApi as api, comboSlots, gestureConfig, macroList } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
+import { settle } from '../app/settle'
 import type { DeviceSession } from '../device/session'
 import { bindingPhrase, type DescribeContext } from '../keymap/describe'
 import { type BindingValue, isMacroSlot, normalizeBinding, paramEditors } from '../keymap/params'
@@ -247,9 +248,13 @@ const ARROWS: Record<GestureDirection, string> = { up: '↑', down: '↓', left:
 
 /** What else can play a macro besides a key. A feature the keyboard has but will not list is named in `unread`: what plays a macro there is unknown. */
 const loadOtherUsers = async (session: DeviceSession) => {
-  const combos = session.subsystem(RUNTIME_COMBO_IDENTIFIER) ? await comboSlots(session).catch(() => undefined) : null
-  const gestures = session.subsystem(DAX_GESTURE_IDENTIFIER) ? await gestureConfig(session).catch(() => undefined) : null
-  return { combos, gestures, unread: [combos === undefined ? 'combos' : '', gestures === undefined ? 'gestures' : ''].filter(Boolean) }
+  const combos = session.subsystem(RUNTIME_COMBO_IDENTIFIER) ? await settle(comboSlots(session)) : null
+  const gestures = session.subsystem(DAX_GESTURE_IDENTIFIER) ? await settle(gestureConfig(session)) : null
+  return {
+    combos: combos?.ok ? combos.value : null,
+    gestures: gestures?.ok ? gestures.value : null,
+    unread: [combos?.ok === false ? 'combos' : '', gestures?.ok === false ? 'gestures' : ''].filter(Boolean),
+  }
 }
 
 export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
@@ -411,6 +416,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
     const also = otherUsers(macroSlot)
     // The combos and gestures arrive seconds after the macros on a real keyboard.
     if (!others) return `${where === '' ? '' : `Keys that play it: ${where}. `}Reading what else plays it…`
+    if (others.unread.length) return `${where === '' ? '' : `Keys that play it: ${where}. `}The keyboard would not list its ${others.unread.join(' and ')}, so what else plays it is not known.`
     if (where === '' && also.length === 0) return 'Nothing plays it yet.'
     return [where === '' ? '' : `Keys that play it: ${where}.`, also.length === 0 ? '' : `${where === '' ? 'Played' : 'Also played'} by ${also.join(', ')}.`].filter(Boolean).join(' ')
   }

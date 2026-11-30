@@ -3,6 +3,8 @@
  * mistake that shipped before, and its message names what to use instead.
  */
 
+import { noEmptyOnFailure } from './lint-no-empty-on-failure.js'
+
 interface AstNode {
   type: string
   parent?: AstNode | null
@@ -138,5 +140,6 @@ export default {
     'reset-is-reset-button': resetIsResetButton,
     'save-and-discard-through-workspace': saveAndDiscardThroughWorkspace,
     'behavior-switched-by-switch-binding': behaviorSwitchedBySwitchBinding,
+    'no-empty-on-failure': noEmptyOnFailure,
   },
 }

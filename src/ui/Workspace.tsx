@@ -150,7 +150,8 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   const saveAndDisconnect = async () => {
     const saved = await save()
     setOverlay(null)
-    if (saved && store.getState().error === null) await store.disconnect()
+    const { error, readBack } = store.getState()
+    if (saved && (error === null || readBack)) await store.disconnect()
   }
   const step = (by: number) => setTab(tabs[(tabs.indexOf(tab) + by + tabs.length) % tabs.length])
 
@@ -178,8 +179,8 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
         // A write the keyboard refused must stay on show, not be followed by "saved". An error that
         // was already up is another matter. A write queued just now, or one still on its way (Enter
         // applies a field in place), cleared the error as it started, so a refusal shows as a change.
-        const { error } = store.getState()
-        const refused = error !== null && (queued !== before || error !== shown)
+        const { error, readBack } = store.getState()
+        const refused = error !== null && !readBack && (queued !== before || error !== shown)
         if (!refused) void save()
       })
     } else if (command && event.shiftKey && key === 'z') {
@@ -253,7 +254,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
         ? [{ id: `combo-${slot}`, group: 'Go to', label: cleanName(combo.name) || 'Unnamed', detail: `Combo · ${comboKeys(combo.keyPositions)}`, run: () => show('Combos', slot) }]
         : [],
     ),
-    ...(tabs.includes('Macros') ? keyboard.macros : []).map((macro) => ({ id: `macro-${macro.slot}`, group: 'Go to', label: macro.name, detail: 'Macro', run: () => show('Macros', macro.slot) })),
+    ...((tabs.includes('Macros') && keyboard.macros) || []).map((macro) => ({ id: `macro-${macro.slot}`, group: 'Go to', label: macro.name, detail: 'Macro', run: () => show('Macros', macro.slot) })),
     ...(tabs.includes('Gestures') ? namedSets : []).map((set) => ({ id: `set-${set.index}`, group: 'Go to', label: nodeLabel(set.name), detail: 'Gesture set', run: () => show('Gestures', set.index) })),
     ...(canSave
       ? [

@@ -1,11 +1,16 @@
 import { describe, expect, it, vi } from 'vitest'
+import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import type { BindingValue } from '../keymap/params'
 import { StudioApi } from '../rpc/studio'
 import { ConnectCancelled } from '../rpc/transport'
 import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
+import * as macro from '../gen/dax/macro/macro_pb.js'
+import * as settings from '../gen/dax/settings/settings_pb.js'
+import { DAX_SETTINGS_IDENTIFIER } from '../subsystems/dax-settings'
 import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
+import { defaultFakeSubsystems } from '../subsystems/fakes'
 import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { RUNTIME_COMBO_IDENTIFIER, isEmptyCombo } from '../subsystems/runtime-combo'
@@ -187,6 +192,106 @@ describe('KeyboardStore', () => {
     release()
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(store.getState().shared.size).toBe(0)
+  })
+
+  it('keeps the last macro names when they cannot be read again after Discard, and says they may be stale', async () => {
+    const refusal = toBinary(macro.ResponseSchema, create(macro.ResponseSchema, { responseType: { case: 'error', value: { message: 'Busy' } } }))
+    let refusing = false
+    const subsystems = defaultFakeSubsystems(seed()).map((subsystem) =>
+      subsystem.identifier !== DAX_MACRO_IDENTIFIER
+        ? subsystem
+        : { ...subsystem, handle: (payload: Uint8Array, notify: (payload: Uint8Array) => void) => (refusing && fromBinary(macro.RequestSchema, payload).requestType.case === 'listMacros' ? refusal : subsystem.handle(payload, notify)) },
+    )
+    const store = new KeyboardStore()
+    await store.connect(async () => createFakeKeyboard(seed(), subsystems))
+    const created = (await store.use((session) => macroApi(session).createMacro('zed')))!
+    await store.read(macroList)
+    expect(store.getState().keyboard!.macros).toEqual([{ slot: created, name: 'zed' }])
+
+    refusing = true
+    await store.discardChanges()
+    expect(store.getState().keyboard!.macros).toEqual([{ slot: created, name: 'zed' }])
+    expect(store.getState()).toMatchObject({ error: 'Discarded, but the keyboard would not read it back, so some screens may be out of date. Macro request failed: Busy', readBack: true })
+  })
+
+  it('says a save went through when only reading back failed, and keeps that apart from a refusal', async () => {
+    const refusal = toBinary(macro.ResponseSchema, create(macro.ResponseSchema, { responseType: { case: 'error', value: { message: 'Busy' } } }))
+    let refusing = false
+    const subsystems = defaultFakeSubsystems(seed()).map((subsystem) =>
+      subsystem.identifier !== DAX_MACRO_IDENTIFIER
+        ? subsystem
+        : { ...subsystem, handle: (payload: Uint8Array, notify: (payload: Uint8Array) => void) => (refusing && fromBinary(macro.RequestSchema, payload).requestType.case === 'listMacros' ? refusal : subsystem.handle(payload, notify)) },
+    )
+    const store = new KeyboardStore()
+    await store.connect(async () => createFakeKeyboard(seed(), subsystems))
+    refusing = true
+    await store.saveChanges()
+    expect(store.getState()).toMatchObject({
+      error: 'Saved, but the keyboard would not read it back, so some screens may be out of date. Macro request failed: Busy',
+      readBack: true,
+      reconciled: true,
+    })
+  })
+
+  it('says an encoder binding was applied when only reading the encoders back failed', async () => {
+    const refusal = toBinary(settings.ResponseSchema, create(settings.ResponseSchema, { responseType: { case: 'error', value: { message: 'Busy' } } }))
+    let refusing = false
+    const subsystems = defaultFakeSubsystems(seed()).map((subsystem) => {
+      if (subsystem.identifier !== DAX_SETTINGS_IDENTIFIER) return subsystem
+      const refuses = (payload: Uint8Array) => {
+        const { requestType } = fromBinary(settings.RequestSchema, payload)
+        return refusing && requestType.case === 'list' && requestType.value.owner === DAX_ENCODER_IDENTIFIER
+      }
+      return { ...subsystem, handle: (payload: Uint8Array, notify: (payload: Uint8Array) => void) => (refuses(payload) ? refusal : subsystem.handle(payload, notify)) }
+    })
+    const store = new KeyboardStore()
+    await store.connect(async () => createFakeKeyboard(seed(), subsystems))
+    const [encoder] = store.getState().keyboard!.encoders!
+    const { layer } = encoder.layers[2]
+    refusing = true
+    await store.editEncoderBinding({ sensorIndex: encoder.sensor.index, layer, direction: 'cw' }, (before) => ({ ...before, tapMs: 40 }))
+    expect(store.getState()).toMatchObject({ error: expect.stringMatching(/^Applied, but the keyboard would not read it back/), readBack: true })
+    await store.editEncoderBinding({ sensorIndex: encoder.sensor.index, layer, direction: 'cw' }, (before) => before)
+    expect(store.getState()).toMatchObject({ error: expect.stringMatching(/^Nothing changed, but the keyboard would not read it back/), readBack: true })
+    expect(store.getState().pending.has(DAX_ENCODER_IDENTIFIER)).toBe(true)
+  })
+
+  it('does not connect to a keyboard whose connection ended while it was read', async () => {
+    const seeded = seed()
+    let transport: ReturnType<typeof createFakeKeyboard> | null = null
+    const subsystems = defaultFakeSubsystems(seeded).map((subsystem) =>
+      subsystem.identifier !== DAX_MACRO_IDENTIFIER
+        ? subsystem
+        : {
+            ...subsystem,
+            handle: (payload: Uint8Array, notify: (payload: Uint8Array) => void) => {
+              if (fromBinary(macro.RequestSchema, payload).requestType.case === 'listMacros') void transport?.close()
+              return subsystem.handle(payload, notify)
+            },
+          },
+    )
+    const store = new KeyboardStore()
+    await store.connect(async () => (transport = createFakeKeyboard(seeded, subsystems)))
+    expect(store.getState()).toMatchObject({ phase: 'disconnected', keyboard: null, error: expect.stringContaining('closed') })
+  })
+
+  it('connects without the macro names the keyboard would not list, says so, and takes that down once they arrive', async () => {
+    const refusal = toBinary(macro.ResponseSchema, create(macro.ResponseSchema, { responseType: { case: 'error', value: { message: 'Busy' } } }))
+    let refusing = true
+    const subsystems = defaultFakeSubsystems(seed()).map((subsystem) =>
+      subsystem.identifier !== DAX_MACRO_IDENTIFIER
+        ? subsystem
+        : { ...subsystem, handle: (payload: Uint8Array, notify: (payload: Uint8Array) => void) => (refusing && fromBinary(macro.RequestSchema, payload).requestType.case === 'listMacros' ? refusal : subsystem.handle(payload, notify)) },
+    )
+    const store = new KeyboardStore()
+    await store.connect(async () => createFakeKeyboard(seed(), subsystems))
+    expect(store.getState()).toMatchObject({ phase: 'connected', keyboard: { macros: null }, error: expect.stringContaining('would not list its macros') })
+
+    // As the macros screen reads the list once the keyboard gives it.
+    refusing = false
+    await store.read(macroList)
+    expect(store.getState().keyboard!.macros).toEqual([])
+    expect(store.getState().error).toBeNull()
   })
 
   it('drops the keyboard and says so when the connection ends on its own', async () => {

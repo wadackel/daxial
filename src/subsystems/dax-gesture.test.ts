@@ -14,8 +14,11 @@ const REFUSAL = toBinary(
   create(wire.ResponseSchema, { responseType: { case: 'error', value: { message: 'Failed to list' } } }),
 )
 
-/** From `refusedOffset` on, the keyboard refuses to list, as when a page is lost. */
-function connect(refusedOffset?: number) {
+/**
+ * From `refusedOffset` on, the keyboard refuses to list, as when a page is lost. The setting named
+ * `widened` is listed two bytes long, as by a firmware out of step with the app.
+ */
+function connect(refusedOffset?: number, widened?: string) {
   const { behaviors } = fromSnapshot(snapshot as DeviceSnapshot)
   const settings = createFakeDaxSettings([dax6GestureSettings(behaviors)])
   const gesture = createFakeDaxGesture(['down', 'left'])
@@ -24,7 +27,11 @@ function connect(refusedOffset?: number) {
     call: async (payload) => {
       const { requestType } = fromBinary(wire.RequestSchema, payload)
       if (refusedOffset !== undefined && requestType.case === 'list' && requestType.value.offset >= refusedOffset) return REFUSAL
-      return settings.handle(payload, () => undefined)
+      const answer = fromBinary(wire.ResponseSchema, settings.handle(payload, () => undefined))
+      if (answer.responseType.case === 'list') {
+        for (const setting of answer.responseType.value.settings) if (setting.key === widened) setting.value = Uint8Array.of(1, 0)
+      }
+      return toBinary(wire.ResponseSchema, answer)
     },
     onNotification: () => () => undefined,
   }
@@ -86,6 +93,14 @@ describe('DaxGestureApi against the fake', () => {
 
   it('fails to load when the keyboard refuses a later page, and does not show fewer gestures', async () => {
     await expect(connect(16).load()).rejects.toThrow('Failed to list')
+  })
+
+  it('does not offer a gesture slot it cannot read as a free one', async () => {
+    await expect(connect(undefined, 'gesture').load()).rejects.toThrow('a gesture slot holds 2 bytes that are no gesture this app can read')
+  })
+
+  it('does not take a switch it cannot read for one that is off', async () => {
+    await expect(connect(undefined, 'eager').load()).rejects.toThrow('eager is not on or off')
   })
 
   it('applies edits at once and reverts them, defaults included, on discard', async () => {

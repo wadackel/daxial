@@ -1,6 +1,6 @@
-import { create, fromBinary, type MessageInitShape, toBinary } from '@bufbuild/protobuf'
+import type { MessageInitShape } from '@bufbuild/protobuf'
 import * as macro from '../gen/dax/macro/macro_pb.js'
-import { type SubsystemChannel, SubsystemError } from './channel'
+import { type OneofCall, oneofCaller, type SubsystemChannel, SubsystemError } from './channel'
 
 export const DAX_MACRO_IDENTIFIER = 'dax_macro'
 
@@ -101,74 +101,75 @@ const checkStep = (step: MacroStepInit) => {
   }
 }
 
-type RequestType = NonNullable<MessageInitShape<typeof macro.RequestSchema>['requestType']>
-
 /**
  * Macros live in fixed slots, the number a key binding plays. Every change, creating, renaming and
  * deleting a macro included, is written to RAM, then persisted by `save` or reverted by `discard`.
  */
 export class DaxMacroApi {
-  private readonly channel: SubsystemChannel
+  private readonly call: OneofCall<macro.Request, macro.Response>
   constructor(channel: SubsystemChannel) {
-    this.channel = channel
+    this.call = oneofCaller({
+      channel,
+      subsystem: DAX_MACRO_IDENTIFIER,
+      prefix: PREFIX,
+      request: macro.RequestSchema,
+      response: macro.ResponseSchema,
+      refusal: ({ code, message }) => new DaxMacroError(code, message),
+    })
   }
 
   async listMacros(): Promise<MacroList> {
-    const response = await this.call({ case: 'listMacros', value: {} })
-    if (response.case !== 'listMacros') throw fail('the keyboard sent no macro list')
-    const { macros, maxMacroBytes, maxNameLength, slotCount } = response.value
+    const { macros, maxMacroBytes, maxNameLength, slotCount } = await this.call({ case: 'listMacros', value: {} }, 'listMacros')
     return { macros, maxMacroBytes, maxNameLength, slotCount }
   }
 
   async getMacro(slot: number): Promise<MacroDetail> {
-    const response = await this.call({ case: 'getMacro', value: { slot } })
-    if (response.case !== 'getMacro' || !response.value.macro) throw fail('the keyboard sent no macro')
-    return response.value.macro
+    const { macro: detail } = await this.call({ case: 'getMacro', value: { slot } }, 'getMacro')
+    if (!detail) throw fail('the keyboard sent no macro')
+    return detail
   }
 
   async getGlobalSettings(): Promise<MacroGlobalSettings> {
-    const response = await this.call({ case: 'getMacroGlobalSettings', value: {} })
-    if (response.case !== 'getMacroGlobalSettings' || !response.value.settings) {
-      throw fail('the keyboard sent no global settings')
-    }
-    return response.value.settings
+    const { settings } = await this.call({ case: 'getMacroGlobalSettings', value: {} }, 'getMacroGlobalSettings')
+    if (!settings) throw fail('the keyboard sent no global settings')
+    return settings
   }
 
   /** Resolves to the slot the keyboard gave the new macro. */
   async createMacro(name: string): Promise<number> {
     checkName(name)
-    return this.status(await this.call({ case: 'createMacro', value: { name } }))
+    return (await this.call({ case: 'createMacro', value: { name } }, 'status')).affectedCount
   }
 
   /** The macro keeps its slot, so whatever plays it keeps playing it. */
   async renameMacro(slot: number, name: string): Promise<void> {
     checkName(name)
-    await this.call({ case: 'renameMacro', value: { slot, name } })
+    await this.call({ case: 'renameMacro', value: { slot, name } }, 'status')
   }
 
   /** A macro that comes with the devicetree cannot be deleted, only reset. */
   async deleteMacro(slot: number): Promise<void> {
-    await this.call({ case: 'deleteMacro', value: { slot } })
+    await this.call({ case: 'deleteMacro', value: { slot } }, 'status')
   }
 
   /** Back to the slot's devicetree default, or to nothing. */
   async resetMacro(slot: number): Promise<void> {
-    await this.call({ case: 'resetMacro', value: { slot } })
+    await this.call({ case: 'resetMacro', value: { slot } }, 'status')
   }
 
   async setStep(slot: number, stepIndex: number, step: MacroStepInit): Promise<void> {
     checkStep(step)
-    await this.call({ case: 'setMacroStep', value: { slot, stepIndex, step } })
+    await this.call({ case: 'setMacroStep', value: { slot, stepIndex, step } }, 'status')
   }
 
   async appendStep(slot: number, step: MacroStepInit): Promise<void> {
     checkStep(step)
-    await this.call({ case: 'appendMacroStep', value: { slot, step } })
+    await this.call({ case: 'appendMacroStep', value: { slot, step } }, 'status')
   }
 
   /** Cuts the macro to its first `stepCount` steps. */
   async setStepCount(slot: number, stepCount: number): Promise<void> {
-    await this.call({ case: 'setMacroStepCount', value: { slot, stepCount } })
+    await this.call({ case: 'setMacroStepCount', value: { slot, stepCount } }, 'status')
   }
 
   /**
@@ -186,30 +187,16 @@ export class DaxMacroApi {
     if (!Number.isInteger(tapMs) || tapMs < 0 || tapMs > MACRO_LIMITS.maxTapMs) {
       throw fail(`the tap time must be 0 to ${MACRO_LIMITS.maxTapMs} ms`)
     }
-    await this.call({ case: 'setTapMs', value: { tapMs } })
+    await this.call({ case: 'setTapMs', value: { tapMs } }, 'status')
   }
 
   /** How many records it wrote: macro slots and the tap time. */
   async save(): Promise<number> {
-    return this.status(await this.call({ case: 'saveMacros', value: {} }))
+    return (await this.call({ case: 'saveMacros', value: {} }, 'status')).affectedCount
   }
 
   /** How many records it put back: macro slots and the tap time. */
   async discard(): Promise<number> {
-    return this.status(await this.call({ case: 'discardMacros', value: {} }))
-  }
-
-  private status(answer: macro.Response['responseType']): number {
-    if (answer.case !== 'status') throw fail(`unexpected response ${answer.case}`)
-    return answer.value.affectedCount
-  }
-
-  /** Not `oneofCaller`: it carries only the refusal's sentence, and a caller here needs its code. */
-  private async call(requestType: RequestType): Promise<macro.Response['responseType']> {
-    const request = create(macro.RequestSchema, { requestType })
-    const reply = await this.channel.call(toBinary(macro.RequestSchema, request))
-    const { responseType } = fromBinary(macro.ResponseSchema, reply)
-    if (responseType.case === 'error') throw new DaxMacroError(responseType.value.code, responseType.value.message)
-    return responseType
+    return (await this.call({ case: 'discardMacros', value: {} }, 'status')).affectedCount
   }
 }

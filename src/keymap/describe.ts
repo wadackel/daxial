@@ -8,13 +8,13 @@ export interface DescribeContext {
   behaviors: Map<number, GetBehaviorDetailsResponse>
   /** Layer ids in display order, with the names to show. */
   layers: { id: number; label: string }[]
-  /** Macro names by slot, when the keyboard has runtime macros. */
+  /** Macro names by slot, when the keyboard has runtime macros and listed them. Without them a macro shows its number. */
   macros?: Map<number, string>
 }
 
 const NO_MACRO = 'No macro'
 
-export const macroLabel = (slot: number, macros: Map<number, string> | undefined) => macros?.get(slot) || NO_MACRO
+export const macroLabel = (slot: number, macros: Map<number, string> | undefined) => (macros ? macros.get(slot) || NO_MACRO : String(slot))
 
 export type BindingTone = 'key' | 'layer' | 'action' | 'transparent' | 'none' | 'unknown'
 

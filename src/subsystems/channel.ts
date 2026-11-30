@@ -22,24 +22,26 @@ export class SubsystemError extends Error {
   }
 }
 
-/** Null where the subsystem itself refused; a lost connection or a timeout is still thrown. */
-export const refusedAsNull = <T>(answer: Promise<T>): Promise<T | null> =>
-  answer.catch((error: unknown) => {
-    if (error instanceof SubsystemError) return null
-    throw error
-  })
-
 type OneofRequest = Message & { requestType: { case: string | undefined; value?: unknown } }
 type OneofResponse = Message & {
   responseType: { case: 'error'; value: { message: string } } | { case: string | undefined; value?: unknown }
 }
 type RequestTypeOf<Req extends OneofRequest> = NonNullable<MessageInitShape<GenMessage<Req>>['requestType']>
-type AnswerOf<Res extends OneofResponse> = Exclude<MessageShape<GenMessage<Res>>['responseType'], { case: 'error' }>
+type ResponseTypeOf<Res extends OneofResponse> = MessageShape<GenMessage<Res>>['responseType']
+type RefusalOf<Res extends OneofResponse> = Extract<ResponseTypeOf<Res>, { case: 'error' }>['value']
+type AnswerOf<Res extends OneofResponse> = Exclude<ResponseTypeOf<Res>, { case: 'error' } | { case: undefined }>
+
+/** Sends one request and resolves with the value of the answer it names; a refusal or any other answer throws. */
+export type OneofCall<Req extends OneofRequest, Res extends OneofResponse> = <C extends AnswerOf<Res>['case']>(
+  requestType: RequestTypeOf<Req>,
+  answer: C,
+) => Promise<Extract<AnswerOf<Res>, { case: C }>['value']>
 
 /**
  * The exchange every subsystem that speaks protobuf shares: one request, a member of the `request_type`
- * oneof, is answered by one member of `response_type`, where `error` carries a sentence. The result is
- * that answer, never the error.
+ * oneof, is answered by one member of `response_type`, where `error` carries the refusal. Each request
+ * names the answer it expects, so a client never holds an answer of another kind that it could take
+ * for an empty one. `refusal` builds the error of a subsystem whose refusals carry a code.
  */
 export function oneofCaller<Req extends OneofRequest, Res extends OneofResponse>(options: {
   channel: SubsystemChannel
@@ -47,15 +49,20 @@ export function oneofCaller<Req extends OneofRequest, Res extends OneofResponse>
   prefix: string
   request: GenMessage<Req>
   response: GenMessage<Res>
-}): (requestType: RequestTypeOf<Req>) => Promise<AnswerOf<Res>> {
-  const { channel, subsystem, prefix, request, response } = options
-  return async (requestType) => {
+  refusal?: (refused: RefusalOf<Res>) => SubsystemError
+}): OneofCall<Req, Res> {
+  const { channel, subsystem, prefix, request, response, refusal } = options
+  return async (requestType, answer) => {
     const message = create(request, { requestType } as MessageInitShape<GenMessage<Req>>)
     const { responseType } = fromBinary(response, await channel.call(toBinary(request, message)))
     // Inside the generic the oneof does not narrow by its case; the constraint on `Res` vouches for the shape.
     if (responseType.case === 'error') {
-      throw new SubsystemError(subsystem, prefix, (responseType as { value: { message: string } }).value.message)
+      const refused = (responseType as { value: RefusalOf<Res> & { message: string } }).value
+      throw refusal ? refusal(refused) : new SubsystemError(subsystem, prefix, refused.message)
     }
-    return responseType as AnswerOf<Res>
+    if (responseType.case !== answer) {
+      throw new SubsystemError(subsystem, prefix, `expected a ${answer} answer, got ${responseType.case ?? 'one this app cannot read'}`)
+    }
+    return (responseType as { value: unknown }).value as Extract<AnswerOf<Res>, { case: typeof answer }>['value']
   }
 }
