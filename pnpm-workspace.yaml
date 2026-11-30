@@ -1,2 +1,12 @@
 # In minutes: 7 days, as minimumReleaseAge in renovate.json5.
 minimumReleaseAge: 10080
+# Refuses a version published with less provenance than an earlier one, as a stolen token would.
+trustPolicy: no-downgrade
+blockExoticSubdeps: true
+# A new install script fails the install instead of being skipped unnoticed.
+strictDepBuilds: true
+allowBuilds:
+  # Each ships a prebuilt binary that works without its script.
+  '@bufbuild/buf': false
+  '@serialport/bindings-cpp': false
+  esbuild: false
