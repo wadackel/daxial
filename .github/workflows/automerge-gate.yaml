@@ -29,3 +29,20 @@ jobs:
           # Private mode writes a commit status, which a pull request from a fork has no token for.
           # In public mode the job's own result is the check.
           gate-mode: public
+      # The action judges check runs, and a workflow run that ended before it created a job (a
+      # broken workflow file, a run waiting for approval) has none, so the action passes it.
+      - name: Fail on a workflow run that ended without a job
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          failed=0
+          for run in $(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&per_page=100" \
+            --jq '.workflow_runs[] | select(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral", "cancelled") | not)) | .id'); do
+            jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=all" --jq .total_count)
+            if [ "$jobs" = 0 ]; then
+              echo "::error::Workflow run $run ended without a job: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
+              failed=1
+            fi
+          done
+          exit "$failed"
