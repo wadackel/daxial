@@ -1,0 +1,2 @@
+# In minutes: 7 days, as minimumReleaseAge in renovate.json5.
+minimumReleaseAge: 10080

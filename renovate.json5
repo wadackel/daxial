@@ -5,11 +5,18 @@
   // Dependabot updates the GitHub Actions together with .github/workflows/actions.lock.
   enabledManagers: ['npm'],
 
+  // pnpm-workspace.yaml holds pnpm to the same age, transitive dependencies included.
   minimumReleaseAge: '7 days',
 
   // GitHub's Dependabot alerts are off for this repository, so the advisories come from osv.dev.
   // A fix for one skips the 7 days and the groups below (Renovate's vulnerabilityAlerts defaults).
   osvVulnerabilityAlerts: true,
+
+  // Without it pnpm refuses a fix younger than its minimumReleaseAge, and the PR has no lockfile.
+  // Renovate adds the fixed version to minimumReleaseAgeExclude in pnpm-workspace.yaml instead.
+  toolSettings: {
+    pnpmMinimumReleaseAgeExcludeSecurityUpdates: true,
+  },
 
   packageRules: [
     {
