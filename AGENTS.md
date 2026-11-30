@@ -251,7 +251,10 @@ keyboard, and only the half with the Studio port is written. The serial port mus
 After editing the dax6 keymap or firmware, refresh the seed with the dax6 on USB:
 `pnpm snapshot fixtures/dax6.snapshot.json`. It refuses to overwrite a snapshot of another keyboard.
 It records the keymap and what the keyboard's subsystems list: the settings' forms and defaults
-(not what was written to them), every macro and combo with its source, and their limits.
+(not what was written to them), every macro and combo with its source, and their limits. A macro or
+combo edited or created on the keyboard is recorded as it is, and the published demo shows it (a
+text macro holds what it types); the command lists each one it wrote. Read that list before
+committing the fixture.
 
 To check something that needs a hand on the keyboard (gesture recognition, drawing a pattern), run
 `pnpm exec tsx dev/watch-gestures.ts` and read what the keyboard reports while the person draws.

@@ -4,11 +4,11 @@ import { ComboSchema, GlobalSettingsSchema } from '../gen/dax/combo/combo_pb.js'
 import { MacroDetailSchema, MacroGlobalSettingsSchema } from '../gen/dax/macro/macro_pb.js'
 import { KeymapSchema, PhysicalLayoutsSchema } from '../gen/keymap_pb.js'
 import { DAX_GESTURE_IDENTIFIER } from '../subsystems/dax-gesture'
-import { DAX_MACRO_IDENTIFIER, DaxMacroApi, type MacroDetail, type MacroGlobalSettings, type MacroList } from '../subsystems/dax-macro'
+import { DAX_MACRO_IDENTIFIER, DaxMacroApi, type MacroDetail, type MacroGlobalSettings, type MacroList, MacroSource } from '../subsystems/dax-macro'
 import { DAX_POINTER_IDENTIFIER } from '../subsystems/dax-pointer'
 import { DAX_SETTINGS_IDENTIFIER, type DaxSetting, DaxSettingKind, DaxSettingsApi, decodeBool, decodeInt32 } from '../subsystems/dax-settings'
 import { DAX_TRACKBALL_IDENTIFIER } from '../subsystems/dax-trackball'
-import { type Combo, type ComboGlobalSettings, RUNTIME_COMBO_IDENTIFIER, RuntimeComboApi } from '../subsystems/runtime-combo'
+import { type Combo, type ComboGlobalSettings, ComboSource, RUNTIME_COMBO_IDENTIFIER, RuntimeComboApi } from '../subsystems/runtime-combo'
 import type { EncoderModel, KeyboardModel } from './model'
 import type { DeviceIdentity, DeviceSession } from './session'
 
@@ -146,6 +146,19 @@ export async function readFeatures(session: DeviceSession): Promise<DeviceFeatur
   })()
 
   return { settings, macros, combos }
+}
+
+/** Each macro and combo that was edited or created on the keyboard rather than coming with its devicetree. */
+export function writtenOnTheKeyboard({ macros, combos }: DeviceFeatures): string[] {
+  const how = (runtime: boolean) => (runtime ? 'created on the keyboard' : 'edited over its default')
+  return [
+    ...(macros?.macros ?? [])
+      .filter(({ source }) => source === MacroSource.OVERRIDDEN || source === MacroSource.RUNTIME)
+      .map(({ slot, name, source }) => `macro ${slot} "${name}" (${how(source === MacroSource.RUNTIME)})`),
+    ...(combos?.combos ?? [])
+      .filter(({ source }) => source === ComboSource.OVERRIDDEN || source === ComboSource.RUNTIME)
+      .map(({ index, name, source }) => `combo ${index} "${name}" (${how(source === ComboSource.RUNTIME)})`),
+  ]
 }
 
 export function toSnapshot(seed: KeyboardSeed): DeviceSnapshot {

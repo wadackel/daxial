@@ -1,7 +1,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { loadKeyboard } from '../src/device/model.ts'
 import { DeviceSession } from '../src/device/session.ts'
-import { readFeatures, toSnapshot } from '../src/device/snapshot.ts'
+import { readFeatures, toSnapshot, writtenOnTheKeyboard } from '../src/device/snapshot.ts'
 import { findStudioPort, openSerialTransport } from './serial-transport.ts'
 
 const PLACEHOLDER_SERIAL = '0000000000000000'
@@ -36,9 +36,13 @@ try {
     throw new Error(`${out} is a snapshot of ${previous}, and the keyboard on ${port} is ${name}. Nothing was written.`)
   }
   // Fixtures seed the demo keyboard in the published build, so the unit's hardware id is not recorded.
-  const snapshot = { ...toSnapshot({ ...(await loadKeyboard(session)), ...(await readFeatures(session)) }), identity: { name, serialNumber: PLACEHOLDER_SERIAL } }
+  const features = await readFeatures(session)
+  const snapshot = { ...toSnapshot({ ...(await loadKeyboard(session)), ...features }), identity: { name, serialNumber: PLACEHOLDER_SERIAL } }
   await writeFile(out, `${JSON.stringify(snapshot, null, 1)}\n`)
   console.log(`wrote ${out} from ${name} (${serialNumber})`)
+  // What the owner wrote goes into the fixture, and from there into the published demo.
+  const written = writtenOnTheKeyboard(features)
+  if (written.length > 0) console.log(`it records what was written on the keyboard, which the demo will show:\n${written.map((each) => `  ${each}`).join('\n')}`)
 } finally {
   await session.close()
 }

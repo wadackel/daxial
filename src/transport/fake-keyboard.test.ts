@@ -5,7 +5,7 @@ import { describeKeyboard, FEATURE_SUBSYSTEMS } from '../../test/keyboard-scenar
 import { withoutMacros } from '../../test/seeds'
 import { loadKeyboard } from '../device/model'
 import { DeviceSession } from '../device/session'
-import { type DeviceSnapshot, fromSnapshot, type KeyboardSeed, readFeatures, toSnapshot } from '../device/snapshot'
+import { type DeviceSnapshot, fromSnapshot, type KeyboardSeed, readFeatures, toSnapshot, writtenOnTheKeyboard } from '../device/snapshot'
 import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
 import { DAX_POINTER_IDENTIFIER, POINTER_KEYS } from '../subsystems/dax-pointer'
 import { comboApi, macroApi } from '../app/features'
@@ -69,6 +69,14 @@ describe('fake keyboard', () => {
     await edited.close()
     expect(recorded.macros!.macros.map(({ source }) => source)).toEqual([MacroSource.OVERRIDDEN, MacroSource.RUNTIME])
     expect(recorded.combos!.combos.map(({ source }) => source)).toEqual(expect.arrayContaining([ComboSource.OVERRIDDEN, ComboSource.RUNTIME]))
+    // What `pnpm snapshot` lists as going into the published demo.
+    expect(writtenOnTheKeyboard(recorded)).toEqual([
+      'macro 0 "esc_lang2" (edited over its default)',
+      'macro 1 "runtime" (created on the keyboard)',
+      'combo 1 "kl_scroll" (edited over its default)',
+      `combo ${free} "" (created on the keyboard)`,
+    ])
+    expect(writtenOnTheKeyboard(seed())).toEqual([])
 
     const session = await DeviceSession.open(createFakeKeyboard(recorded))
     expect(toSnapshot({ ...(await loadKeyboard(session)), ...(await readFeatures(session)) })).toEqual(toSnapshot(recorded))
