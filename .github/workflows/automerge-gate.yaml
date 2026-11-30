@@ -29,6 +29,9 @@ jobs:
           # Private mode writes a commit status, which a pull request from a fork has no token for.
           # In public mode the job's own result is the check.
           gate-mode: public
+          # At the default 30 s the gate passed up to half a minute after the last check. A poll is one
+          # request, well inside the token's hourly limit.
+          poll-interval-seconds: 5
       # The action judges check runs, and a workflow run that ended before it created a job (a
       # broken workflow file, a run waiting for approval) has none, so the action passes it.
       - name: Fail on a workflow run that ended without a job

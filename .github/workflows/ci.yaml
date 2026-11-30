@@ -14,10 +14,13 @@ concurrency:
   # A push to main deploys the pages, which must not be cut off half done.
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
+# The checks run as parallel jobs, each setting up on its own, because together in one job the run
+# lasts as long as all of them added up; runner minutes cost nothing in a public repository.
 jobs:
-  check:
+  static:
+    name: typecheck and lint
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
       - uses: jdx/mise-action@v5.2.9
@@ -27,7 +30,29 @@ jobs:
       - run: pnpm install --frozen-lockfile
       - run: pnpm typecheck
       - run: pnpm lint
+
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.9
+      - uses: actions/setup-node@v7.1.0
+        with:
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - run: pnpm test
+
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: jdx/mise-action@v5.2.9
+      - uses: actions/setup-node@v7.1.0
+        with:
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
       - name: Build
         env:
           BASE_PATH: /daxial/
@@ -50,7 +75,7 @@ jobs:
 
   deploy:
     if: github.ref == 'refs/heads/main'
-    needs: check
+    needs: [static, test, build]
     runs-on: ubuntu-slim
     timeout-minutes: 10
     permissions:
