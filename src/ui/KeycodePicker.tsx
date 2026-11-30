@@ -16,7 +16,7 @@ interface Props {
   /** The keys edited together, at least one. */
   values: number[]
   disabled?: boolean
-  onChange(edit: NumberEdit): void
+  onChange: (edit: NumberEdit) => void
 }
 
 const matches = (query: string) => {

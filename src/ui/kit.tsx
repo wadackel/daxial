@@ -38,7 +38,7 @@ export function Kbd({ children, spoken }: { children: ReactNode; spoken?: string
   )
 }
 
-export function Switch(props: { label: string; checked: boolean; disabled?: boolean; onChange(checked: boolean): void }) {
+export function Switch(props: { label: string; checked: boolean; disabled?: boolean; onChange: (checked: boolean) => void }) {
   return (
     <label className="toggle">
       <input
@@ -60,7 +60,7 @@ export function Switch(props: { label: string; checked: boolean; disabled?: bool
  * Every Reset is this button. Once the reset is over, refused or not, a field left holding a refused
  * value shows the real one again, though the reset may have left that value as it was.
  */
-export function ResetButton(props: { className?: string; disabled: boolean; onReset(): Promise<unknown> }) {
+export function ResetButton(props: { className?: string; disabled: boolean; onReset: () => Promise<unknown> }) {
   const { reset } = useContext(FieldEpoch)
   return (
     <button type="button" className={props.className ?? 'btn'} disabled={props.disabled} onClick={() => void props.onReset().finally(reset)}>
@@ -73,13 +73,13 @@ export function ResetButton(props: { className?: string; disabled: boolean; onRe
 /** What a removal that is not saved yet leaves behind: one press puts the thing back, without a Discard that drops everything else. */
 export interface Removed {
   message: string
-  undo(): void
+  undo: () => void
   /** The store's revision when it was removed. A save or discard since then has settled it. */
   revision: number
 }
 
 /** Stays until it is used, dismissed, or overtaken by the next change. It never takes the focus. */
-export function UndoToast(props: { removed: Removed | null; revision: number; disabled: boolean; onDismiss(): void }) {
+export function UndoToast(props: { removed: Removed | null; revision: number; disabled: boolean; onDismiss: () => void }) {
   const shown = props.removed && props.removed.revision === props.revision ? props.removed : null
   return (
     <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center">
@@ -115,7 +115,7 @@ interface NumberFieldProps {
    * even when it equals `value`. Leaving the field with nothing typed still commits nothing.
    */
   borrowed?: boolean
-  onCommit(value: number): void
+  onCommit: (value: number) => void
 }
 
 /**
@@ -227,11 +227,11 @@ interface TextFieldProps {
   /** Shown under the field while the text is acceptable. */
   hint?: string
   /** Why the text cannot be sent, or null when it can. */
-  check?(text: string): string | null
+  check?: (text: string) => string | null
   autoFocus?: boolean
   /** The field was left without a change to apply, or Escape was pressed. */
-  onCancel?(): void
-  onCommit(text: string): void
+  onCancel?: () => void
+  onCommit: (text: string) => void
 }
 
 /**
@@ -299,7 +299,7 @@ export function SelectField<T extends string | number>(props: {
   value: T
   options: { value: T; label: string }[]
   disabled?: boolean
-  onChange(value: T): void
+  onChange: (value: T) => void
 }) {
   const id = useId()
   const numeric = typeof props.value === 'number'
@@ -330,7 +330,7 @@ export function Segmented<T extends string>(props: {
   value: T
   options: { value: T; label: string }[]
   disabled?: boolean
-  onChange(value: T): void
+  onChange: (value: T) => void
 }) {
   return (
     <div className="field">
@@ -363,7 +363,7 @@ export function LayerPicker(props: {
   mask: number
   layers: LayerLabel[]
   disabled?: boolean
-  onChange(mask: number): void
+  onChange: (mask: number) => void
 }) {
   return (
     <fieldset className="field">
@@ -408,8 +408,8 @@ export function Section(props: { title: string; action?: ReactNode; children: Re
 interface Panels {
   rail: boolean
   inspector: boolean
-  setRail(open: boolean): void
-  setInspector(open: boolean): void
+  setRail: (open: boolean) => void
+  setInspector: (open: boolean) => void
 }
 
 const PanelsContext = createContext<Panels | null>(null)
@@ -443,7 +443,7 @@ function inertAround(root: Element, keep: Element | null): Element[] {
  * The rail's button sits above the open rail as its way to close, so it stays live. An element asked to
  * be shown (`reveal`) gets its drawer opened, or the one over it closed (`show` with null), first.
  */
-function useDrawer({ close, show }: { close(side: Side): void; show(side: Side | null): void }) {
+function useDrawer({ close, show }: { close: (side: Side) => void; show: (side: Side | null) => void }) {
   const root = useRef<HTMLDivElement>(null)
   const state = useRef({ side: null as Side | null, panel: null as HTMLElement | null, opener: null as HTMLElement | null, inert: [] as Element[], pressed: false, pressedOn: null as Side | null })
   const settle = useEffectEvent((keepFocus: boolean) => {
@@ -704,7 +704,7 @@ export function RailGroup(props: { title: string; children: ReactNode }) {
 
 export function RailItem(props: {
   selected: boolean
-  onSelect(): void
+  onSelect: () => void
   children: ReactNode
   /** A second line under the name. */
   detail?: string
@@ -715,7 +715,7 @@ export function RailItem(props: {
   disabled?: boolean
   /** Something in it is not saved yet. */
   unsaved?: boolean
-  onDoubleClick?(): void
+  onDoubleClick?: () => void
 }) {
   return (
     <button

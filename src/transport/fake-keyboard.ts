@@ -75,7 +75,9 @@ export function createFakeDevice(seed: KeyboardModel, subsystems: FakeSubsystem[
       }
       case 'getLockState':
         return { case: 'getLockState', value: core.LockState.ZMK_STUDIO_CORE_LOCK_STATE_UNLOCKED }
-      default:
+      case 'lock':
+      case 'resetSettings':
+      case undefined:
         return null
     }
   }
@@ -91,7 +93,7 @@ export function createFakeDevice(seed: KeyboardModel, subsystems: FakeSubsystem[
         const details = seed.behaviors.find((behavior) => behavior.id === behaviorId)
         return details ? { case: 'getBehaviorDetails', value: details } : null
       }
-      default:
+      case undefined:
         return null
     }
   }
@@ -163,7 +165,12 @@ export function createFakeDevice(seed: KeyboardModel, subsystems: FakeSubsystem[
       case 'discardChanges':
         mutateKeymap(discardKeymap)
         return { case: 'discardChanges', value: true }
-      default:
+      case 'addLayer':
+      case 'removeLayer':
+      case 'restoreLayer':
+      case 'moveLayer':
+      case 'setActivePhysicalLayout':
+      case undefined:
         return null
     }
   }
@@ -193,7 +200,7 @@ export function createFakeDevice(seed: KeyboardModel, subsystems: FakeSubsystem[
         const reply = subsystem.handle(payload, (notification) => sendCustom(subsystemIndex, notification))
         return { case: 'call', value: create(custom.CallResponseSchema, { subsystemIndex, payload: reply }) }
       }
-      default:
+      case undefined:
         return null
     }
   }
@@ -225,7 +232,7 @@ export function createFakeDevice(seed: KeyboardModel, subsystems: FakeSubsystem[
           ? { case: 'custom', value: create(custom.ResponseSchema, { responseType }) }
           : simpleError(ErrorConditions.RPC_NOT_FOUND)
       }
-      default:
+      case undefined:
         return simpleError(ErrorConditions.RPC_NOT_FOUND)
     }
   }

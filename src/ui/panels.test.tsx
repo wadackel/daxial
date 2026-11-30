@@ -119,7 +119,7 @@ describe('the panels laid over a narrow window', () => {
   it('closes the list once a wider window stops laying it over the page and hides its button', async () => {
     const user = await connect('Combos')
     await user.click(listButton())
-    act(() => window.dispatchEvent(new Event('resize')))
+    await act(() => window.dispatchEvent(new Event('resize')))
     expect(railOpen()).toBe(true)
 
     // jsdom has no stylesheet: this rule stands in for the width at which index.css hides the button.
@@ -127,7 +127,7 @@ describe('the panels laid over a narrow window', () => {
     wide.textContent = '.rail-toggle{display:none}'
     document.head.append(wide)
     try {
-      act(() => window.dispatchEvent(new Event('resize')))
+      await act(() => window.dispatchEvent(new Event('resize')))
       expect(railOpen()).toBe(false)
       expect(inspectorButton().getAttribute('aria-expanded')).toBe('true')
     } finally {

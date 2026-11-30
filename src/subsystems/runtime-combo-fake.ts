@@ -259,7 +259,7 @@ export function createFakeRuntimeCombo(options: FakeOptions): FakeSubsystem {
         globals = { ...savedGlobals }
         return status('Runtime combo settings discarded', changed)
       }
-      default:
+      case undefined:
         return ENOTSUP
     }
   }

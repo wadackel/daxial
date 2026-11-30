@@ -31,7 +31,7 @@ interface Props {
   /** The slot of the combo to show. */
   jump?: Jump
   /** Hands over the combos each time they are read, so the commands list the ones there are now. */
-  onListed?(slots: ComboSlots['slots']): void
+  onListed?: (slots: ComboSlots['slots']) => void
 }
 
 /** After something is deleted or reset its button is gone; the focus goes to what the list now shows. */
@@ -95,7 +95,7 @@ function InheritedMs(props: {
   value: number
   shared: number
   busy: boolean
-  onChange(value: number): void
+  onChange: (value: number) => void
 }) {
   const inherits = props.value === 0
   return (

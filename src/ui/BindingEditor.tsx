@@ -29,14 +29,14 @@ interface CommonProps {
 
 interface Props extends CommonProps {
   value: BindingValue
-  onChange(binding: BindingValue): void
+  onChange: (binding: BindingValue) => void
 }
 
 interface BindingsProps extends CommonProps {
   /** The bindings edited together, at least one. */
   values: BindingValue[]
   /** Every binding after an edit, in the order of `values`. */
-  onChange(bindings: BindingValue[]): void
+  onChange: (bindings: BindingValue[]) => void
 }
 
 const of = (descriptors: ParamDescriptor[], kind: ParamDescriptor['valueType']['case']) =>
@@ -58,7 +58,7 @@ function DescribedParam(props: {
   layers: LayerLabel[]
   macros?: MacroName[]
   disabled?: boolean
-  onChange(edit: NumberEdit): void
+  onChange: (edit: NumberEdit) => void
 }) {
   const id = useId()
   const value = common(props.values)
@@ -163,7 +163,7 @@ function DescribedParam(props: {
   )
 }
 
-function TwoAxisParam(props: { kind: TwoAxisKind; values: number[]; disabled?: boolean; onChange(edit: NumberEdit): void }) {
+function TwoAxisParam(props: { kind: TwoAxisKind; values: number[]; disabled?: boolean; onChange: (edit: NumberEdit) => void }) {
   const axes = props.values.map(decodeTwoAxis)
   return (
     <div className="two">

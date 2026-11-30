@@ -9,7 +9,7 @@ export interface Connector {
   description: string
   /** Why this connector cannot be used here, if it cannot. */
   unavailable?: string
-  open(): Promise<Transport>
+  open: () => Promise<Transport>
 }
 
 export const defaultConnectors = (): Connector[] => [

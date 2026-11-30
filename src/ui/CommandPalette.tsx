@@ -11,12 +11,12 @@ export interface Command {
   /** Listed only once something is typed: there are too many of its kind to browse. */
   searchOnly?: boolean
   shortcut?: string
-  run(): void
+  run: () => void
 }
 
 interface Props {
   commands: Command[]
-  onClose(): void
+  onClose: () => void
 }
 
 /** Everything reachable by name: type a few letters, Enter to go. */

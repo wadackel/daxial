@@ -176,8 +176,10 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
 
 Run all three; each sees something the others cannot.
 
-1. `pnpm typecheck && pnpm lint && pnpm test` — logic, and the keyboard
-   contract (`test/keyboard-scenarios.ts`) against the fake keyboard.
+1. `pnpm lint && pnpm test` — types, lint and logic, and the keyboard
+   contract (`test/keyboard-scenarios.ts`) against the fake keyboard. `pnpm lint`
+   is the type check as well: oxlint checks the types with tsrs, and fails on a
+   warning too.
 2. `pnpm test:device` — the same contract against the keyboard on USB. Add
    `DAXIAL_FLASH_WRITES=1` for the steps that write flash. The serial port
    must be free (no browser tab connected, bridge not in use). The steps for a

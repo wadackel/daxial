@@ -78,7 +78,7 @@ function stepWords({ step }: MacroStep, context: DescribeContext): { verb: strin
       const text = unpackKeyTaps(step.value.packedKeys)
       return text === null ? { verb: 'Tap keys', target: tappedKeys(step.value.packedKeys) } : { verb: 'Type', target: text === '' ? 'nothing yet' : `“${text}”` }
     }
-    default:
+    case undefined:
       return { verb: 'Unknown step', target: '' }
   }
 }
@@ -100,7 +100,7 @@ function StepEditor(props: {
   busy: boolean
   /** What the macro may still grow by, and its whole size, both in bytes. */
   room: { left: number; max: number }
-  onChange(step: MacroStepInit): void
+  onChange: (step: MacroStepInit) => void
 }) {
   const { step } = props.step
   switch (step.case) {
@@ -166,7 +166,7 @@ function StepEditor(props: {
         />
       )
     }
-    default:
+    case undefined:
       return null
   }
 }
@@ -176,7 +176,7 @@ const TAKEN = 'A macro has that name already.'
 const DEFAULT_NAME_TAKEN = 'Another macro has the name this one comes with. Rename that macro first, then reset this one.'
 
 /** Like the combos list, a row that starts a new one. A macro needs its name first, so the row opens a field. */
-function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; busy: boolean; startOpen: boolean; onCreate(name: string): Promise<boolean> }) {
+function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; busy: boolean; startOpen: boolean; onCreate: (name: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(props.startOpen)
   const [name, setName] = useState('')
   const opener = useRef<HTMLButtonElement>(null)
@@ -335,7 +335,10 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
         return `All ${list.slotCount} macro slots are in use. Delete one to make room.`
       case MacroErrorCode.EXISTS:
         return taken
-      default:
+      case MacroErrorCode.NOT_FOUND:
+      case MacroErrorCode.INVALID:
+      case MacroErrorCode.FAILED:
+      case null:
         return null
     }
   }

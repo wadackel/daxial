@@ -19,7 +19,7 @@ const loadCpi = (session: DeviceSession) => readResolution(connect(session))
  * The resolution as a slider. It moves freely while dragged and writes once, on release (or once per
  * arrow key press), and otherwise follows what the keyboard holds, as `NumberField` does.
  */
-function SensorSlider({ cpi, min, max, busy, onCommit }: { cpi: SensorResolution; min: number; max: number; busy: boolean; onCommit(value: number): void }) {
+function SensorSlider({ cpi, min, max, busy, onCommit }: { cpi: SensorResolution; min: number; max: number; busy: boolean; onCommit: (value: number) => void }) {
   const input = useRef<HTMLInputElement>(null)
   const [position, setPosition] = useState(cpi.value)
   const [dragging, setDragging] = useState(false)

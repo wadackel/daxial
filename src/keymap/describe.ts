@@ -61,7 +61,8 @@ function formatParam(editor: ParamEditor, value: number, context: DescribeContex
       return context.layers.find((layer) => layer.id === value)?.label ?? `Layer ${value}`
     case 'range':
       return isMacroSlot(match) ? macroLabel(value, context.macros) : String(value)
-    default:
+    case 'nil':
+    case undefined:
       return String(value)
   }
 }

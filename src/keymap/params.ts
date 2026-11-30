@@ -59,7 +59,7 @@ export function accepts(descriptor: ParamDescriptor, value: number, context: Par
       if (page === HID_PAGE_CONSUMER) return id <= type.value.consumerMax
       return false
     }
-    default:
+    case undefined:
       return false
   }
 }
@@ -84,7 +84,8 @@ function defaultFor(descriptors: ParamDescriptor[], context: ParamContext): numb
       return context.layerIds[0] ?? 0
     case 'hidUsage':
       return KEY_A
-    default:
+    case 'nil':
+    case undefined:
       return 0
   }
 }

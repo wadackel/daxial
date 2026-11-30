@@ -18,13 +18,13 @@ interface Props {
   busy: boolean
   /** The layer on show. It lives above this screen so a command can jump to a layer. */
   layerId: number
-  onLayerChange(layerId: number): void
+  onLayerChange: (layerId: number) => void
   /** A dialog is open over the screen: its shortcuts stand down wherever the focus is. */
   suspended: boolean
   /** Copied bindings by key position. Kept above the screen so they outlive a visit to another one. */
   clipboard: Map<number, BindingValue> | null
-  onCopy(bindings: Map<number, BindingValue>): void
-  onExport(): void
+  onCopy: (bindings: Map<number, BindingValue>) => void
+  onExport: () => void
   /** A key of the layer on show to select, asked for by a command. */
   jump?: Jump
 }

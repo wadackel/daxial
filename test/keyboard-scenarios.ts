@@ -26,7 +26,7 @@ import { type ComboConfig, ComboSource, comboConfigOf, isEmptyCombo, RUNTIME_COM
 import { DAX_MACRO_IDENTIFIER, MACRO_LIMITS, MacroErrorCode, macroErrorCode, MacroSource } from '../src/subsystems/dax-macro'
 
 export interface ScenarioOptions {
-  open(): Promise<Transport>
+  open: () => Promise<Transport>
   /** A save writes flash, and the steps that save run only where flash writes are allowed (real hardware opts in). */
   flashWrites: boolean
   /**
@@ -38,7 +38,7 @@ export interface ScenarioOptions {
    * Restarts the keyboard over dax_system, whose port the scenario has already closed, and opens it
    * again. Without it, the scenarios that need a restart are skipped.
    */
-  restart?(keyboardName: string): Promise<Transport>
+  restart?: (keyboardName: string) => Promise<Transport>
 }
 
 /** Every custom subsystem the scenarios cover. */

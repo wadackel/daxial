@@ -51,7 +51,7 @@ function accepts(definition: FakeSettingDefinition, slot: number, value: Uint8Ar
     case settings.Kind.BOOL:
       if (value.length !== 1 || value[0] > 1) return false
       break
-    default:
+    case settings.Kind.BYTES:
       break
   }
   return definition.accepts?.(slot, value) ?? true
@@ -147,7 +147,7 @@ export function createFakeDaxSettings(owners: FakeSettingsOwner[]): FakeDaxSetti
         for (const entry of changed) entry.live = entry.saved
         return status(changed.length)
       }
-      default:
+      case undefined:
         return error(settings.ErrorCode.INVALID, 'Unknown request')
     }
   }

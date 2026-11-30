@@ -20,7 +20,7 @@ interface Props {
   disabled?: boolean
   /** Shown under the keys, inside the same panel. */
   children?: ReactNode
-  onSelect(positions: number[]): void
+  onSelect: (positions: number[]) => void
 }
 
 /** Physical layouts are in hundredths of a key; a key is at most this many pixels wide. */

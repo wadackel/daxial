@@ -63,6 +63,7 @@ for (const [table, shift] of [
   [UNSHIFTED, 0],
   [SHIFTED, KEY_TAP_SHIFT],
 ] as const) {
+  // oxlint-disable-next-line typescript/no-misused-spread -- the tables are ASCII, one code point per key
   ;[...table].forEach((character, offset) => {
     if (character === ' ') return
     PACKED_BY_CHARACTER.set(character, (FIRST_USAGE + offset) | shift)

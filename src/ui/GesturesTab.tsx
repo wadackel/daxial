@@ -33,7 +33,7 @@ interface Props {
   /** The index of the gesture set to show. */
   jump?: Jump
   /** Hands over the gesture sets each time they are read, so the commands list them as they are now. */
-  onListed?(profiles: GestureProfile[]): void
+  onListed?: (profiles: GestureProfile[]) => void
 }
 
 const ARROWS: Record<GestureDirection, string> = { up: '↑', down: '↓', left: '←', right: '→' }

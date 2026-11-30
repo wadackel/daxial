@@ -65,7 +65,9 @@ export const sharedRead =
     const reading = (async () => load(session))()
     kept.set(load, reading)
     // A failure is the caller's to report, each time: the next one to ask reads again.
-    reading.catch(() => void (kept.get(load) === reading && kept.delete(load)))
+    reading.catch(() => {
+      if (kept.get(load) === reading) kept.delete(load)
+    })
     return reading
   }
 

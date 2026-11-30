@@ -16,7 +16,7 @@ interface Props {
   busy: boolean
   /** Held by the workspace, so the turn chosen is still chosen after a visit to another screen. */
   selection: EncoderTurn | null
-  onSelect(turn: EncoderTurn): void
+  onSelect: (turn: EncoderTurn) => void
 }
 
 /** ZMK's pointer behaviors emit on a 16 ms tick, so a shorter tap produces no movement at all. */

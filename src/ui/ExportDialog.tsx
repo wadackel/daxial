@@ -11,7 +11,7 @@ const png = (canvas: HTMLCanvasElement) =>
 const fileName = (name: string) => `${name.trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'keyboard'}-keymap.png`
 
 /** The whole keymap as one picture to keep beside the keyboard. It shows what the keyboard does now, saved or not. */
-export function ExportDialog({ keyboard, onClose }: { keyboard: ConnectedKeyboard; onClose(): void }) {
+export function ExportDialog({ keyboard, onClose }: { keyboard: ConnectedKeyboard; onClose: () => void }) {
   const dialog = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [note, setNote] = useState('')

@@ -9,7 +9,7 @@ const PORT = Number(process.env.DAXIAL_BRIDGE_PORT ?? 8787)
 const server = new WebSocketServer({ host: '127.0.0.1', port: PORT })
 let occupied = false
 
-server.on('connection', async (socket) => {
+server.on('connection', (socket) => {
   // The keyboard answers one request stream; a second client would interleave with the first.
   if (occupied) return socket.close(1013, 'The bridge already has a client')
   occupied = true
@@ -28,20 +28,21 @@ server.on('connection', async (socket) => {
       .catch(() => undefined)
       .finally(() => void (occupied = false))
   })
-  try {
-    const transport = await opening
-    console.log(`client connected, relaying ${transport.label}`)
-    const reader = transport.readable.getReader()
-    for (;;) {
-      const { done, value } = await reader.read()
-      if (done) break
-      socket.send(value)
-    }
-    socket.close(1000, 'The serial port closed')
-  } catch (error) {
-    console.error(error)
-    socket.close(1011, 'The bridge could not open the serial port')
-  }
+  opening
+    .then(async (transport) => {
+      console.log(`client connected, relaying ${transport.label}`)
+      const reader = transport.readable.getReader()
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        socket.send(value)
+      }
+      socket.close(1000, 'The serial port closed')
+    })
+    .catch((error: unknown) => {
+      console.error(error)
+      socket.close(1011, 'The bridge could not open the serial port')
+    })
 })
 
 console.log(`daxial bridge listening on ws://127.0.0.1:${PORT}`)

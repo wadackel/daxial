@@ -250,7 +250,7 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
         tapMs = { ...tapMs, live: tapMs.saved }
         return status(changed.length + (tapChanged ? 1 : 0))
       }
-      default:
+      case undefined:
         return refuse(ErrorCode.INVALID, 'Unknown request')
     }
   }

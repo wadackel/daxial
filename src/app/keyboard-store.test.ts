@@ -204,7 +204,12 @@ describe('KeyboardStore', () => {
     // The fake follows the answer to a rename with a notification that there are unsaved changes.
     let lost = 0
     const readable = inner.readable.pipeThrough(
-      new TransformStream<Uint8Array, Uint8Array>({ transform: (chunk, controller) => void (lost > 0 ? lost-- : controller.enqueue(chunk)) }),
+      new TransformStream<Uint8Array, Uint8Array>({
+        transform: (chunk, controller) => {
+          if (lost > 0) lost--
+          else controller.enqueue(chunk)
+        },
+      }),
     )
     const store = new KeyboardStore()
     await store.connect(async () => ({ ...inner, readable }))
@@ -284,7 +289,12 @@ describe('KeyboardStore', () => {
     const inner = createFakeKeyboard(seed())
     let silent = false
     const forward = inner.writable.getWriter()
-    const transport = { ...inner, writable: new WritableStream<Uint8Array>({ write: async (chunk) => void (silent || (await forward.write(chunk))) }) }
+    const writable = new WritableStream<Uint8Array>({
+      write: async (chunk) => {
+        if (!silent) await forward.write(chunk)
+      },
+    })
+    const transport = { ...inner, writable }
     const store = new KeyboardStore()
     await store.connect(async () => transport)
     silent = true

@@ -77,7 +77,10 @@ export function useFocusKeeper(area: RefObject<HTMLElement | null>, busy: boolea
       const lost = active === null || active === document.body || (active === control && control.matches(':disabled'))
       if (!lost) return
       // One hidden or covered without being switched off, as by a drawer opening, is not taken back.
-      if (control.isConnected && !control.matches(':disabled')) return void (off && takes(control) && reachable(control)?.focus())
+      if (control.isConnected && !control.matches(':disabled')) {
+        if (off && takes(control)) reachable(control)?.focus()
+        return
+      }
       if (!keyed) return
       // When the whole screen went, as on going to another one, nothing on the new one was near it.
       const screen = (control.isConnected ? control : spot?.parent instanceof Element ? spot.parent : null)?.closest('.body')

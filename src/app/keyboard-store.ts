@@ -138,7 +138,10 @@ export class KeyboardStore {
       const unsaved = await opened.studio.checkUnsavedChanges()
       // Names are a convenience; a keyboard that will not list its macros still connects.
       const macros = await loadMacroNames(opened).catch(() => [])
-      if (generation !== this.generation) return void (await opened.close())
+      if (generation !== this.generation) {
+        await opened.close()
+        return
+      }
       this.session = opened
       this.savedLayerNames = namesOf(model.keymap)
       this.update({ phase: 'connected', keyboard: { ...model, simulated: transport.simulated === true, unsaved, savedKeymap: unsaved ? null : model.keymap, macros, subsystems: opened.subsystemIdentifiers } })

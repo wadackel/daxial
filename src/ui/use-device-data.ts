@@ -15,7 +15,7 @@ export function useDeviceData<T>(
   store: KeyboardStore,
   revision: number,
   load: (session: DeviceSession) => Promise<T>,
-): { data: T | undefined; write<R>(operation: (session: DeviceSession) => Promise<R>): Promise<R | undefined> } {
+): { data: T | undefined; write: <R>(operation: (session: DeviceSession) => Promise<R>) => Promise<R | undefined> } {
   const [data, setData] = useState<T>()
   // `load` is expected to be a stable module-level function.
   const write = <R,>(operation: (session: DeviceSession) => Promise<R>) =>

@@ -6,7 +6,7 @@ interface Props {
   connectors: Connector[]
   connecting: boolean
   error: string | null
-  onConnect(connector: Connector): void
+  onConnect: (connector: Connector) => void
 }
 
 const ACCENT = '#5b5bd6'

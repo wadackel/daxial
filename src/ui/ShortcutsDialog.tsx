@@ -53,9 +53,10 @@ const WORDS: Record<string, string> = {
   '?': 'Question mark', '/': 'Slash', ']': 'Right bracket', '[': 'Left bracket', Esc: 'Escape',
 }
 // A word such as Enter or F2 is read as it stands; a run of glyphs is read one by one.
+// oxlint-disable-next-line typescript/no-misused-spread -- every glyph in WORDS is a single code point
 const spoken = (keys: string) => WORDS[keys] ?? (/^[A-Za-z0-9]+$/.test(keys) ? keys : [...keys].map((glyph) => WORDS[glyph] ?? glyph).join(' '))
 
-export function ShortcutsDialog({ onClose }: { onClose(): void }) {
+export function ShortcutsDialog({ onClose }: { onClose: () => void }) {
   const close = useRef<HTMLButtonElement>(null)
   useEffect(() => close.current?.focus(), [])
   return (
