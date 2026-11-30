@@ -7,18 +7,27 @@
  * Fails when a screen no longer reaches the state it is pictured in, when the app throws, or when
  * a font did not load (a fallback font would be published without anyone noticing).
  */
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { type Browser, type Page, chromium } from 'playwright-core'
 import { preview } from 'vite'
 
-const ACCENT = '#5b5bd6'
-const INK = '#1b1d27'
+/** The mark and its two colors come from the favicon, so a change to the mark reaches the README. */
+const FAVICON = await readFile(new URL('../public/favicon.svg', import.meta.url), 'utf8')
+
+function fillOf(element: 'rect' | 'circle') {
+  const fill = new RegExp(`<${element}\\b[^>]*\\bfill="(#[0-9a-fA-F]{6})"`).exec(FAVICON)?.[1]
+  if (!fill) throw new Error(`public/favicon.svg has no ${element} with a fill: the mark changed shape`)
+  return fill
+}
+
+const INK = fillOf('rect')
+const ACCENT = fillOf('circle')
 
 interface Screen {
   name: string
   tab: string
-  /** Leaves the screen with something selected, so the inspector shows an editor. */
+  /** Leaves the screen with something selected. */
   select?(page: Page): Promise<void>
   /** Where the README tile is cut from: the main panel's left edge, or the inspector's right edge. */
   tileFrom?: 'main' | 'inspector'
@@ -42,7 +51,13 @@ const SCREENS: Screen[] = [
     // The drawn shape is in the inspector; cut from the left, the tile would halve it.
     tileFrom: 'inspector',
   },
-  { name: 'combos', tab: 'Combos' },
+  {
+    name: 'combos',
+    tab: 'Combos',
+    // Picked, not left to the default: an empty first slot would picture a blank draft. A combo's
+    // row reads "name keys · binding"; New combo and Timing have no dot.
+    select: (page) => page.getByRole('navigation', { name: 'Combos' }).getByRole('button', { name: / · / }).first().click(),
+  },
   { name: 'macros', tab: 'Macros', select: (page) => page.getByRole('button', { name: /^Step 1:/ }).click() },
 ]
 
@@ -65,6 +80,21 @@ async function assertFonts(page: Page, families: string[]) {
     families,
   )
   if (missing.length > 0) throw new Error(`fonts did not load: ${missing.join(', ')}`)
+}
+
+/**
+ * Throws when the screen shows something other than an editor: a loading or empty placeholder
+ * (`main.center`), an error banner, or an inspector waiting for a selection.
+ */
+async function assertPictured(page: Page, screen: Screen) {
+  const problems = await page.evaluate(() =>
+    [
+      document.querySelector('main.center') ? 'a placeholder in place of the screen' : '',
+      document.querySelector('[role="alert"]') ? 'an error banner' : '',
+      document.querySelector('.insp .empty-tile') ? 'an inspector with nothing selected' : '',
+    ].filter(Boolean),
+  )
+  if (problems.length > 0) throw new Error(`${screen.tab} shows ${problems.join(' and ')}`)
 }
 
 async function box(page: Page, selector: string, what: string) {
@@ -98,6 +128,7 @@ async function captureScreens(browser: Browser, url: string) {
     // A pointer left over the last click would picture a hover state.
     await page.mouse.move(4, VIEWPORT.height - 4)
     await assertFonts(page, ['Manrope', 'JetBrains Mono'])
+    await assertPictured(page, screen)
     shots.set(screen.name, { full: await page.screenshot(), tile: await page.screenshot({ clip: await tileClip(page, screen) }) })
   }
   if (errors.length > 0) throw new Error(`the app threw: ${errors.map((error) => error.message).join('; ')}`)
@@ -124,8 +155,11 @@ function orbit(theme: 'light' | 'dark') {
   return `<svg viewBox="0 0 1600 940" preserveAspectRatio="xMidYMin slice" aria-hidden="true">${parts.join('')}</svg>`
 }
 
+/** The favicon at the logo's size, its bar recolored for a dark page. */
 const mark = (bar: string) =>
-  `<svg viewBox="0 0 48 48" width="84" height="84" aria-hidden="true"><rect x="30" y="3" width="8" height="42" rx="4" fill="${bar}"/><circle cx="20" cy="31" r="13" fill="${ACCENT}"/></svg>`
+  FAVICON.replace(/\bwidth="\d+"/, 'width="84"')
+    .replace(/\bheight="\d+"/, 'height="84"')
+    .replace(`fill="${INK}"`, `fill="${bar}"`)
 
 const dataUrl = (png: Buffer) => `data:image/png;base64,${png.toString('base64')}`
 
