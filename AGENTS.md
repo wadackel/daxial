@@ -166,6 +166,10 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   through `discard()` in `Workspace`, which first drops what is being typed in a field, as Escape
   would, so leaving the field afterwards writes nothing. Opening the commands leaves the field,
   which applies it as any other way of leaving does, so the command has nothing typed to drop.
+  These paths only see what a field reports, so a field reads exactly what it shows: no `<input>`
+  type the browser rewrites (`type="number"` reports "1e" as empty). `pnpm lint` refuses that, a
+  Reset of a screen's own, and a Save or Discard around `save()` and `discard()`
+  (`dev/lint-plugin.ts`).
 - **A macro is named, never numbered**: a binding that plays one shows and chooses it by name
   (`macros` on `BindingEditor`, `isMacroSlot` in `params.ts`). The store keeps the names
   (`keyboard.macros`); the macros screen hands it the list it reads, and the store reads them again

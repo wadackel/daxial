@@ -1,0 +1,69 @@
+import { spawnSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join, resolve } from 'node:path'
+import { afterAll, describe, expect, it } from 'vitest'
+
+// The rules run in oxlint's JS plugin support, which is not bound by semver: a change there could
+// leave them reporting nothing while `pnpm lint` still passes. Each case is a mistake that shipped.
+const root = mkdtempSync(join(tmpdir(), 'daxial-lint-'))
+afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+const lint = (files: Record<string, string>) => {
+  const dir = mkdtempSync(join(root, 'case-'))
+  for (const [path, text] of Object.entries(files)) {
+    mkdirSync(join(dir, path, '..'), { recursive: true })
+    writeFileSync(join(dir, path), text)
+  }
+  const config = join(dir, 'oxlintrc.json')
+  writeFileSync(
+    config,
+    JSON.stringify({
+      plugins: [],
+      jsPlugins: [resolve(import.meta.dirname, 'lint-plugin.ts')],
+      rules: {
+        'daxial/input-type-kept-as-typed': 'error',
+        'daxial/reset-is-reset-button': 'error',
+        'daxial/save-and-discard-through-workspace': 'error',
+      },
+    }),
+  )
+  const run = spawnSync(resolve(import.meta.dirname, '../node_modules/.bin/oxlint'), ['-c', config, '--format', 'unix', dir], { encoding: 'utf8' })
+  return [...run.stdout.matchAll(/daxial\(([a-z-]+)\)/g)].map((match) => match[1])
+}
+
+// Each case starts oxlint, which loads the plugin anew.
+const SLOW = 30_000
+
+describe('daxial lint rules', () => {
+  it('refuses an input type the browser rewrites, as the number field that dropped "1e"', { timeout: SLOW }, () => {
+    expect(lint({ 'src/ui/kit.tsx': 'export const F = () => <input type="number" />\n' })).toEqual(['input-type-kept-as-typed'])
+    expect(lint({ 'src/ui/kit.tsx': 'export const F = (t: string) => <input type={t} />\n' })).toEqual(['input-type-kept-as-typed'])
+    const kept = '<><input type="text" inputMode="numeric" /><input /><input type="search" /><input type="range" /><input type={"text"} /><input type="TEXT" /></>'
+    expect(lint({ 'src/ui/kit.tsx': `export const F = () => ${kept}\n` })).toEqual([])
+  })
+
+  it('refuses a Reset of its own, as the screens that left a refused value in their fields', { timeout: SLOW }, () => {
+    expect(lint({ 'src/ui/SensorSettings.tsx': 'export const S = () => <button type="button">\n  Reset\n</button>\n' })).toEqual(['reset-is-reset-button'])
+    expect(lint({ 'src/ui/kit.tsx': 'export function ResetButton() {\n  return <button type="button">Reset</button>\n}\n' })).toEqual([])
+  })
+
+  it('refuses a Save or Discard that goes around save() and discard() in Workspace', { timeout: SLOW }, () => {
+    const around = [
+      'export const W = (store: any) => <button onClick={() => void store.discardChanges()} />',
+      'export const B = (store: any) => store.saveChanges.bind(store)',
+      'export const D = ({ discardChanges }: any) => discardChanges',
+    ].join('\n')
+    expect(lint({ 'src/ui/Workspace.tsx': `${around}\n` })).toEqual(Array(3).fill('save-and-discard-through-workspace'))
+    expect(lint({ 'src/ui/CombosTab.tsx': 'export const save = (store: any) => store.saveChanges()\n' })).toEqual(['save-and-discard-through-workspace'])
+    const through = [
+      "import { useCallback } from 'react'",
+      'export function W(store: any, n: number) {',
+      '  const save = () => store.saveChanges()',
+      '  const discard = useCallback(() => store.discardChanges(), [store])',
+      '  return [save, discard, n.toString(), n.toLocaleString(), store.hasOwnProperty("x")]',
+      '}',
+    ].join('\n')
+    expect(lint({ 'src/ui/Workspace.tsx': `${through}\n`, 'src/ui/Workspace.test.tsx': 'export const t = (store: any) => store.saveChanges()\n' })).toEqual([])
+  })
+})

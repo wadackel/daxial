@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
   "plugins": ["react", "typescript", "oxc"],
+  "jsPlugins": ["./dev/lint-plugin.ts"],
   "options": {
     "typeAware": true,
     "typeCheck": true
@@ -9,6 +10,9 @@
     "react/rules-of-hooks": "error",
     "react/only-export-components": ["warn", { "allowConstantExport": true }],
     "typescript/no-misused-promises": "warn",
-    "typescript/switch-exhaustiveness-check": "warn"
+    "typescript/switch-exhaustiveness-check": "warn",
+    "daxial/input-type-kept-as-typed": "error",
+    "daxial/reset-is-reset-button": "error",
+    "daxial/save-and-discard-through-workspace": "error"
   }
 }
