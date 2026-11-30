@@ -25,8 +25,9 @@ Node, pnpm and jactionlint as pinned in `mise.toml`. The rules the code keeps, a
 | `pnpm generate` | Regenerate `src/gen` from `proto/` |
 
 `pnpm test:device` needs the serial port free: close any browser tab that is
-connected to the keyboard. Set `DAXIAL_PORT` when more than one `usbmodem`
-port is present.
+connected to the keyboard. With more than one `usbmodem` port the device tools
+take the one that answers ZMK Studio; set `DAXIAL_PORT` when two keyboards
+answer.
 
 ## Layout
 

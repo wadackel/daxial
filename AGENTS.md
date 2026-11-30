@@ -1,7 +1,9 @@
 # daxial development guide
 
-One web app that edits dax-series ZMK keyboards live over ZMK Studio RPC. The
-pilot keyboard is dax6 (`wadackel/zmk-config-dax6`).
+One web app that edits dax-series ZMK keyboards live over ZMK Studio RPC. The demo keyboard and
+`fixtures/` are a dax6; the keyboard on USB is whichever dax the owner plugged in, and `pnpm identify`
+names it. Firmware, sensor, devicetree and hardware work is about that keyboard and its
+`wadackel/zmk-config-<name>`, not dax6 by default.
 
 ## Rules that are easy to break
 
@@ -218,8 +220,8 @@ keyboard name the UF2 is for comes from its file name; `--keyboard` overrides it
 keyboard, and only the half with the Studio port is written. The serial port must be free, as for
 `pnpm test:device`.
 
-After editing the dax6 keymap or firmware, refresh the seed:
-`pnpm snapshot fixtures/dax6.snapshot.json`.
+After editing the dax6 keymap or firmware, refresh the seed with the dax6 on USB:
+`pnpm snapshot fixtures/dax6.snapshot.json`. It refuses to overwrite a snapshot of another keyboard.
 
 To check something that needs a hand on the keyboard (gesture recognition, drawing a pattern), run
 `pnpm exec tsx dev/watch-gestures.ts` and read what the keyboard reports while the person draws.
@@ -268,5 +270,6 @@ Found on hardware; each has a guard or a test, so check here before "simplifying
   runtime macro module they replaced left 108 bytes there on `dax6` at every boot (its default macro).
 - A settings reset reassigns behavior local ids. Never store a behavior id outside the keyboard;
   read it from the connected keyboard each time.
-- With both halves on USB there are two `usbmodem` ports; only the central answers Studio RPC.
-  Set `DAXIAL_PORT` for the device tools.
+- A keyboard on USB can list two `usbmodem` ports, and only one answers Studio RPC. The device
+  tools ask each port and take the one that answers (`findStudioPort`); set `DAXIAL_PORT` only when
+  two keyboards answer.

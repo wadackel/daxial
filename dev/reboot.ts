@@ -1,11 +1,10 @@
 import { readdirSync } from 'node:fs'
 import { open } from 'node:fs/promises'
 import { join } from 'node:path'
-import { SerialPort } from 'serialport'
 import { DeviceSession } from '../src/device/session.ts'
 import { ClosedError, TimeoutError } from '../src/rpc/client.ts'
 import { DAX_SYSTEM_IDENTIFIER, DaxSystemApi, RebootMode } from '../src/subsystems/dax-system.ts'
-import { findStudioPort, openSerialTransport } from './serial-transport.ts'
+import { askStudioPort, findStudioPort, openSerialTransport, toCallout, usbmodemPaths } from './serial-transport.ts'
 
 /** Said wherever a keyboard has to be put into its bootloader by hand. */
 export const BOOTLOADER_BY_HAND =
@@ -15,10 +14,6 @@ const VOLUMES = '/Volumes'
 const UF2_MARKER = 'INFO_UF2.TXT'
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
-
-const toCallout = (path: string) => path.replace('/dev/tty.', '/dev/cu.')
-
-const usbmodemPaths = async () => (await SerialPort.list()).filter((port) => port.path.includes('usbmodem')).map((port) => toCallout(port.path))
 
 const volumes = () => new Set(readdirSync(VOLUMES))
 
@@ -61,14 +56,9 @@ async function writeUf2(uf2: Uint8Array, volume: string) {
 
 async function findBySerial(serialNumber: string): Promise<{ path: string; subsystems: string[] } | undefined> {
   for (const path of await usbmodemPaths()) {
-    try {
-      const session = await DeviceSession.open(await openSerialTransport(path), { timeoutMs: 1500 })
-      const found = session.identity.serialNumber === serialNumber ? { path, subsystems: session.subsystemIdentifiers } : undefined
-      await session.close()
-      if (found) return found
-    } catch {
-      // Not a Studio port, or the keyboard is still starting.
-    }
+    // A port that does not answer is not a Studio port, or the keyboard is still starting.
+    const found = await askStudioPort(path, 1500)
+    if (found?.serialNumber === serialNumber) return { path, subsystems: found.subsystems }
   }
   return undefined
 }

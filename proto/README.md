@@ -1,7 +1,8 @@
 # Vendored protobuf definitions
 
 The wire format is owned by the firmware. Each directory pins the commit the
-pilot firmware (dax6) is built against; update the copy and this table together.
+dax keyboards' firmware (`wadackel/zmk-config-<name>`) is built against; update
+the copy and this table together.
 
 | Directory | Upstream | Commit |
 |---|---|---|
