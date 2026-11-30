@@ -18,6 +18,7 @@
     "bridge": "tsx dev/bridge.ts",
     "identify": "tsx dev/identify.ts",
     "check:proto": "tsx dev/check-proto.ts",
+    "check:layout": "tsx dev/layout-check.ts",
     "readme-images": "tsx dev/readme-images.ts"
   },
   "dependencies": {

@@ -61,6 +61,11 @@ jobs:
         env:
           BASE_PATH: /daxial/
         run: pnpm readme-images
+      - name: Narrow windows
+        timeout-minutes: 5
+        env:
+          BASE_PATH: /daxial/
+        run: pnpm check:layout
       - uses: actions/upload-artifact@v7.0.2
         if: github.event_name == 'pull_request'
         with:

@@ -20,6 +20,7 @@ Node, pnpm and jactionlint as pinned in `mise.toml`. The rules the code keeps, a
 | `pnpm snapshot fixtures/<name>.snapshot.json` | Record a connected keyboard's state as the fake keyboard's seed |
 | `pnpm flash <file.uf2>` | Put a new firmware on the keyboard without its bootloader key; `pnpm flash --restart --keyboard <name>` restarts it |
 | `pnpm exec tsx dev/watch-gestures.ts [seconds] [captures]` | Print the gestures the keyboard recognizes for a while, then record drawn patterns, for checking with a hand on the trackball |
+| `pnpm check:layout [dist dir]` | Check every screen of the built app at 375 and 599 px for anything that runs past its place (run `pnpm build` first; needs Google Chrome) |
 | `pnpm readme-images [out dir]` | Render the README's pictures from the built app on the demo keyboard (run `pnpm build` first; needs Google Chrome) |
 | `pnpm generate` | Regenerate `src/gen` from `proto/` |
 

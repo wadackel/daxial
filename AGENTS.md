@@ -103,8 +103,11 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
 - **375 px is the narrowest window the app supports**: at that width nothing overflows, is cut off
   or overlaps, though it need not look polished. A legend or a label too long for its place ends in
   an ellipsis, as on the small keys of the keymap and the combo key picker. Below 375 px (320 px
-  included) is not a target. After a layout change, check every screen at 375 × 800 and 599 × 800:
-  `scrollWidth <= clientWidth` for the page and each panel.
+  included) is not a target. `pnpm build && pnpm check:layout`, which CI runs, opens every screen
+  at 375 × 800 and 599 × 800 with its list and its inspector laid over, and fails on a page or panel
+  that scrolls sideways, content cut off at a panel or the window, or a placeholder too long for its
+  box. A screen whose inspector waits for a selection needs one in `SELECT` in
+  `dev/layout-check.ts`. It sees no overlap and no missing button: look at those yourself.
 - **A screen changes what it shows through the `write` that `useDeviceData` returns.** It reads the
   data again after the write, refused or not, so a screen cannot forget to. Only a request that
   changes nothing a screen reads, such as turning gesture events on, goes to `store.use` directly.
