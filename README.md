@@ -71,3 +71,8 @@ port is present.
 
 A push to `main` runs the checks and publishes the build to GitHub Pages
 (`.github/workflows/ci.yml`).
+
+## License
+
+MIT, see [`LICENSE`](LICENSE). The vendored protobuf definitions under `proto/` keep the licenses
+that come with them.
