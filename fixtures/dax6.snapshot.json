@@ -3389,5 +3389,419 @@
     }
    ]
   }
- ]
+ ],
+ "settings": [
+  {
+   "owner": "dax_trackball",
+   "settings": [
+    {
+     "key": "cpi",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 608,
+     "max": 4826,
+     "defaults": [
+      1400
+     ]
+    }
+   ]
+  },
+  {
+   "owner": "dax_pointer",
+   "settings": [
+    {
+     "key": "name",
+     "kind": "bytes",
+     "readOnly": true,
+     "defaults": [
+      "506f696e746572",
+      "5363726f6c6c"
+     ]
+    },
+    {
+     "key": "scale_mul",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 1,
+     "max": 65535,
+     "defaults": [
+      1,
+      1
+     ]
+    },
+    {
+     "key": "scale_div",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 1,
+     "max": 32767,
+     "defaults": [
+      1,
+      64
+     ]
+    },
+    {
+     "key": "rotation",
+     "kind": "int32",
+     "readOnly": false,
+     "min": -360,
+     "max": 360,
+     "defaults": [
+      0,
+      0
+     ]
+    },
+    {
+     "key": "xy_swap",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      true,
+      false
+     ]
+    },
+    {
+     "key": "x_invert",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      true,
+      false
+     ]
+    },
+    {
+     "key": "y_invert",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      false,
+      true
+     ]
+    },
+    {
+     "key": "xy_to_scroll",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      false,
+      true
+     ]
+    },
+    {
+     "key": "layers",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 2147483647,
+     "defaults": [
+      0,
+      64
+     ]
+    },
+    {
+     "key": "temp_layer_on",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      false,
+      false
+     ]
+    },
+    {
+     "key": "temp_layer",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 9,
+     "defaults": [
+      0,
+      0
+     ]
+    },
+    {
+     "key": "temp_layer_after_ms",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 60000,
+     "defaults": [
+      100,
+      100
+     ]
+    },
+    {
+     "key": "temp_layer_back_ms",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 60000,
+     "defaults": [
+      500,
+      500
+     ]
+    }
+   ]
+  },
+  {
+   "owner": "dax_gesture",
+   "settings": [
+    {
+     "key": "stroke_size",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 10,
+     "max": 10000,
+     "defaults": [
+      300
+     ]
+    },
+    {
+     "key": "idle_ms",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 10000,
+     "defaults": [
+      150
+     ]
+    },
+    {
+     "key": "cooldown_ms",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 10000,
+     "defaults": [
+      200
+     ]
+    },
+    {
+     "key": "partial_ms",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 10000,
+     "defaults": [
+      400
+     ]
+    },
+    {
+     "key": "eager",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      true
+     ]
+    },
+    {
+     "key": "profile_name",
+     "kind": "bytes",
+     "readOnly": true,
+     "defaults": [
+      "616e64726f6964",
+      "62726f777365",
+      "6d6163"
+     ]
+    },
+    {
+     "key": "profile_layers",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 2147483647,
+     "defaults": [
+      512,
+      512,
+      256
+     ]
+    },
+    {
+     "key": "profile_require",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 2147483647,
+     "defaults": [
+      2,
+      0,
+      0
+     ]
+    },
+    {
+     "key": "profile_suppress",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "key": "gesture",
+     "kind": "bytes",
+     "readOnly": false,
+     "defaults": [
+      "0003000000010024020c0000000000",
+      "010300000001002f00070800000000",
+      "010400000001003000070800000000",
+      "010100000001005200070800000000",
+      "010200000001005100070800000000",
+      "020100000001004400070000000000",
+      "020400000001005200071000000000",
+      "020200000001005100071000000000",
+      "020300000001002c00070800000000",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+     ]
+    }
+   ]
+  }
+ ],
+ "macros": {
+  "list": {
+   "maxMacroBytes": 256,
+   "maxNameLength": 24,
+   "slotCount": 8
+  },
+  "settings": {
+   "tapMs": 30,
+   "maxEntries": 8,
+   "keyPressBehaviorId": 1
+  },
+  "macros": [
+   {
+    "slot": 0,
+    "name": "esc_lang2",
+    "steps": [
+     {
+      "keyTapSequence": {
+       "packedKeys": "KQ=="
+      }
+     },
+     {
+      "tap": {
+       "behaviorId": 1,
+       "param1": 458897,
+       "param2": 0
+      }
+     }
+    ],
+    "encodedSize": 10,
+    "source": "MACRO_SOURCE_DEFAULT"
+   }
+  ]
+ },
+ "combos": {
+  "settings": {
+   "timeoutMs": 50,
+   "slowRelease": false,
+   "maxCombo": 8,
+   "requirePriorIdleMs": 0
+  },
+  "combos": [
+   {
+    "index": 0,
+    "name": "to_device",
+    "keyPositions": [
+     0,
+     29
+    ],
+    "behavior": {
+     "behaviorId": 13,
+     "param1": 7,
+     "param2": 0
+    },
+    "layerMask": 3,
+    "enabled": true,
+    "timeoutMs": 0,
+    "requirePriorIdleMs": 0,
+    "slowReleaseOverride": "SLOW_RELEASE_OVERRIDE_INHERIT",
+    "source": "COMBO_SOURCE_DEFAULT"
+   },
+   {
+    "index": 1,
+    "name": "kl_scroll",
+    "keyPositions": [
+     20,
+     21
+    ],
+    "behavior": {
+     "behaviorId": 13,
+     "param1": 6,
+     "param2": 0
+    },
+    "layerMask": 3,
+    "enabled": true,
+    "timeoutMs": 0,
+    "requirePriorIdleMs": 0,
+    "slowReleaseOverride": "SLOW_RELEASE_OVERRIDE_INHERIT",
+    "source": "COMBO_SOURCE_DEFAULT"
+   },
+   {
+    "index": 2,
+    "name": "to_device_left",
+    "keyPositions": [
+     0,
+     12,
+     24
+    ],
+    "behavior": {
+     "behaviorId": 30,
+     "param1": 7,
+     "param2": 0
+    },
+    "layerMask": 3,
+    "enabled": true,
+    "timeoutMs": 0,
+    "requirePriorIdleMs": 0,
+    "slowReleaseOverride": "SLOW_RELEASE_OVERRIDE_INHERIT",
+    "source": "COMBO_SOURCE_DEFAULT"
+   },
+   {
+    "index": 3,
+    "name": "to_device_right",
+    "keyPositions": [
+     11,
+     23,
+     37
+    ],
+    "behavior": {
+     "behaviorId": 30,
+     "param1": 7,
+     "param2": 0
+    },
+    "layerMask": 3,
+    "enabled": true,
+    "timeoutMs": 0,
+    "requirePriorIdleMs": 0,
+    "slowReleaseOverride": "SLOW_RELEASE_OVERRIDE_INHERIT",
+    "source": "COMBO_SOURCE_DEFAULT"
+   },
+   {
+    "index": 4,
+    "name": "er_tab",
+    "keyPositions": [
+     3,
+     4
+    ],
+    "behavior": {
+     "behaviorId": 1,
+     "param1": 458795,
+     "param2": 0
+    },
+    "layerMask": 3,
+    "enabled": true,
+    "timeoutMs": 0,
+    "requirePriorIdleMs": 150,
+    "slowReleaseOverride": "SLOW_RELEASE_OVERRIDE_INHERIT",
+    "source": "COMBO_SOURCE_DEFAULT"
+   }
+  ]
+ }
 }

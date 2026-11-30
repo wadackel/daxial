@@ -6,6 +6,7 @@ import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { withoutMacros } from '../../test/seeds'
 import { defaultFakeSubsystems } from '../subsystems/fakes'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
@@ -483,7 +484,7 @@ describe('left open after the exploratory rounds', () => {
 describe('found on the real keyboard', () => {
   it('offers Save and Discard for edits left by an earlier visit, and does not call them saved', async () => {
     // The features hold what was applied; a second connection to them is the same keyboard, still powered.
-    const model = fromSnapshot(snapshot as DeviceSnapshot)
+    const model = withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))
     const features = defaultFakeSubsystems(model)
     const same: Connector = { ...fake, open: async () => createFakeKeyboard(model, features) }
     const user = userEvent.setup()

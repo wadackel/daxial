@@ -6,6 +6,7 @@ import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { withoutMacros } from '../../test/seeds'
 import { DAX_GESTURE_IDENTIFIER, packPattern } from '../subsystems/dax-gesture'
 import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
 import { openDemoKeyboard } from '../transport/demo'
@@ -143,7 +144,7 @@ describe('what the keyboard is left doing when the app lets go of it', () => {
     const requests: number[][] = []
     let finish = () => {}
     const u32 = (value: number) => [value & 0xff, (value >> 8) & 0xff, (value >> 16) & 0xff, (value >>> 24) & 0xff]
-    const model = fromSnapshot(snapshot as DeviceSnapshot)
+    const model = withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))
     const subsystems = defaultFakeSubsystems(model).map((each): FakeSubsystem => {
       if (each.identifier !== DAX_GESTURE_IDENTIFIER) return each
       return {

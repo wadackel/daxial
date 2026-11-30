@@ -1,16 +1,15 @@
 import { describe, expect, it } from 'vitest'
+import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
+import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import type { SubsystemChannel } from './channel'
 import { type ComboConfig, ComboSource, isEmptyCombo, RuntimeComboApi, SlowReleaseOverride } from './runtime-combo'
-import { createFakeRuntimeCombo, dax6ComboDefaults } from './runtime-combo-fake'
+import { createFakeRuntimeCombo } from './runtime-combo-fake'
 
-const BEHAVIORS = [
-  { id: 7, displayName: 'Key Press' },
-  { id: 13, displayName: 'Momentary Layer' },
-  { id: 17, displayName: 'Toggle Layer' },
-]
+/** dax6 as its snapshot records it: Key Press is behavior 1, Momentary Layer 13, Toggle Layer 30. */
+const seed = fromSnapshot(snapshot as DeviceSnapshot)
 
 function connect(maxCombos?: number, unreadable?: number[]) {
-  const fake = createFakeRuntimeCombo({ behaviorIds: BEHAVIORS.map(({ id }) => id), defaults: dax6ComboDefaults(BEHAVIORS), maxCombos, unreadable })
+  const fake = createFakeRuntimeCombo({ behaviorIds: seed.behaviors.map(({ id }) => id), ...seed.combos!, maxCombos, unreadable })
   const channel: SubsystemChannel = {
     call: async (payload) => fake.handle(payload, () => undefined),
     onNotification: () => () => undefined,
@@ -44,8 +43,8 @@ describe('RuntimeComboApi against the fake', () => {
       ['er_tab', [3, 4], ComboSource.DEFAULT],
     ])
     expect(slots[0]).toMatchObject({ enabled: true, layerMask: 0b11, timeoutMs: 0, behavior: { behaviorId: 13, param1: 7 } })
-    expect(slots[2]?.behavior).toMatchObject({ behaviorId: 17, param1: 7 })
-    expect(slots[4]).toMatchObject({ requirePriorIdleMs: 150, behavior: { behaviorId: 7, param1: 0x07002b } })
+    expect(slots[2]?.behavior).toMatchObject({ behaviorId: 30, param1: 7 })
+    expect(slots[4]).toMatchObject({ requirePriorIdleMs: 150, behavior: { behaviorId: 1, param1: 0x07002b } })
     expect(slots.slice(5)).toEqual([null, null, null])
   })
 

@@ -4,41 +4,16 @@ import type { BindingValue } from '../keymap/params'
 import type { FakeSubsystem } from './fake'
 import { RUNTIME_COMBO_IDENTIFIER } from './runtime-combo'
 
-/** One child of a `dax,runtime-combo-defaults` devicetree node. */
-export interface FakeComboDefault {
-  slot: number
-  name: string
-  keyPositions: number[]
-  /** Positions in keymap order, as the devicetree `layers` property lists them. */
-  layers: number[]
-  behavior: BindingValue
-  /** 0 or absent follows the global setting. */
-  requirePriorIdleMs?: number
-}
-
-/** The five combos dax6 declares, bound to whatever ids the seeded keyboard gives their behaviors. */
-export function dax6ComboDefaults(behaviors: { id: number; displayName: string }[]): FakeComboDefault[] {
-  const idOf = (displayName: string) => behaviors.find((behavior) => behavior.displayName === displayName)?.id
-  const momentary = idOf('Momentary Layer')
-  const toggle = idOf('Toggle Layer')
-  const keyPress = idOf('Key Press')
-  const TAB = 0x07002b
-  const declared: (Omit<FakeComboDefault, 'behavior' | 'layers'> & { behaviorId: number | undefined; param1: number })[] = [
-    { slot: 0, name: 'to_device', keyPositions: [0, 29], behaviorId: momentary, param1: 7 },
-    { slot: 1, name: 'kl_scroll', keyPositions: [20, 21], behaviorId: momentary, param1: 6 },
-    { slot: 2, name: 'to_device_left', keyPositions: [0, 12, 24], behaviorId: toggle, param1: 7 },
-    { slot: 3, name: 'to_device_right', keyPositions: [11, 23, 37], behaviorId: toggle, param1: 7 },
-    { slot: 4, name: 'er_tab', keyPositions: [3, 4], behaviorId: keyPress, param1: TAB, requirePriorIdleMs: 150 },
-  ]
-  return declared.flatMap(({ behaviorId, param1, ...rest }) =>
-    behaviorId === undefined ? [] : [{ ...rest, layers: [0, 1], behavior: { behaviorId, param1, param2: 0 } }],
-  )
-}
-
 interface FakeOptions {
   behaviorIds: Iterable<number>
-  defaults?: FakeComboDefault[]
-  /** CONFIG_ZMK_DAX_COMBO_MAX_COMBOS. */
+  /**
+   * The combos as a keyboard lists them. One listed as a default or as overridden is a devicetree
+   * default, which a slot shows until something is written there; one written at runtime is stored.
+   */
+  combos?: combo.Combo[]
+  /** The module's global settings; CONFIG_ZMK_DAX_COMBO_MAX_COMBOS is `maxCombo`. */
+  settings?: Omit<combo.GlobalSettings, '$typeName'>
+  /** Overrides `settings.maxCombo`. */
   maxCombos?: number
   /** Slots holding a saved record this firmware cannot read, as one written by another version would be. */
   unreadable?: number[]
@@ -84,6 +59,17 @@ interface Globals {
   requirePriorIdleMs?: number
 }
 
+const bodyOf = (each: combo.Combo): Body => ({
+  enabled: each.enabled,
+  keyPositions: [...each.keyPositions],
+  layerMask: each.layerMask,
+  timeoutMs: each.timeoutMs,
+  requirePriorIdleMs: each.requirePriorIdleMs,
+  slowReleaseOverride: each.slowReleaseOverride,
+})
+
+const bindingOf = ({ behavior }: combo.Combo): BindingValue => ({ behaviorId: behavior?.behaviorId ?? 0, param1: behavior?.param1 ?? 0, param2: behavior?.param2 ?? 0 })
+
 /** A record the firmware keeps but cannot decode: listed as an empty slot until it is written or reset. */
 const UNREADABLE = 'unreadable'
 type Slot = ComboRecord | typeof UNREADABLE | undefined
@@ -97,24 +83,23 @@ const sameSlot = (a: Slot, b: Slot) => JSON.stringify(a) === JSON.stringify(b)
  */
 export function createFakeRuntimeCombo(options: FakeOptions): FakeSubsystem {
   const behaviorIds = new Set(options.behaviorIds)
-  const maxCombos = options.maxCombos ?? 8
-  const defaults = new Map((options.defaults ?? []).map((each) => [each.slot, each]))
+  const maxCombos = options.maxCombos ?? options.settings?.maxCombo ?? 8
+  const fromDevicetree = (each: combo.Combo) => each.source === combo.ComboSource.DEFAULT || each.source === combo.ComboSource.OVERRIDDEN
+  const defaults = new Map((options.combos ?? []).filter(fromDevicetree).map((each) => [each.index, each]))
 
   let saved: Slot[] = []
+  for (const each of options.combos ?? []) {
+    if (each.source === combo.ComboSource.RUNTIME) saved[each.index] = { body: bodyOf(each), behavior: bindingOf(each), name: each.name }
+  }
   for (const slot of options.unreadable ?? []) saved[slot] = UNREADABLE
   let live = [...saved]
-  const moduleGlobals = { timeoutMs: 50, slowRelease: false, requirePriorIdleMs: 0 }
+  const moduleGlobals = {
+    timeoutMs: options.settings?.timeoutMs ?? 50,
+    slowRelease: options.settings?.slowRelease ?? false,
+    requirePriorIdleMs: options.settings?.requirePriorIdleMs ?? 0,
+  }
   let globals: Globals = {}
   let savedGlobals: Globals = {}
-
-  const defaultBody = (each: FakeComboDefault): Body => ({
-    enabled: true,
-    keyPositions: each.keyPositions,
-    layerMask: each.layers.reduce((mask, layer) => mask + 2 ** layer, 0),
-    timeoutMs: 0,
-    requirePriorIdleMs: each.requirePriorIdleMs ?? 0,
-    slowReleaseOverride: combo.SlowReleaseOverride.INHERIT,
-  })
 
   /** A number is the errno the firmware would report. */
   const read = (index: number): ComboRecord | number => {
@@ -123,7 +108,7 @@ export function createFakeRuntimeCombo(options: FakeOptions): FakeSubsystem {
     if (written === UNREADABLE) return EBADMSG
     if (written) return written
     const fallback = defaults.get(index)
-    return fallback ? { body: defaultBody(fallback), behavior: fallback.behavior, name: '' } : ENOENT
+    return fallback ? { body: bodyOf(fallback), behavior: bindingOf(fallback), name: '' } : ENOENT
   }
 
   const write = (index: number, record: ComboRecord): number => {

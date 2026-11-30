@@ -2,11 +2,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { comboApi, encoderApi, FEATURE_CHANGES, FEATURE_RELEASE, gestureApi, macroApi, sensorSettings, trackballApi } from '../src/app/features'
 import { type KeyboardModel, loadKeyboard } from '../src/device/model'
 import { DeviceSession } from '../src/device/session'
+import { type DeviceSnapshot, fromSnapshot, readFeatures } from '../src/device/snapshot'
 import { StudioRequestError } from '../src/rpc/studio'
 import type { Transport } from '../src/rpc/transport'
 import { DAX_GESTURE_IDENTIFIER, encodeGesture, type Gesture, type GestureDirection } from '../src/subsystems/dax-gesture'
 import { DAX_POINTER_IDENTIFIER, listProcessors, POINTER_KEYS, resetProcessor, writeProcessor } from '../src/subsystems/dax-pointer'
-import { dax6GestureSettings } from '../src/subsystems/dax-gesture-fake'
 import {
   DAX_SETTINGS_IDENTIFIER,
   type DaxSetting,
@@ -17,13 +17,16 @@ import {
   encodeBool,
   encodeInt32,
 } from '../src/subsystems/dax-settings'
-import type { FakeSettingsOwner } from '../src/subsystems/dax-settings-fake'
 import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER, readResolution, resetResolution, type SensorResolution, writeResolution } from '../src/subsystems/dax-trackball'
-import { encoderSettings, pointerSettings, trackballSettings } from '../src/subsystems/fakes'
+import { encoderSettings } from '../src/subsystems/fakes'
 import { DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, ENCODER_SENSOR_NAME_KEY, type EncoderModel, type EncoderTurn, encoderSlot, loadEncoders, writeEncoderBinding } from '../src/subsystems/dax-encoder'
 import { DAX_SYSTEM_IDENTIFIER } from '../src/subsystems/dax-system'
 import { type ComboConfig, ComboSource, comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER, SlowReleaseOverride } from '../src/subsystems/runtime-combo'
 import { DAX_MACRO_IDENTIFIER, MACRO_LIMITS, MacroErrorCode, macroErrorCode, MacroSource } from '../src/subsystems/dax-macro'
+import { firmwareDeclarations, moduleForm } from './declarations'
+
+/** The snapshots the fake keyboard and the demo are seeded from, one a keyboard. */
+const SNAPSHOTS = Object.values(import.meta.glob<DeviceSnapshot>('../fixtures/*.snapshot.json', { eager: true, import: 'default' }))
 
 export interface ScenarioOptions {
   open: () => Promise<Transport>
@@ -504,29 +507,43 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       expect(listed.filter((setting) => setting.unsaved)).toEqual([])
     })
 
-    it('lists the trackball, pointer and gesture settings in the shape the fake declares', async ({ skip }) => {
-      need(skip, DAX_TRACKBALL_IDENTIFIER, DAX_POINTER_IDENTIFIER, DAX_GESTURE_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+    it('lists the encoder settings in the shape the fake declares', async ({ skip }) => {
+      need(skip, DAX_ENCODER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
       // A fake whose keys or kinds drift from the firmware would pass the scenarios above while the app breaks.
       const shape = (settings: { key: string; kind: number; slots: number; readOnly: boolean; min: number; max: number }[]) =>
         settings.toSorted((a, b) => a.key.localeCompare(b.key))
-      const listedShape = (listed: DaxSetting[]) =>
-        shape(
-          [...new Set(listed.map((setting) => setting.key))].map((key) => {
-            const slots = listed.filter((setting) => setting.key === key)
-            const { kind, readOnly, min, max } = slots[0]
-            return { key, kind, slots: slots.length, readOnly, min, max }
-          }),
-        )
-      const declaredShape = ({ settings }: FakeSettingsOwner) =>
-        shape(settings.map(({ key, kind, slots, readOnly, min, max }) => ({ key, kind, slots, readOnly: readOnly ?? false, min: min ?? 0, max: max ?? 0 })))
+      const listed = await settingsApi().list(DAX_ENCODER_IDENTIFIER)
+      const listedShape = shape(
+        [...new Set(listed.map((setting) => setting.key))].map((key) => {
+          const slots = listed.filter((setting) => setting.key === key)
+          const { kind, readOnly, min, max } = slots[0]
+          return { key, kind, slots: slots.length, readOnly, min, max }
+        }),
+      )
       // The counts come from the keyboard, so daxs (one encoder) and dax6 (two) are both checked.
-      const sensors = (await settingsApi().list(DAX_ENCODER_IDENTIFIER).catch(() => []))
-        .filter((setting) => setting.key === ENCODER_SENSOR_NAME_KEY)
-        .map((setting) => new TextDecoder().decode(setting.value))
-      const encoders = session.subsystemIdentifiers.includes(DAX_ENCODER_IDENTIFIER) ? [encoderSettings({ sensors, layerCount: layerCount() })] : []
-      if (encoders.length > 0) expect(sensors.length).toBeGreaterThan(0)
-      for (const declared of [trackballSettings, pointerSettings(layerCount()), ...encoders, dax6GestureSettings(model.behaviors)]) {
-        expect(listedShape(await settingsApi().list(declared.owner))).toEqual(declaredShape(declared))
+      const sensors = listed.filter((setting) => setting.key === ENCODER_SENSOR_NAME_KEY).map((setting) => new TextDecoder().decode(setting.value))
+      expect(sensors.length).toBeGreaterThan(0)
+      const declared = encoderSettings({ sensors, layerCount: layerCount() }).settings
+      expect(listedShape).toEqual(shape(declared.map(({ key, kind, slots, readOnly, min, max }) => ({ key, kind, slots, readOnly: readOnly ?? false, min: min ?? 0, max: max ?? 0 }))))
+    })
+
+    it('declares the settings, macros and combos its snapshot records', async () => {
+      // The fake keyboard plays a snapshot. A firmware that moved on from it would pass every scenario
+      // above against the fake while the demo and the tests show a keyboard that no longer exists.
+      const features = await readFeatures(session)
+      const own = SNAPSHOTS.find((snapshot) => snapshot.identity.name === session.identity.name)
+      if (own) {
+        const refresh = `${session.identity.name} no longer declares what its snapshot records: run pnpm snapshot fixtures/${session.identity.name}.snapshot.json`
+        expect(firmwareDeclarations(features), refresh).toEqual(firmwareDeclarations(fromSnapshot(own)))
+        return
+      }
+      // Another keyboard's devicetree fills other slots with other defaults; the dax modules give it the same keys and ranges.
+      for (const snapshot of SNAPSHOTS) {
+        const seed = fromSnapshot(snapshot)
+        const recorded = (seed.settings ?? []).filter(({ owner }) => session.subsystemIdentifiers.includes(owner))
+        expect(moduleForm(features.settings ?? [], layerCount()), `the dax settings ${snapshot.identity.name} records`).toEqual(
+          moduleForm(recorded, seed.keymap.layers.length + seed.keymap.availableLayers),
+        )
       }
     })
 

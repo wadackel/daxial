@@ -3,10 +3,12 @@ import type { SubsystemChannel } from './channel'
 import { DAX_POINTER_IDENTIFIER, listProcessors, POINTER_KEYS, resetProcessor, writeProcessor } from './dax-pointer'
 import { DaxSettingsApi, DaxSettingsError, DaxSettingsErrorCode } from './dax-settings'
 import { createFakeDaxSettings } from './dax-settings-fake'
-import { pointerSettings } from './fakes'
+import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
+import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { settingsOwnersOf } from './fakes'
 
 function connect() {
-  const fake = createFakeDaxSettings([pointerSettings(10)])
+  const fake = createFakeDaxSettings(settingsOwnersOf(fromSnapshot(snapshot as DeviceSnapshot)).filter(({ owner }) => owner === DAX_POINTER_IDENTIFIER))
   const channel: SubsystemChannel = {
     call: async (payload) => fake.handle(payload, () => undefined),
     onNotification: () => () => undefined,

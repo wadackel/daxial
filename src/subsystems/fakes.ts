@@ -1,65 +1,45 @@
-import type { KeyboardModel } from '../device/model'
+import { defaultBytes, type KeyboardSeed, type SettingsOwnerDeclaration, settingKind } from '../device/snapshot'
 import { DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, ENCODER_MAX_TAP_MS, ENCODER_SENSOR_NAME_KEY, type EncoderModel, decodeEncoderBinding, encodeEncoderBinding, isEncoderOnlyBehavior } from './dax-encoder'
-import { createFakeDaxGesture, dax6GestureSettings } from './dax-gesture-fake'
-import { createFakeDaxMacro, type FakeMacroDefault } from './dax-macro-fake'
-import { DAX_POINTER_IDENTIFIER, POINTER_KEYS, POINTER_NAME_KEY } from './dax-pointer'
-import { DaxSettingKind, encodeBool, encodeInt32 } from './dax-settings'
+import { DAX_GESTURE_IDENTIFIER } from './dax-gesture'
+import { createFakeDaxGesture, gestureSlotRules } from './dax-gesture-fake'
+import { type MacroDetail, MacroSource } from './dax-macro'
+import { createFakeDaxMacro } from './dax-macro-fake'
+import { DaxSettingKind } from './dax-settings'
 import { createFakeDaxSettings, type FakeSettingDefinition, type FakeSettingsOwner } from './dax-settings-fake'
 import { createFakeDaxSystem } from './dax-system-fake'
-import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER } from './dax-trackball'
 import type { FakeSubsystem } from './fake'
-import { createFakeRuntimeCombo, dax6ComboDefaults } from './runtime-combo-fake'
+import { createFakeRuntimeCombo } from './runtime-combo-fake'
 
 export type { FakeSubsystem } from './fake'
 
-/** The sensor settings: the PAW3222 range and the dax6 devicetree default. */
-export const trackballSettings: FakeSettingsOwner = {
-  owner: DAX_TRACKBALL_IDENTIFIER,
-  settings: [{ key: DAX_TRACKBALL_CPI_KEY, slots: 1, kind: DaxSettingKind.INT32, min: 608, max: 4826, defaultValue: () => encodeInt32(1400) }],
+/**
+ * What a dax settings owner's firmware does with a slot beyond its kind, by owner and key. The forms
+ * and the defaults come from the snapshot.
+ */
+const settingRules = (seed: KeyboardSeed, owner: SettingsOwnerDeclaration): Record<string, Pick<FakeSettingDefinition, 'size' | 'accepts'>> => {
+  if (owner.owner !== DAX_GESTURE_IDENTIFIER) return {}
+  const profiles = owner.settings.find((setting) => setting.key === 'profile_name')?.defaults.length ?? 0
+  return { gesture: gestureSlotRules(seed.behaviors, profiles) }
 }
 
-/**
- * The two pointer processors of dax6, with their devicetree values, in a keymap of `layerCount` layers.
- * Scroll turns movement into scrolling on the Scroll layer (7th), the one setting that picks it.
- */
-export function pointerSettings(layerCount: number): FakeSettingsOwner {
-  const processors = [
-    { name: 'Pointer', scaleDivisor: 1, xInvert: true, yInvert: false, xySwapEnabled: true, xyToScrollEnabled: false, activeLayers: 0 },
-    { name: 'Scroll', scaleDivisor: 64, xInvert: false, yInvert: true, xySwapEnabled: false, xyToScrollEnabled: true, activeLayers: 1 << 6 },
-  ]
-  const slots = processors.length
-  const number = (key: string, min: number, max: number, value: (slot: number) => number): FakeSettingDefinition => ({
-    key,
-    slots,
-    kind: DaxSettingKind.INT32,
-    min,
-    max,
-    defaultValue: (slot) => encodeInt32(value(slot)),
+/** The dax settings owners of a seeded keyboard, as its snapshot records them, the encoder bindings aside. */
+export function settingsOwnersOf(seed: KeyboardSeed): FakeSettingsOwner[] {
+  return (seed.settings ?? []).map((owner) => {
+    const rules = settingRules(seed, owner)
+    return {
+      owner: owner.owner,
+      settings: owner.settings.map((declaration) => ({
+        key: declaration.key,
+        slots: declaration.defaults.length,
+        kind: settingKind(declaration.kind),
+        min: declaration.min,
+        max: declaration.max,
+        readOnly: declaration.readOnly,
+        defaultValue: (slot) => defaultBytes(declaration, slot),
+        ...rules[declaration.key],
+      })),
+    }
   })
-  const flag = (key: string, value: (slot: number) => boolean): FakeSettingDefinition => ({
-    key,
-    slots,
-    kind: DaxSettingKind.BOOL,
-    defaultValue: (slot) => encodeBool(value(slot)),
-  })
-  return {
-    owner: DAX_POINTER_IDENTIFIER,
-    settings: [
-      { key: POINTER_NAME_KEY, slots, kind: DaxSettingKind.BYTES, size: 24, readOnly: true, defaultValue: (slot) => new TextEncoder().encode(processors[slot].name) },
-      number(POINTER_KEYS.scaleMultiplier, 1, 65535, () => 1),
-      number(POINTER_KEYS.scaleDivisor, 1, 32767, (slot) => processors[slot].scaleDivisor),
-      number(POINTER_KEYS.rotationDegrees, -360, 360, () => 0),
-      flag(POINTER_KEYS.xySwapEnabled, (slot) => processors[slot].xySwapEnabled),
-      flag(POINTER_KEYS.xInvert, (slot) => processors[slot].xInvert),
-      flag(POINTER_KEYS.yInvert, (slot) => processors[slot].yInvert),
-      flag(POINTER_KEYS.xyToScrollEnabled, (slot) => processors[slot].xyToScrollEnabled),
-      number(POINTER_KEYS.activeLayers, 0, 0x7fffffff, (slot) => processors[slot].activeLayers),
-      flag(POINTER_KEYS.tempLayerEnabled, () => false),
-      number(POINTER_KEYS.tempLayerLayer, 0, layerCount - 1, () => 0),
-      number(POINTER_KEYS.tempLayerActivationDelayMs, 0, 60000, () => 100),
-      number(POINTER_KEYS.tempLayerDeactivationDelayMs, 0, 60000, () => 500),
-    ],
-  }
 }
 
 /**
@@ -96,27 +76,38 @@ export function encoderSettings({ sensors, layerCount, seed, playable }: { senso
   }
 }
 
-/** The subsystems a fake keyboard seeded from `seed` carries unless told otherwise. */
-export function defaultFakeSubsystems(seed: KeyboardModel, { macroDefaults }: { macroDefaults?: FakeMacroDefault[] } = {}): FakeSubsystem[] {
+/** The subsystems a fake keyboard seeded from `seed` carries: those its snapshot records. */
+export function defaultFakeSubsystems(seed: KeyboardSeed): FakeSubsystem[] {
   const behaviorIds = seed.behaviors.map((behavior) => behavior.id)
-  const subsystems: FakeSubsystem[] = [
-    createFakeRuntimeCombo({ behaviorIds, defaults: dax6ComboDefaults(seed.behaviors) }),
-    createFakeDaxMacro({ behaviorIds, defaults: macroDefaults, keyPressBehaviorId: seed.behaviors.find((behavior) => behavior.displayName === 'Key Press')?.id }),
-    createFakeDaxSystem(),
-  ]
+  const subsystems: FakeSubsystem[] = []
+  if (seed.combos) subsystems.push(createFakeRuntimeCombo({ behaviorIds, combos: seed.combos.combos, settings: seed.combos.settings }))
+  if (seed.macros) {
+    const { list, settings, macros } = seed.macros
+    const fromDevicetree = (each: MacroDetail) => each.source === MacroSource.DEFAULT || each.source === MacroSource.OVERRIDDEN
+    subsystems.push(
+      createFakeDaxMacro({
+        behaviorIds,
+        keyPressBehaviorId: settings.keyPressBehaviorId,
+        count: list.slotCount,
+        maxMacroBytes: list.maxMacroBytes,
+        maxNameLength: list.maxNameLength,
+        tapMs: settings.tapMs,
+        defaults: macros.filter(fromDevicetree),
+        stored: macros.filter((each) => each.source === MacroSource.RUNTIME),
+      }),
+    )
+  }
+  subsystems.push(createFakeDaxSystem())
   const layerCount = seed.keymap.layers.length + seed.keymap.availableLayers
   // Sensor behaviors play only from a layer's sensor-bindings; a step cannot press one.
   const presses = new Set(seed.behaviors.filter((behavior) => !isEncoderOnlyBehavior(behavior.displayName)).map((behavior) => behavior.id))
   const encoders = seed.encoders
     ? [encoderSettings({ sensors: seed.encoders.map((encoder) => encoder.sensor.name), layerCount, seed: seed.encoders, playable: (id) => presses.has(id) })]
     : []
-  subsystems.push(
-    // Own the sensor, pointer and encoder settings and answer no request of their own.
-    { identifier: DAX_TRACKBALL_IDENTIFIER, handle: () => new Uint8Array() },
-    { identifier: DAX_POINTER_IDENTIFIER, handle: () => new Uint8Array() },
-    ...(seed.encoders ? [{ identifier: DAX_ENCODER_IDENTIFIER, handle: () => new Uint8Array() }] : []),
-    createFakeDaxGesture(),
-    createFakeDaxSettings([trackballSettings, pointerSettings(layerCount), ...encoders, dax6GestureSettings(seed.behaviors)]),
-  )
+  const owners = [...settingsOwnersOf(seed), ...encoders]
+  // The settings owners answer no request of their own.
+  subsystems.push(...owners.filter(({ owner }) => owner !== DAX_GESTURE_IDENTIFIER).map(({ owner }) => ({ identifier: owner, handle: () => new Uint8Array() })))
+  if (owners.some(({ owner }) => owner === DAX_GESTURE_IDENTIFIER)) subsystems.push(createFakeDaxGesture())
+  if (owners.length > 0) subsystems.push(createFakeDaxSettings(owners))
   return subsystems
 }

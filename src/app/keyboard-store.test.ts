@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { withoutMacros } from '../../test/seeds'
 import type { BindingValue } from '../keymap/params'
 import { StudioApi } from '../rpc/studio'
 import { ConnectCancelled } from '../rpc/transport'
@@ -17,7 +18,7 @@ import { RUNTIME_COMBO_IDENTIFIER, isEmptyCombo } from '../subsystems/runtime-co
 import { answerOf, comboApi, comboSlots, macroApi, macroList, sharedRead } from './features'
 import { KeyboardStore } from './keyboard-store'
 
-const seed = () => fromSnapshot(snapshot as DeviceSnapshot)
+const seed = () => withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))
 
 async function connected() {
   const transport = createFakeKeyboard(seed())

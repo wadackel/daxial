@@ -5,13 +5,14 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { withoutMacros } from '../../test/seeds'
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import { type Request as ComboRequest, RequestSchema as ComboRequestSchema, ResponseSchema as ComboResponseSchema } from '../gen/dax/combo/combo_pb.js'
 import { RequestSchema as MacroRequestSchema, ResponseSchema as MacroResponseSchema } from '../gen/dax/macro/macro_pb.js'
 import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
 import { RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
-import { createFakeRuntimeCombo, dax6ComboDefaults } from '../subsystems/runtime-combo-fake'
+import { createFakeRuntimeCombo } from '../subsystems/runtime-combo-fake'
 import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
@@ -103,7 +104,7 @@ describe('macros by name', () => {
       subsystem.identifier !== DAX_MACRO_IDENTIFIER
         ? subsystem
         : { ...subsystem, handle: (payload, notify) => (fromBinary(MacroRequestSchema, payload).requestType.case === 'listMacros' ? refusal : subsystem.handle(payload, notify)) }
-    const seed = fromSnapshot(snapshot as DeviceSnapshot)
+    const seed = withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))
     const user = userEvent.setup()
     render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(seed, defaultFakeSubsystems(seed).map(refusingList)) }]} />)
     await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
@@ -123,7 +124,7 @@ describe('macros by name', () => {
       subsystem.identifier !== DAX_MACRO_IDENTIFIER
         ? subsystem
         : { ...subsystem, handle: (payload, notify) => (refusing && fromBinary(MacroRequestSchema, payload).requestType.case === 'listMacros' ? refusal : subsystem.handle(payload, notify)) }
-    const seed = fromSnapshot(snapshot as DeviceSnapshot)
+    const seed = withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))
     const user = userEvent.setup()
     render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(seed, defaultFakeSubsystems(seed).map(refusingList)) }]} />)
     await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
@@ -145,7 +146,7 @@ describe('macros by name', () => {
       subsystem.identifier !== RUNTIME_COMBO_IDENTIFIER
         ? subsystem
         : { ...subsystem, handle: (payload, notify) => (fromBinary(ComboRequestSchema, payload).requestType.case === 'listCombos' ? refusal : subsystem.handle(payload, notify)) }
-    const seed = fromSnapshot(snapshot as DeviceSnapshot)
+    const seed = withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))
     const user = userEvent.setup()
     render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(seed, defaultFakeSubsystems(seed).map(refusingList)) }]} />)
     await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
@@ -242,11 +243,11 @@ describe('duplicating a combo', () => {
   /** The Combos screen, with every request that would change a combo noted. */
   async function combos(maxCombos?: number, refuseNames = false) {
     const writes: ComboRequest['requestType'][] = []
-    const model = fromSnapshot(snapshot as DeviceSnapshot)
+    const model = withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))
     const subsystems = defaultFakeSubsystems(model).map((each): FakeSubsystem => {
       if (each.identifier !== RUNTIME_COMBO_IDENTIFIER) return each
       const behaviorIds = model.behaviors.map((behavior) => behavior.id)
-      const combo = maxCombos === undefined ? each : createFakeRuntimeCombo({ behaviorIds, defaults: dax6ComboDefaults(model.behaviors), maxCombos })
+      const combo = maxCombos === undefined ? each : createFakeRuntimeCombo({ behaviorIds, ...model.combos!, maxCombos })
       return {
         identifier: each.identifier,
         handle: (payload, notify) => {

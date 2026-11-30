@@ -4,6 +4,7 @@ import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { withoutMacros } from '../../test/seeds'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
 
@@ -11,7 +12,7 @@ export const fake: Connector = {
   id: 'fake',
   label: 'Fake keyboard',
   description: 'In memory',
-  open: async () => createFakeKeyboard(fromSnapshot(snapshot as DeviceSnapshot)),
+  open: async () => createFakeKeyboard(withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))),
 }
 
 export async function connect(tab?: string) {

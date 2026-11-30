@@ -45,11 +45,11 @@ names it. Firmware, sensor, devicetree and hardware work is about that keyboard 
 - **The sensor resolution, the pointer processors, the encoder bindings and the gesture settings
   are RAM until saved, a reset included.** They are typed dax settings, listed and written through
   `dax_settings` by owner and key; a pointer processor is a slot of the `dax_pointer` owner. The
-  keys and their forms are at the top of `proto/modules/dax/settings/settings.proto`; the fake
-  owners (`trackballSettings`, `pointerSettings`, `encoderSettings`, `dax6GestureSettings`) follow
-  it, and the keyboard contract compares them with what the keyboard lists, with the counts the
-  keyboard gives (daxs has one encoder, dax6 two). A refusal carries a code
-  (`DaxSettingsError.code`), never read from its sentence.
+  keys and their forms are at the top of `proto/modules/dax/settings/settings.proto`. The fake
+  keyboard takes each owner's keys, forms and defaults from the snapshot it is seeded from
+  (`settingsOwnersOf`; the encoder bindings from `encoderSettings`, with the counts the keyboard
+  gives: daxs has one encoder, dax6 two); only what the firmware does with a value is code. A
+  refusal carries a code (`DaxSettingsError.code`), never read from its sentence.
 - **An encoder binding is a slot per sensor, layer id and direction**, not per layer position:
   the firmware plays a sensor by layer id. The number of layers in that count is the firmware's
   (`layers.length + availableLayers` of the keymap, or the listing), which the keymap lists fewer of
@@ -238,7 +238,9 @@ When a change alters what the fake keyboard must do, change
 pass; a fake that drifts from the firmware hides bugs. The contract covers what
 can be changed in RAM and discarded, and, with `DAXIAL_FLASH_WRITES=1`, what a
 save keeps across a restart (the hardware run reboots the keyboard over
-`dax_system`).
+`dax_system`). What a keyboard has (its keymap, its settings' forms and defaults, its macros and
+combos) is never typed into the fake: the fake and the demo play `fixtures/<keyboard>.snapshot.json`,
+and the contract fails on a keyboard that no longer declares what its snapshot records.
 
 To put a new firmware on the keyboard without its bootloader key, run `pnpm flash <file.uf2>` (the
 keyboard name the UF2 is for comes from its file name; `--keyboard` overrides it), and to restart it,
@@ -248,6 +250,8 @@ keyboard, and only the half with the Studio port is written. The serial port mus
 
 After editing the dax6 keymap or firmware, refresh the seed with the dax6 on USB:
 `pnpm snapshot fixtures/dax6.snapshot.json`. It refuses to overwrite a snapshot of another keyboard.
+It records the keymap and what the keyboard's subsystems list: the settings' forms and defaults
+(not what was written to them), every macro and combo with its source, and their limits.
 
 To check something that needs a hand on the keyboard (gesture recognition, drawing a pattern), run
 `pnpm exec tsx dev/watch-gestures.ts` and read what the keyboard reports while the person draws.

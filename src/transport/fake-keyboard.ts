@@ -5,7 +5,7 @@ import * as custom from '../gen/custom_pb.js'
 import * as keymap from '../gen/keymap_pb.js'
 import { ErrorConditions, ResponseSchema as MetaResponseSchema } from '../gen/meta_pb.js'
 import * as studio from '../gen/studio_pb.js'
-import type { KeyboardModel } from '../device/model'
+import type { KeyboardSeed } from '../device/snapshot'
 import { encodeFrame, FrameDecoder } from '../rpc/framing'
 import type { Transport } from '../rpc/transport'
 import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
@@ -26,12 +26,12 @@ export interface FakeDevice {
  * It mirrors the firmware's storage rules: keymap edits stay in RAM until
  * saved. Custom subsystems are plugged in and get the index of their position.
  */
-export function createFakeKeyboard(seed: KeyboardModel, subsystems: FakeSubsystem[] = defaultFakeSubsystems(seed)): Transport {
+export function createFakeKeyboard(seed: KeyboardSeed, subsystems: FakeSubsystem[] = defaultFakeSubsystems(seed)): Transport {
   return createFakeDevice(seed, subsystems).connect()
 }
 
 /** The keyboard behind `createFakeKeyboard`, kept so that it can be connected to again after a restart. */
-export function createFakeDevice(seed: KeyboardModel, subsystems: FakeSubsystem[] = defaultFakeSubsystems(seed)): FakeDevice {
+export function createFakeDevice(seed: KeyboardSeed, subsystems: FakeSubsystem[] = defaultFakeSubsystems(seed)): FakeDevice {
   const saved = clone(keymap.KeymapSchema, seed.keymap)
   let working = clone(keymap.KeymapSchema, seed.keymap)
   // Layer names follow the firmware's separate bookkeeping: they never count as unsaved, and a discard

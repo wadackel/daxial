@@ -4,10 +4,11 @@ import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { SubsystemChannel } from './channel'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import * as wire from '../gen/dax/settings/settings_pb.js'
-import { DaxGestureApi, decodeGesture, encodeGesture, type Gesture, type GestureEvent, isValidPattern } from './dax-gesture'
-import { createFakeDaxGesture, dax6GestureSettings } from './dax-gesture-fake'
+import { DAX_GESTURE_IDENTIFIER, DaxGestureApi, decodeGesture, encodeGesture, type Gesture, type GestureEvent, isValidPattern } from './dax-gesture'
+import { createFakeDaxGesture } from './dax-gesture-fake'
 import { DaxSettingsApi } from './dax-settings'
 import { createFakeDaxSettings } from './dax-settings-fake'
+import { settingsOwnersOf } from './fakes'
 
 const REFUSAL = toBinary(
   wire.ResponseSchema,
@@ -19,8 +20,7 @@ const REFUSAL = toBinary(
  * `widened` is listed two bytes long, as by a firmware out of step with the app.
  */
 function connect(refusedOffset?: number, widened?: string) {
-  const { behaviors } = fromSnapshot(snapshot as DeviceSnapshot)
-  const settings = createFakeDaxSettings([dax6GestureSettings(behaviors)])
+  const settings = createFakeDaxSettings(settingsOwnersOf(fromSnapshot(snapshot as DeviceSnapshot)).filter(({ owner }) => owner === DAX_GESTURE_IDENTIFIER))
   const gesture = createFakeDaxGesture(['down', 'left'])
   const listeners = new Set<(payload: Uint8Array) => void>()
   const settingsChannel: SubsystemChannel = {

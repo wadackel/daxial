@@ -1,6 +1,5 @@
 import { clone, create, equals, fromBinary, toBinary } from '@bufbuild/protobuf'
 import * as macro from '../gen/dax/macro/macro_pb.js'
-import { KEYCODES } from '../keys/keycodes'
 import { DAX_MACRO_IDENTIFIER, type MacroStepInit } from './dax-macro'
 import type { FakeSubsystem } from './fake'
 
@@ -11,35 +10,19 @@ export interface FakeMacroDefault {
   steps: MacroStepInit[]
 }
 
-const ESCAPE_USAGE = 0x29
-
-/**
- * The one macro dax6 declares, as the firmware encodes it: a `&kp` tap inside the packed range
- * joins a key sequence, and one outside it (Lang2) stays a behavior step.
- */
-export function dax6MacroDefaults(behaviors: { id: number; displayName: string }[]): FakeMacroDefault[] {
-  const keyPress = behaviors.find((behavior) => behavior.displayName === 'Key Press')?.id
-  const lang2 = KEYCODES.find((keycode) => keycode.names.includes('LANG2'))?.value
-  if (keyPress === undefined || lang2 === undefined) return []
-  return [
-    {
-      slot: 0,
-      name: 'esc_lang2',
-      steps: [
-        { step: { case: 'keyTapSequence', value: { packedKeys: Uint8Array.of(ESCAPE_USAGE) } } },
-        { step: { case: 'tap', value: { behaviorId: keyPress, param1: lang2, param2: 0 } } },
-      ],
-    },
-  ]
-}
-
 interface FakeOptions {
   behaviorIds: Iterable<number>
   /** The id of `&kp`, which the firmware reports so a client can build key steps. */
   keyPressBehaviorId?: number
   defaults?: FakeMacroDefault[]
+  /** Macros written at runtime and saved, in slots with no default. */
+  stored?: FakeMacroDefault[]
   /** CONFIG_ZMK_DAX_MACRO_COUNT. */
   count?: number
+  /** The most bytes a macro's body takes, and a name. */
+  maxMacroBytes?: number
+  maxNameLength?: number
+  tapMs?: number
 }
 
 interface Stored {
@@ -52,8 +35,6 @@ type Written = Stored | null
 
 const { ErrorCode, MacroSource } = macro
 
-const MAX_BYTES = 256
-const NAME_MAX = 24
 const DECODER_NAME_BYTES = 31
 const DECODER_PACKED_KEYS = 64
 
@@ -97,8 +78,14 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
   const behaviorIds = new Set(options.behaviorIds)
   const count = options.count ?? 8
   const defaults = new Map((options.defaults ?? []).map(({ slot, name, steps }) => [slot, { name, steps: steps.map((each) => create(macro.MacroStepSchema, each)) }]))
+  const maxBytes = options.maxMacroBytes ?? 256
+  const nameMax = options.maxNameLength ?? 24
   const slots = Array.from({ length: count }, () => ({ live: null as Written, saved: null as Written }))
-  const moduleTapMs = 30
+  for (const { slot, name, steps } of options.stored ?? []) {
+    const record = { name, steps: steps.map((each) => create(macro.MacroStepSchema, each)) }
+    slots[slot] = { live: record, saved: copy(record) }
+  }
+  const moduleTapMs = options.tapMs ?? 30
   let tapMs = { live: moduleTapMs, saved: moduleTapMs }
 
   /** What the slot plays, or null when it shows nothing. */
@@ -130,7 +117,7 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
   }
   const checkName = (name: string, slot: number | null): macro.Response['responseType'] | null => {
     if (name === '') return refuse(ErrorCode.INVALID, 'A macro needs a name')
-    if (byteLength(name) > NAME_MAX) return refuse(ErrorCode.TOO_LONG, 'Name too long')
+    if (byteLength(name) > nameMax) return refuse(ErrorCode.TOO_LONG, 'Name too long')
     const taken = slots.some((_, other) => other !== slot && shown(other)?.name === name)
     return taken ? refuse(ErrorCode.EXISTS, 'Name taken') : null
   }
@@ -144,7 +131,7 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
   const rewrite = (slot: number, steps: macro.MacroStep[]): macro.Response['responseType'] => {
     const current = shown(slot)
     if (!current) return refuse(ErrorCode.NOT_FOUND, 'No macro in that slot')
-    if (bodySize(steps) > MAX_BYTES) return refuse(ErrorCode.TOO_LONG, 'Macro too long')
+    if (bodySize(steps) > maxBytes) return refuse(ErrorCode.TOO_LONG, 'Macro too long')
     write(slot, { name: current.name, steps })
     return status()
   }
@@ -158,7 +145,7 @@ export function createFakeDaxMacro(options: FakeOptions): FakeSubsystem {
           const entry = shown(slot)
           return entry ? [{ slot, name: entry.name, encodedSize: bodySize(entry.steps), unsaved: unsaved(slot), source: sourceOf(slot) }] : []
         })
-        const list = { macros, maxMacroBytes: MAX_BYTES, maxNameLength: NAME_MAX, slotCount: count }
+        const list = { macros, maxMacroBytes: maxBytes, maxNameLength: nameMax, slotCount: count }
         return { case: 'listMacros', value: create(macro.ListMacrosResponseSchema, list) }
       }
       case 'getMacro': {

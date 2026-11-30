@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { fromBinary } from '@bufbuild/protobuf'
+import { create, fromBinary } from '@bufbuild/protobuf'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -7,9 +7,12 @@ import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { withoutMacros } from '../../test/seeds'
 import * as studio from '../gen/studio_pb.js'
+import { MacroDetailSchema } from '../gen/dax/macro/macro_pb.js'
 import { FrameDecoder } from '../rpc/framing'
 import { ConnectCancelled } from '../rpc/transport'
+import { MacroSource } from '../subsystems/dax-macro'
 import { DAX_SETTINGS_IDENTIFIER } from '../subsystems/dax-settings'
 import { defaultFakeSubsystems } from '../subsystems/fakes'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
@@ -20,14 +23,14 @@ const fake = (overrides: Partial<ReturnType<typeof fromSnapshot>> = {}): Connect
   id: 'fake',
   label: 'Fake keyboard',
   description: 'In memory',
-  open: async () => createFakeKeyboard({ ...fromSnapshot(snapshot as DeviceSnapshot), ...overrides }),
+  open: async () => createFakeKeyboard({ ...withoutMacros(fromSnapshot(snapshot as DeviceSnapshot)), ...overrides }),
 })
 
 const bare: Connector = {
   id: 'bare',
   label: 'Fake keyboard',
   description: 'No custom subsystems',
-  open: async () => createFakeKeyboard(fromSnapshot(snapshot as DeviceSnapshot), []),
+  open: async () => createFakeKeyboard(withoutMacros(fromSnapshot(snapshot as DeviceSnapshot)), []),
 }
 
 async function connect(connector: Connector = fake()) {
@@ -40,7 +43,7 @@ async function connect(connector: Connector = fake()) {
 
 /** A connected app on the Trackball screen, and how many requests the settings registry has had so far. */
 async function connectCounting() {
-  const model = fromSnapshot(snapshot as DeviceSnapshot)
+  const model = withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))
   const subsystems = defaultFakeSubsystems(model)
   const settings = subsystems.findIndex((subsystem) => subsystem.identifier === DAX_SETTINGS_IDENTIFIER)
   const inner = createFakeKeyboard(model, subsystems)
@@ -599,9 +602,9 @@ describe('App', () => {
   })
 
   it('refuses a macro name that looks like one the keyboard came with', async () => {
-    const model = fromSnapshot(snapshot as DeviceSnapshot)
-    const macroDefaults = [{ slot: 0, name: 'cafe\u0301', steps: [] }]
-    const user = await connect({ ...fake(), open: async () => createFakeKeyboard(model, defaultFakeSubsystems(model, { macroDefaults })) })
+    const model = withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))
+    const macros = { ...model.macros!, macros: [create(MacroDetailSchema, { slot: 0, name: 'cafe\u0301', source: MacroSource.DEFAULT })] }
+    const user = await connect({ ...fake(), open: async () => createFakeKeyboard({ ...model, macros }) })
     await user.click(screen.getByRole('tab', { name: 'Macros' }))
     await user.click(await screen.findByRole('button', { name: '+ New macro' }))
     await user.type(screen.getByRole('textbox', { name: 'New macro' }), 'caf\u00E9')

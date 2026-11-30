@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { withoutMacros } from '../../test/seeds'
 import { fromBinary, toBinary } from '@bufbuild/protobuf'
 import { ResponseSchema as MacroResponseSchema } from '../gen/dax/macro/macro_pb.js'
 import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
@@ -74,7 +75,7 @@ describe('number fields that wait for Enter', () => {
 
   it('does not report saved after the keyboard refused what was being typed', async () => {
     // The keyboard lists more room than it takes, so the field lets through a text the keyboard refuses.
-    const model = fromSnapshot(snapshot as DeviceSnapshot)
+    const model = withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))
     const subsystems = defaultFakeSubsystems(model).map((each): FakeSubsystem => {
       if (each.identifier !== DAX_MACRO_IDENTIFIER) return each
       return {
