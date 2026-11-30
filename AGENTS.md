@@ -229,6 +229,8 @@ To check something that needs a hand on the keyboard (gesture recognition, drawi
 - Everything in this repository is written in English: code, comments, commit messages, documents
   and issue text.
 - Decisions that need the owner go to GitHub issues in this repository, not into the code.
+- A finished change is shipped without asking: push a branch, open a pull request, and once its
+  checks pass, squash-merge it.
 
 ## Vendored and generated files
 
