@@ -185,10 +185,19 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
     setLoose(null)
     return write((combos) => combos.resetCombo(slot)).then(focusSelected)
   }
-  const apply = (patch: Partial<ComboConfig>) => {
-    const next = { ...config, ...patch }
-    if (empty) return setDraft({ ...drafted, config: next })
-    void write((combos) => combos.setCombo(slot, next))
+  /**
+   * A combo on the keyboard changes from what the keyboard holds when the write runs, not from what
+   * the screen showed, so an edit written meanwhile stays. A draft is the screen's own.
+   */
+  const apply = (patch: Partial<ComboConfig> | ((config: ComboConfig) => Partial<ComboConfig>)) => {
+    const patched = (before: ComboConfig) => ({ ...before, ...(typeof patch === 'function' ? patch(before) : patch) })
+    if (empty) return setDraft({ ...drafted, config: patched(config) })
+    void writeToKeyboard(async (session, now) => {
+      const held = now?.slots[slot]
+      if (!held || isEmptyCombo(held)) return
+      await api(session).setCombo(slot, patched(comboConfigOf(held)))
+      store.markPending(RUNTIME_COMBO_IDENTIFIER)
+    })
   }
   // A Save or a Discard settles what is on the keyboard, and keys held off it go with that.
   const held = !empty && loose?.slot === slot && loose.revision === revision ? loose.keyPositions : null
@@ -473,7 +482,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
             )}
 
             <Section title="What it does">
-              <BindingEditor key={slot} value={config.binding} behaviors={keyboard.behaviors} layers={layers} macros={keyboard.macros} disabled={busy} onChange={(binding) => apply({ binding })} />
+              <BindingEditor key={slot} value={config.binding} behaviors={keyboard.behaviors} layers={layers} macros={keyboard.macros} disabled={busy} onChange={(edit) => apply((before) => ({ binding: edit(before.binding) }))} />
             </Section>
 
             <LayerPicker

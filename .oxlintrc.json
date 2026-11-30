@@ -14,6 +14,7 @@
     "daxial/input-type-kept-as-typed": "error",
     "daxial/reset-is-reset-button": "error",
     "daxial/save-and-discard-through-workspace": "error",
+    "daxial/behavior-switched-by-switch-binding": "error",
     "no-restricted-properties": [
       "error",
       {

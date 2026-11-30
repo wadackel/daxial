@@ -9,6 +9,7 @@ import {
   DaxGestureApi,
   GESTURE_DIRECTIONS,
   type Gesture,
+  type GestureConfig,
   type GestureDirection,
   type GestureEvent,
   type GestureProfile,
@@ -56,15 +57,30 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
   /** The gesture being redrawn on the trackball, and what has been drawn so far. */
   const [capture, setCapture] = useState<{ index: number; drawn: GestureDirection[] } | null>(null)
   const [removed, setRemoved] = useState<Removed | null>(null)
-  const write = (operation: (api: DaxGestureApi) => Promise<void>) => {
+  /** `operation` resolves to whether it wrote anything. */
+  const write = (operation: (api: DaxGestureApi, now: GestureConfig | undefined) => Promise<boolean>) => {
     // Whatever changes next may take the slot the removed gesture had: putting it back is off the table.
     setRemoved(null)
-    return writeToKeyboard(async (session) => {
-      await operation(connect(session))
-      store.markPending(DAX_GESTURE_IDENTIFIER)
-      return true
+    return writeToKeyboard(async (session, now) => {
+      const wrote = await operation(connect(session), now)
+      if (wrote) store.markPending(DAX_GESTURE_IDENTIFIER)
+      return wrote
     })
   }
+  const writeSetting = (operation: (api: DaxGestureApi) => Promise<void>) => void write((api) => operation(api).then(() => true))
+  /**
+   * A gesture slot changes from what it holds when the write runs, not from what the screen showed:
+   * an edit written meanwhile, or a removal, stays. An edit that returns the slot as it was writes nothing.
+   */
+  const changeSlot = (index: number, edit: (now: Gesture | null) => Gesture | null) =>
+    write(async (api, now) => {
+      const before = now?.slots[index] ?? null
+      const after = edit(before)
+      if (after === before) return false
+      await api.setSlot(index, after)
+      return true
+    })
+  const changeGesture = (index: number, edit: (gesture: Gesture) => Gesture) => void changeSlot(index, (now) => now && edit(now))
 
   const onEvent = useEffectEvent((event: GestureEvent) => {
     switch (event.kind) {
@@ -78,11 +94,8 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
         setCapture((current) => current && { ...current, drawn: event.pattern })
         break
       case 'captureDone': {
-        // The shape goes onto the gesture as it is now: it may have been edited, or removed, while it was drawn.
-        const gesture = capture ? config?.slots[capture.index] : null
-        if (capture && gesture && isValidPattern(event.pattern)) {
-          void write((api) => api.setSlot(capture.index, { ...gesture, pattern: event.pattern }))
-        }
+        // It may have been edited, or removed, while it was drawn.
+        if (capture && isValidPattern(event.pattern)) changeGesture(capture.index, (gesture) => ({ ...gesture, pattern: event.pattern }))
         setCapture(null)
         break
       }
@@ -150,8 +163,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
 
   const legendOf = (binding: BindingValue) => bindingPhrase(binding, context)
 
-  const tune = <K extends keyof GestureTuning>(setting: K, value: GestureTuning[K]) =>
-    void write((api) => api.setTuning(setting, value))
+  const tune = <K extends keyof GestureTuning>(setting: K, value: GestureTuning[K]) => writeSetting((api) => api.setTuning(setting, value))
 
   const addGesture = () => {
     // The first shape this set does not use yet: one stroke, else two.
@@ -164,10 +176,8 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
     const keyPress = keyboard.behaviors.find((behavior) => behavior.displayName === 'Key Press')
     const binding: BindingValue = { behaviorId: keyPress?.id ?? keyboard.behaviors[0]?.id ?? 0, param1: 0x070004, param2: 0 }
     setSlotIndex(freeSlot)
-    void write((api) => api.setSlot(freeSlot, { profile: profile.index, pattern, binding }))
+    void changeSlot(freeSlot, (now) => now ?? { profile: profile.index, pattern, binding })
   }
-
-  const changeGesture = (index: number, gesture: Gesture) => void write((api) => api.setSlot(index, gesture))
 
   const toggleLive = (on: boolean) => {
     setLive(on)
@@ -225,7 +235,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
               mask={profile.layers}
               layers={layers}
               disabled={busy}
-              onChange={(mask) => void write((api) => api.setProfile(profile.index, 'layers', mask))}
+              onChange={(mask) => writeSetting((api) => api.setProfile(profile.index, 'layers', mask))}
             />
             <LayerPicker
               label="Only if all of these are active too"
@@ -233,14 +243,14 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
               mask={profile.requireLayers}
               layers={layers}
               disabled={busy}
-              onChange={(mask) => void write((api) => api.setProfile(profile.index, 'requireLayers', mask))}
+              onChange={(mask) => writeSetting((api) => api.setProfile(profile.index, 'requireLayers', mask))}
             />
             <Switch
               key={profile.index}
               label="Keep the pointer still while this set applies"
               checked={profile.suppressMovement}
               disabled={busy}
-              onChange={(value) => void write((api) => api.setProfile(profile.index, 'suppressMovement', value))}
+              onChange={(value) => writeSetting((api) => api.setProfile(profile.index, 'suppressMovement', value))}
             />
           </Section>
 
@@ -390,7 +400,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                         setCapture(null)
                         void store.use((session) => connect(session).cancelCapture())
                       }
-                      void write((api) => api.setSlot(gone.index, null)).then((done) => {
+                      void changeSlot(gone.index, () => null).then((done) => {
                         if (!done) return
                         setRemoved({
                           message: `Removed the gesture ${arrows(gone.gesture.pattern)}.`,
@@ -398,7 +408,8 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                           undo: () => {
                             setProfileIndex(gone.gesture.profile)
                             setSlotIndex(gone.index)
-                            void write((api) => api.setSlot(gone.index, gone.gesture))
+                            // Only into a slot still free: whatever took it since stays.
+                            void changeSlot(gone.index, (now) => now ?? gone.gesture)
                           },
                         })
                       })
@@ -429,7 +440,12 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                       type="button"
                       aria-label={`Add a stroke ${direction}`}
                       disabled={busy || !allowed}
-                      onClick={() => changeGesture(selected.index, { ...selected.gesture, pattern: next })}
+                      onClick={() =>
+                        changeGesture(selected.index, (gesture) => {
+                          const longer = [...gesture.pattern, direction]
+                          return isValidPattern(longer) ? { ...gesture, pattern: longer } : gesture
+                        })
+                      }
                       className={`sq ${allowed ? '' : 'off'}`}
                     >
                       {ARROWS[direction]}
@@ -442,7 +458,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                   title="Remove the last stroke"
                   className={`sq ${selected.gesture.pattern.length <= 1 ? 'off' : ''}`}
                   disabled={busy || selected.gesture.pattern.length <= 1}
-                  onClick={() => changeGesture(selected.index, { ...selected.gesture, pattern: selected.gesture.pattern.slice(0, -1) })}
+                  onClick={() => changeGesture(selected.index, (gesture) => (gesture.pattern.length <= 1 ? gesture : { ...gesture, pattern: gesture.pattern.slice(0, -1) }))}
                 >
                   ⌫
                 </button>
@@ -480,7 +496,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                 layers={layers}
                 macros={keyboard.macros}
                 disabled={busy}
-                onChange={(binding) => changeGesture(selected.index, { ...selected.gesture, binding })}
+                onChange={(edit) => changeGesture(selected.index, (gesture) => ({ ...gesture, binding: edit(gesture.binding) }))}
               />
               <span className="help">One behavior per gesture. For several actions, make a macro and choose it here.</span>
             </Section>

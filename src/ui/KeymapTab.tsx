@@ -598,7 +598,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                 layers={layers}
                 macros={keyboard.macros}
                 disabled={busy}
-                onChange={(next) => void store.setKeyBinding(layer.id, single, next)}
+                onChange={(edit) => void store.editKeyBindings(layer.id, [single], edit)}
               />
               </Section>
               {elsewhere.length > 0 && (
@@ -679,15 +679,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
                   layers={layers}
                   macros={keyboard.macros}
                   disabled={busy}
-                  onChange={(bindings) => {
-                    const changed = selected.flatMap((position, index): [number, BindingValue][] => {
-                      const before = layer.bindings[position]
-                      const after = bindings[index]
-                      const same = before?.behaviorId === after.behaviorId && before.param1 === after.param1 && before.param2 === after.param2
-                      return same ? [] : [[position, after]]
-                    })
-                    if (changed.length > 0) void write(changed)
-                  }}
+                  onChange={(edit) => void store.editKeyBindings(layer.id, selected, edit)}
                 />
               </Section>
             </>

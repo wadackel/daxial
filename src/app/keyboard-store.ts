@@ -2,7 +2,7 @@ import { clone, create } from '@bufbuild/protobuf'
 import { encoderSettingsApi, type KeyboardModel, loadEncoders, loadKeyboard } from '../device/model'
 import { DeviceSession } from '../device/session'
 import { BehaviorBindingSchema, type Keymap, KeymapSchema } from '../gen/keymap_pb.js'
-import type { BindingValue } from '../keymap/params'
+import type { BindingEdit, BindingValue } from '../keymap/params'
 import { ConnectCancelled, type Transport } from '../rpc/transport'
 import { DAX_ENCODER_IDENTIFIER, type EncoderBinding, type EncoderTurn, resetEncoderBinding, writeEncoderBinding } from '../subsystems/dax-encoder'
 import type { DaxSettingsApi } from '../subsystems/dax-settings'
@@ -29,6 +29,8 @@ export interface MacroName {
   slot: number
   name: string
 }
+
+const sameBinding = (a: BindingValue, b: BindingValue) => a.behaviorId === b.behaviorId && a.param1 === b.param1 && a.param2 === b.param2
 
 const macroNames = (list: MacroList | undefined): MacroName[] => list?.macros.map(({ slot, name }) => ({ slot, name })) ?? []
 
@@ -196,12 +198,28 @@ export class KeyboardStore {
    * its error cleared by the start of the next write, and stay as it was without a word.
    */
   setKeyBindings(changes: { layerId: number; keyPosition: number; binding: BindingValue }[]): Promise<void> {
+    return this.writeKeys(changes.map(({ layerId, keyPosition, binding }) => ({ layerId, keyPosition, edit: () => binding })))
+  }
+
+  /**
+   * A change from an editor, made to each key as the keyboard holds it when the write runs: an
+   * earlier write still waiting in the queue is kept, and a key the change leaves as it is is not written.
+   */
+  editKeyBindings(layerId: number, keyPositions: readonly number[], edit: BindingEdit): Promise<void> {
+    return this.writeKeys(keyPositions.map((keyPosition) => ({ layerId, keyPosition, edit })))
+  }
+
+  private writeKeys(changes: { layerId: number; keyPosition: number; edit: BindingEdit }[]): Promise<void> {
     return this.run(async (session, keyboard) => {
       const keymap = clone(KeymapSchema, keyboard.keymap)
       try {
-        for (const { layerId, keyPosition, binding } of changes) {
-          await session.studio.setLayerBinding({ layerId, keyPosition, binding })
+        for (const { layerId, keyPosition, edit } of changes) {
           const layer = keymap.layers.find((candidate) => candidate.id === layerId)
+          const held = layer?.bindings[keyPosition]
+          const before = { behaviorId: held?.behaviorId ?? 0, param1: held?.param1 ?? 0, param2: held?.param2 ?? 0 }
+          const binding = edit(before)
+          if (held && sameBinding(before, binding)) continue
+          await session.studio.setLayerBinding({ layerId, keyPosition, binding })
           if (layer) layer.bindings[keyPosition] = create(BehaviorBindingSchema, binding)
         }
       } catch (error) {
@@ -326,24 +344,35 @@ export class KeyboardStore {
     })
   }
 
-  /** Applies at once and waits for Save, like every dax setting. */
-  setEncoderBinding(turn: EncoderTurn, binding: EncoderBinding): Promise<void> {
-    return this.changeEncoders((api, layerCount) => writeEncoderBinding(api, turn, layerCount, binding))
+  /**
+   * Applies at once and waits for Save, like every dax setting. The change is made to the turn as the
+   * keyboard holds it when the write runs, and a change that leaves it as it is writes nothing.
+   */
+  editEncoderBinding(turn: EncoderTurn, edit: (binding: EncoderBinding) => EncoderBinding): Promise<void> {
+    return this.changeEncoders(async (api, layerCount, keyboard) => {
+      const layer = keyboard.encoders?.find((encoder) => encoder.sensor.index === turn.sensorIndex)?.layers.find((each) => each.layer === turn.layer)
+      const before = turn.direction === 'cw' ? layer?.cwBinding : layer?.ccwBinding
+      if (!before) throw new Error('The keyboard has no such encoder turn.')
+      const binding = edit(before)
+      if (sameBinding(before, binding) && before.tapMs === binding.tapMs) return false
+      await writeEncoderBinding(api, turn, layerCount, binding)
+      return true
+    })
   }
 
   /** Back to the keymap's binding for the turn, until Discard. */
   resetEncoderBinding(turn: EncoderTurn): Promise<void> {
-    return this.changeEncoders((api, layerCount) => resetEncoderBinding(api, turn, layerCount))
+    return this.changeEncoders((api, layerCount) => resetEncoderBinding(api, turn, layerCount).then(() => true))
   }
 
-  private changeEncoders(change: (api: DaxSettingsApi, layerCount: number) => Promise<void>): Promise<void> {
+  /** `change` resolves to whether it wrote anything. */
+  private changeEncoders(change: (api: DaxSettingsApi, layerCount: number, keyboard: ConnectedKeyboard) => Promise<boolean>): Promise<void> {
     return this.run(async (session, keyboard) => {
       const api = encoderSettingsApi(session)
       const layerCount = keyboard.encoders?.[0]?.layers.length
       if (!api || !layerCount) throw new Error('This keyboard has no runtime encoder bindings.')
       try {
-        await change(api, layerCount)
-        this.markPending(DAX_ENCODER_IDENTIFIER)
+        if (await change(api, layerCount, keyboard)) this.markPending(DAX_ENCODER_IDENTIFIER)
       } finally {
         // Refused or not: the screen shows what the keyboard holds.
         await this.rereadEncoders(session)

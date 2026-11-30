@@ -102,11 +102,41 @@ const saveAndDiscardThroughWorkspace = {
   },
 }
 
+const keyName = (property: AstNode) => {
+  if (property.computed) return null
+  const key = child(property, 'key')
+  return key?.type === 'Identifier' ? (key.name as string) : key?.type === 'Literal' ? key.value : null
+}
+
+const behaviorSwitchedBySwitchBinding = {
+  create: (context: RuleContext) => {
+    const file = context.filename.replaceAll('\\', '/')
+    // A test builds such a binding on purpose, to see the keyboard refuse it.
+    if (!file.includes('/src/') || /\.test\.tsx?$/.test(file)) return {}
+    return {
+      ObjectExpression(node: AstNode) {
+        const properties = node.properties as AstNode[]
+        if (!properties.some((each) => each.type === 'SpreadElement')) return
+        const behavior = properties.find((each) => each.type === 'Property' && keyName(each) === 'behaviorId')
+        if (!behavior) return
+        context.report({
+          node: behavior,
+          message:
+            'A binding spread under another behaviorId keeps numbers that mean something else to the new behavior ' +
+            '(a mouse button becomes a Bluetooth action). Switch it with switchBinding from src/keymap/params.ts, ' +
+            'or write all three of behaviorId, param1 and param2.',
+        })
+      },
+    }
+  },
+}
+
 export default {
   meta: { name: 'daxial' },
   rules: {
     'input-type-kept-as-typed': inputTypeKeptAsTyped,
     'reset-is-reset-button': resetIsResetButton,
     'save-and-discard-through-workspace': saveAndDiscardThroughWorkspace,
+    'behavior-switched-by-switch-binding': behaviorSwitchedBySwitchBinding,
   },
 }

@@ -1,6 +1,7 @@
 import { useId } from 'react'
 import type { GetBehaviorDetailsResponse } from '../gen/behaviors_pb.js'
 import {
+  type BindingEdit,
   type BindingValue,
   isMacroSlot,
   normalizeBinding,
@@ -29,14 +30,15 @@ interface CommonProps {
 
 interface Props extends CommonProps {
   value: BindingValue
-  onChange: (binding: BindingValue) => void
+  /** The change, not the binding it makes: apply it to the binding as it is when it is written. */
+  onChange: (edit: BindingEdit) => void
 }
 
 interface BindingsProps extends CommonProps {
   /** The bindings edited together, at least one. */
   values: BindingValue[]
-  /** Every binding after an edit, in the order of `values`. */
-  onChange: (bindings: BindingValue[]) => void
+  /** The change, for the caller to apply to each binding as it is when it is written. */
+  onChange: (edit: BindingEdit) => void
 }
 
 const of = (descriptors: ParamDescriptor[], kind: ParamDescriptor['valueType']['case']) =>
@@ -195,9 +197,10 @@ const sameEditor = (a: ParamEditor, b: ParamEditor) =>
   (a.kind !== 'described' || (b.kind === 'described' && a.descriptors.length === b.descriptors.length && a.descriptors.every((descriptor, index) => descriptor === b.descriptors[index])))
 
 /**
- * Edits several bindings at once. A field writes only itself to each binding, so each keeps what
+ * Edits several bindings at once. A field changes only itself in each binding, so each keeps what
  * its other fields hold, and a field whose values differ shows as mixed. A behavior is switched
- * from each binding's own, keeping what still means the same (`switchBinding`).
+ * from each binding's own, keeping what still means the same (`switchBinding`). It hands out the
+ * change rather than the bindings it shows, which may be older than what the keyboard holds.
  */
 export function BindingsEditor({ values, behaviors, layers, macros, disabled, onChange }: BindingsProps) {
   const behaviorFieldId = useId()
@@ -211,9 +214,8 @@ export function BindingsEditor({ values, behaviors, layers, macros, disabled, on
     .filter((candidate) => !isEncoderOnlyBehavior(candidate.displayName) || candidate.id === behaviorId)
     .sort((a, b) => humanize(a.displayName).localeCompare(humanize(b.displayName)))
 
-  const apply = (edit: (binding: BindingValue) => BindingValue) => onChange(values.map(edit))
   const setParam = (slot: ParamSlot, edit: NumberEdit) =>
-    apply((current) => {
+    onChange((current) => {
       const next = { ...current, [slot]: edit(current[slot]) }
       const target = find(next.behaviorId)
       return target ? normalizeBinding(target, next, context) : next
@@ -292,7 +294,7 @@ export function BindingsEditor({ values, behaviors, layers, macros, disabled, on
           disabled={disabled}
           onChange={(event) => {
             const next = Number(event.target.value)
-            apply((current) => switched(current, next))
+            onChange((current) => switched(current, next))
           }}
           className="control"
         >
@@ -323,6 +325,6 @@ export function BindingsEditor({ values, behaviors, layers, macros, disabled, on
   )
 }
 
-export function BindingEditor({ value, onChange, ...rest }: Props) {
-  return <BindingsEditor {...rest} values={[value]} onChange={([next]) => onChange(next)} />
+export function BindingEditor({ value, ...rest }: Props) {
+  return <BindingsEditor {...rest} values={[value]} />
 }

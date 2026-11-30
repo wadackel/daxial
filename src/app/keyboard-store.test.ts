@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import type { BindingValue } from '../keymap/params'
+import { StudioApi } from '../rpc/studio'
 import { ConnectCancelled } from '../rpc/transport'
 import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
 import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
@@ -106,7 +108,7 @@ describe('KeyboardStore', () => {
     const { layer, cwBinding, ccwBinding } = encoder.layers[2]
     const turn = { sensorIndex: encoder.sensor.index, layer, direction: 'cw' } as const
     const binding = { behaviorId: cwBinding!.behaviorId, param1: cwBinding!.param1 + 1, param2: 0, tapMs: 30 }
-    await store.setEncoderBinding(turn, binding)
+    await store.editEncoderBinding(turn, () => binding)
     expect(keyboard().encoders![0].layers[2]).toEqual({ layer, cwBinding: binding, ccwBinding })
     expect(keyboard().encoders![0].states![2].cw).toEqual({ written: true, unsaved: true })
     expect(store.getState().pending.has(DAX_ENCODER_IDENTIFIER)).toBe(true)
@@ -121,7 +123,7 @@ describe('KeyboardStore', () => {
     const [encoder] = keyboard().encoders!
     const { layer, cwBinding } = encoder.layers[2]
     const turn = { sensorIndex: encoder.sensor.index, layer, direction: 'cw' } as const
-    await store.setEncoderBinding(turn, { ...cwBinding!, tapMs: 40 })
+    await store.editEncoderBinding(turn, (before) => ({ ...before, tapMs: 40 }))
     await store.saveChanges()
     expect(keyboard().encoders![0].layers[2].cwBinding).toMatchObject({ tapMs: 40 })
     expect(keyboard().encoders![0].states![2].cw).toEqual({ written: true, unsaved: false })
@@ -273,6 +275,35 @@ describe('KeyboardStore', () => {
     expect(bindingAt(keyboard(), layerId, 3)).toEqual(replacement)
     expect(bindingAt(keyboard(), layerId, 4)).toEqual(replacement)
     expect(store.getState().busy).toBe(false)
+  })
+
+  it('makes an edit to each key as the write before it left that key, and writes none it leaves as they are', async () => {
+    const { store, keyboard, replacement } = await connected()
+    const layerId = keyboard().keymap.layers[0].id
+    const writes = vi.spyOn(StudioApi.prototype, 'setLayerBinding')
+    const bumped = (binding: BindingValue) => ({ behaviorId: binding.behaviorId, param1: binding.param1 + 1, param2: binding.param2 })
+    const kept = bindingAt(keyboard(), layerId, 4)!
+    // Queued behind the first write, the edit sees key 3 as that write left it, not as it was when both were issued.
+    await Promise.all([store.setKeyBinding(layerId, 3, replacement), store.editKeyBindings(layerId, [3, 4], bumped)])
+    expect(bindingAt(keyboard(), layerId, 3)).toEqual(bumped(replacement))
+    expect(bindingAt(keyboard(), layerId, 4)).toEqual(bumped(kept))
+
+    writes.mockClear()
+    await store.editKeyBindings(layerId, [3, 4], (binding) => binding)
+    expect(writes).not.toHaveBeenCalled()
+    writes.mockRestore()
+  })
+
+  it('makes an encoder edit to the turn as the write before it left it', async () => {
+    const { store, keyboard } = await connected()
+    const [encoder] = keyboard().encoders!
+    const { layer } = encoder.layers[2]
+    const turn = { sensorIndex: encoder.sensor.index, layer, direction: 'cw' } as const
+    await Promise.all([
+      store.editEncoderBinding(turn, (before) => ({ ...before, tapMs: 45 })),
+      store.editEncoderBinding(turn, (before) => ({ ...before, param1: before.param1 + 1 })),
+    ])
+    expect(keyboard().encoders![0].layers[2].cwBinding).toMatchObject({ tapMs: 45, param1: encoder.layers[2].cwBinding!.param1 + 1 })
   })
 
   it('stays disconnected when disconnect is requested while still connecting', async () => {

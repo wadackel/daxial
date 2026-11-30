@@ -70,8 +70,8 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
   const stateOf = (target: EncoderTurn) => encoderOf(target.sensorIndex)?.states?.[target.layer]?.[target.direction]
   const current = selection ? stored(selection) : undefined
   const currentState = selection ? stateOf(selection) : undefined
-  const apply = (binding: EncoderBinding) => {
-    if (selection && !same(binding, current)) void store.setEncoderBinding(selection, binding)
+  const apply = (edit: (binding: EncoderBinding) => EncoderBinding) => {
+    if (selection) void store.editEncoderBinding(selection, edit)
   }
   const behavior = current ? context.behaviors.get(current.behaviorId) : undefined
   const tapTooShort = !!current && !!behavior && isTwoAxisBehavior(behavior.displayName) && current.tapMs < POINTER_MIN_TAP_MS
@@ -207,7 +207,7 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
             layers={layers}
             macros={keyboard.macros}
             disabled={busy}
-            onChange={(next) => apply({ ...next, tapMs: current.tapMs })}
+            onChange={(edit) => apply((before) => ({ ...edit(before), tapMs: before.tapMs }))}
           />
           <NumberField
             key={`tap:${selectionKey}`}
@@ -218,7 +218,7 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
             min={0}
             max={ENCODER_MAX_TAP_MS}
             disabled={busy}
-            onCommit={(tapMs) => apply({ ...current, tapMs })}
+            onCommit={(tapMs) => apply((before) => ({ ...before, tapMs }))}
           />
           {tapTooShort && (
             <p className="note">

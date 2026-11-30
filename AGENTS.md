@@ -122,6 +122,11 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   data again after the write, refused or not, so a screen cannot forget to. For a `sharedRead` it
   shows the store's copy, which every other screen shows too. Only a request that
   changes nothing a screen reads, such as turning gesture events on, goes to `store.use` directly.
+- **A write carries the change, not the record the screen showed.** The binding editor hands out
+  an edit (`BindingEdit`), and a gesture, a combo, a key or an encoder turn is changed from what the
+  keyboard holds when the write runs: the data `write` hands its operation, `store.editKeyBindings`,
+  `store.editEncoderBinding`. What the screen showed may be older (a write still queued, a draw on
+  the trackball) or another key's.
 - **Use the parts in `src/ui/kit.tsx`** (`Body`, `Rail`, `Inspector`, `ScreenHead`, `Section`,
   `NumberField`, `TextField`, `Switch`, `LayerPicker`, `SelectField`, `Segmented`, `Kbd`,
   `EmptyNote`, `ResetButton`) and the classes in the components block of `src/index.css`. One-off

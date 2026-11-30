@@ -119,7 +119,7 @@ function StepEditor(props: {
             disabled={props.busy}
             onChange={(next) => props.onChange(bindingStep(next, binding))}
           />
-          <BindingEditor value={binding} behaviors={props.keyboard.behaviors} layers={props.layers} macros={props.keyboard.macros} disabled={props.busy} onChange={(next) => props.onChange(bindingStep(kind, next))} />
+          <BindingEditor value={binding} behaviors={props.keyboard.behaviors} layers={props.layers} macros={props.keyboard.macros} disabled={props.busy} onChange={(edit) => props.onChange(bindingStep(kind, edit(binding)))} />
         </>
       )
     }

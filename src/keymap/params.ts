@@ -7,6 +7,12 @@ export interface BindingValue {
   param2: number
 }
 
+/**
+ * What one change in an editor does to a binding. The writer applies it to each binding it changes,
+ * as the keyboard holds that binding when the write runs, so a change carries nothing else with it.
+ */
+export type BindingEdit = (binding: BindingValue) => BindingValue
+
 export type ParamDescriptor = BehaviorParameterValueDescription
 export type ParamSlot = 'param1' | 'param2'
 

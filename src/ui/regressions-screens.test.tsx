@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
@@ -204,6 +204,18 @@ describe('what the keyboard is left doing when the app lets go of it', () => {
     await screen.findByRole('button', { name: /^Gesture ←: Boot/ })
     finish()
     expect((await screen.findByRole('button', { name: /^Gesture ↑ →: / })).getAttribute('aria-label')).toBe('Gesture ↑ →: Boot')
+  })
+
+  it('keeps what the gesture was given to do when its shape arrives before that change is written', async () => {
+    const { user, finish } = await gestures()
+    await beginCapture(user)
+    const editor = within(screen.getByRole('region', { name: 'Gesture' }))
+    const behavior = editor.getByRole('combobox', { name: 'Behavior' })
+    const bootloader = within(behavior).getByRole<HTMLOptionElement>('option', { name: 'Bootloader' })
+    // The shape arrives in the same turn as the change, before the screen has read the change back.
+    fireEvent.change(behavior, { target: { value: bootloader.value } })
+    finish()
+    await vi.waitFor(() => expect(screen.getByRole('button', { name: /^Gesture ↑ →: / }).getAttribute('aria-label')).toBe('Gesture ↑ →: Boot'))
   })
 
   it('does not bring back a gesture that was removed while its shape was being drawn', async () => {
