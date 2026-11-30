@@ -35,10 +35,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
         run: |
+          # Assigned before the loop: bash -e does not stop on a failed command in a for list, so a
+          # listing that failed there would check nothing and pass. Runs are kept to this pull
+          # request's head repository: a fork can push the same commit and leave runs waiting for
+          # approval, which would otherwise fail this gate.
+          runs=$(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&per_page=100" \
+            --jq '.workflow_runs[] | select(.head_repository.full_name == env.HEAD_REPO and .status == "completed" and (.conclusion | IN("success", "skipped", "neutral", "cancelled") | not)) | .id')
           failed=0
-          for run in $(gh api --paginate "repos/$GITHUB_REPOSITORY/actions/runs?head_sha=$SHA&per_page=100" \
-            --jq '.workflow_runs[] | select(.status == "completed" and (.conclusion | IN("success", "skipped", "neutral", "cancelled") | not)) | .id'); do
+          for run in $runs; do
             jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$run/jobs?filter=all" --jq .total_count)
             if [ "$jobs" = 0 ]; then
               echo "::error::Workflow run $run ended without a job: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$run"
