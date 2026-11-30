@@ -46,10 +46,16 @@ export function useDeviceData<T>(
 
   useEffect(() => {
     let stale = false
-    void store.read(load).then((next) => {
-      if (stale || shared || next === undefined) return
-      latest.current = next
-      setOwnState(next)
+    // Kept inside the read, so a write queued behind it is handed what it answered.
+    const reading = shared
+      ? load
+      : async (session: DeviceSession) => {
+          const next = await load(session)
+          latest.current = next
+          return next
+        }
+    void store.read(reading).then((next) => {
+      if (!stale && !shared && next !== undefined) setOwnState(next)
     })
     return () => {
       stale = true

@@ -126,7 +126,8 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   an edit (`BindingEdit`), and a gesture, a combo, a key or an encoder turn is changed from what the
   keyboard holds when the write runs: the data `write` hands its operation, `store.editKeyBindings`,
   `store.editEncoderBinding`. What the screen showed may be older (a write still queued, a draw on
-  the trackball) or another key's.
+  the trackball) or another key's. A macro step is still written whole, as shown: its editor
+  hands out the whole step rather than an edit.
 - **Use the parts in `src/ui/kit.tsx`** (`Body`, `Rail`, `Inspector`, `ScreenHead`, `Section`,
   `NumberField`, `TextField`, `Switch`, `LayerPicker`, `SelectField`, `Segmented`, `Kbd`,
   `EmptyNote`, `ResetButton`) and the classes in the components block of `src/index.css`. One-off

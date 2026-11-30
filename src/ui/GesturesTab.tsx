@@ -3,7 +3,7 @@ import { gestureApi as connect, gestureConfig } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import { bindingPhrase } from '../keymap/describe'
 import { nodeLabel } from '../keymap/names'
-import type { BindingValue } from '../keymap/params'
+import { type BindingValue, sameBinding } from '../keymap/params'
 import {
   DAX_GESTURE_IDENTIFIER,
   DaxGestureApi,
@@ -400,16 +400,21 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                         setCapture(null)
                         void store.use((session) => connect(session).cancelCapture())
                       }
-                      void changeSlot(gone.index, () => null).then((done) => {
+                      // What the keyboard held, which may be newer than what the screen showed.
+                      let held = gone.gesture
+                      void changeSlot(gone.index, (now) => {
+                        if (now) held = now
+                        return null
+                      }).then((done) => {
                         if (!done) return
                         setRemoved({
                           message: `Removed the gesture ${arrows(gone.gesture.pattern)}.`,
                           revision,
                           undo: () => {
-                            setProfileIndex(gone.gesture.profile)
+                            setProfileIndex(held.profile)
                             setSlotIndex(gone.index)
                             // Only into a slot still free: whatever took it since stays.
-                            void changeSlot(gone.index, (now) => now ?? gone.gesture)
+                            void changeSlot(gone.index, (now) => now ?? held)
                           },
                         })
                       })
@@ -496,7 +501,12 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                 layers={layers}
                 macros={keyboard.macros}
                 disabled={busy}
-                onChange={(edit) => changeGesture(selected.index, (gesture) => ({ ...gesture, binding: edit(gesture.binding) }))}
+                onChange={(edit) =>
+                  changeGesture(selected.index, (gesture) => {
+                    const binding = edit(gesture.binding)
+                    return sameBinding(binding, gesture.binding) ? gesture : { ...gesture, binding }
+                  })
+                }
               />
               <span className="help">One behavior per gesture. For several actions, make a macro and choose it here.</span>
             </Section>

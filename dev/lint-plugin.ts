@@ -124,7 +124,7 @@ const behaviorSwitchedBySwitchBinding = {
           message:
             'A binding spread under another behaviorId keeps numbers that mean something else to the new behavior ' +
             '(a mouse button becomes a Bluetooth action). Switch it with switchBinding from src/keymap/params.ts, ' +
-            'or write all three of behaviorId, param1 and param2.',
+            'or build the binding without the spread, writing behaviorId, param1 and param2 out.',
         })
       },
     }

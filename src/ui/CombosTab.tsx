@@ -195,7 +195,10 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
     void writeToKeyboard(async (session, now) => {
       const held = now?.slots[slot]
       if (!held || isEmptyCombo(held)) return
-      await api(session).setCombo(slot, patched(comboConfigOf(held)))
+      const before = comboConfigOf(held)
+      const after = patched(before)
+      if (JSON.stringify(after) === JSON.stringify(before)) return
+      await api(session).setCombo(slot, after)
       store.markPending(RUNTIME_COMBO_IDENTIFIER)
     })
   }

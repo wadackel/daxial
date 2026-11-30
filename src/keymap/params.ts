@@ -13,6 +13,8 @@ export interface BindingValue {
  */
 export type BindingEdit = (binding: BindingValue) => BindingValue
 
+export const sameBinding = (a: BindingValue, b: BindingValue) => a.behaviorId === b.behaviorId && a.param1 === b.param1 && a.param2 === b.param2
+
 export type ParamDescriptor = BehaviorParameterValueDescription
 export type ParamSlot = 'param1' | 'param2'
 

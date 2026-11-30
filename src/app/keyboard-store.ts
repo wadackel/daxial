@@ -2,7 +2,7 @@ import { clone, create } from '@bufbuild/protobuf'
 import { encoderSettingsApi, type KeyboardModel, loadEncoders, loadKeyboard } from '../device/model'
 import { DeviceSession } from '../device/session'
 import { BehaviorBindingSchema, type Keymap, KeymapSchema } from '../gen/keymap_pb.js'
-import type { BindingEdit, BindingValue } from '../keymap/params'
+import { type BindingEdit, type BindingValue, sameBinding } from '../keymap/params'
 import { ConnectCancelled, type Transport } from '../rpc/transport'
 import { DAX_ENCODER_IDENTIFIER, type EncoderBinding, type EncoderTurn, resetEncoderBinding, writeEncoderBinding } from '../subsystems/dax-encoder'
 import type { DaxSettingsApi } from '../subsystems/dax-settings'
@@ -29,8 +29,6 @@ export interface MacroName {
   slot: number
   name: string
 }
-
-const sameBinding = (a: BindingValue, b: BindingValue) => a.behaviorId === b.behaviorId && a.param1 === b.param1 && a.param2 === b.param2
 
 const macroNames = (list: MacroList | undefined): MacroName[] => list?.macros.map(({ slot, name }) => ({ slot, name })) ?? []
 
