@@ -41,6 +41,14 @@ port is present.
 | `dev/` | Node-only tooling; nothing under `src/` imports it |
 | `test/keyboard-scenarios.ts` | The contract run against both the fake keyboard and hardware |
 
+## Merging
+
+`main` takes changes through pull requests, and the one check it requires is
+`automerge-gate/all-passed` (`.github/workflows/automerge-gate.yml`). It waits for every other
+check on the pull request, from any workflow, and passes once they have all passed. A new workflow
+is covered without changing the ruleset. With auto-merge on, a pull request merges as soon as the
+gate passes.
+
 ## Deployment
 
 A push to `main` runs the checks and publishes the build to GitHub Pages

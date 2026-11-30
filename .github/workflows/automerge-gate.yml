@@ -1,0 +1,30 @@
+name: automerge-gate
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, auto_merge_enabled]
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    # The ruleset on main requires this name, and only this name: the gate waits for every other
+    # check on the pull request, so a new workflow needs no change to the ruleset.
+    name: automerge-gate/all-passed
+    runs-on: ubuntu-latest
+    # The gate fails when it times out before the jobs it waits for; CI's check takes about 3 minutes.
+    timeout-minutes: 20
+    permissions:
+      checks: read
+      pull-requests: read
+      actions: read
+    steps:
+      - uses: pkgdeps/automerge-gate@v5.1.0
+        with:
+          # Private mode writes a commit status, which a pull request from a fork has no token for.
+          # In public mode the job's own result is the check.
+          gate-mode: public
