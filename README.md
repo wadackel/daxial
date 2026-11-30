@@ -1,76 +1,115 @@
-# daxial
+<p align="center">
+  <a href="https://wadackel.github.io/daxial/">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://wadackel.github.io/daxial/readme/logo-dark.png">
+      <img src="https://wadackel.github.io/daxial/readme/logo-light.png" alt="daxial" width="135">
+    </picture>
+  </a>
+</p>
 
-One settings app for dax-series ZMK keyboards. It talks ZMK Studio RPC to a
-connected keyboard and applies changes live, without a firmware rebuild.
+<h3 align="center">Change what your keyboard does while you use it.</h3>
 
-## Use
+<p align="center">
+  A browser app that edits a ZMK keyboard live over ZMK Studio: its keymap, encoders, trackball,
+  gestures, combos and macros. Nothing to build, nothing to flash.
+</p>
 
-Open <https://wadackel.github.io/daxial/> in a Chromium-based browser, plug in
-the keyboard's central half over USB, and choose "Connect over USB". With both
-halves on USB the browser lists two ports; only the central answers. "Open the
-demo keyboard" runs the same screens against a simulated dax6.
+<p align="center">
+  <a href="https://wadackel.github.io/daxial/"><b>Open daxial</b></a>
+  &nbsp;·&nbsp;
+  <a href="#firmware"><b>Set up the firmware</b></a>
+</p>
 
-Changes apply to the keyboard at once and stay in its memory until Save;
-Discard puts back what was last saved.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://wadackel.github.io/daxial/readme/hero-dark.png">
+    <img src="https://wadackel.github.io/daxial/readme/hero-light.png" alt="The Keymap screen: the Space key is selected and its Mod-Tap binding is open in the editor">
+  </picture>
+</p>
 
-## Requirements
+## What you can change
 
-- A Chromium-based browser (Web Serial).
-- Firmware built with ZMK Studio enabled, from the `cormoran/zmk` fork
-  (`main+custom-studio-protocol`). A screen appears only when the connected
-  firmware carries the module behind it:
+<table>
+  <tr>
+    <td width="50%">
+      <img src="https://wadackel.github.io/daxial/readme/keymap.png" alt="The Keymap screen">
+      <p><b>Keymap</b><br>Pick a key and press the one you want. Tap-hold, layers and modifiers included.</p>
+    </td>
+    <td width="50%">
+      <img src="https://wadackel.github.io/daxial/readme/encoders.png" alt="The Encoders screen">
+      <p><b>Encoders</b><br>What each turn does, for every layer and both directions.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="https://wadackel.github.io/daxial/readme/trackball.png" alt="The Trackball screen">
+      <p><b>Trackball</b><br>Speed, direction, scrolling and the sensor's resolution.</p>
+    </td>
+    <td width="50%">
+      <img src="https://wadackel.github.io/daxial/readme/gestures.png" alt="The Gestures screen">
+      <p><b>Gestures</b><br>Draw a shape on the trackball to press a key, or to run any other binding.</p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%">
+      <img src="https://wadackel.github.io/daxial/readme/combos.png" alt="The Combos screen">
+      <p><b>Combos</b><br>Keys pressed together, with their own layers and timing.</p>
+    </td>
+    <td width="50%">
+      <img src="https://wadackel.github.io/daxial/readme/macros.png" alt="The Macros screen">
+      <p><b>Macros</b><br>Named steps of taps, waits and text, played by a key, a combo or a gesture.</p>
+    </td>
+  </tr>
+</table>
 
-  | Screen | Firmware module | Custom subsystem |
-  |---|---|---|
-  | Keymap | ZMK Studio itself | - |
-  | Encoders | `zmk-dax-modules` | `dax_encoder` and `dax_settings` |
-  | Trackball | `zmk-dax-modules` | `dax_pointer`, `dax_trackball` (the sensor CPI) and `dax_settings` |
-  | Gestures | `zmk-dax-modules` | `dax_gesture` and `dax_settings` |
-  | Combos | `zmk-dax-modules` | `dax_combo` |
-  | Macros | `zmk-dax-modules` | `dax_macro` |
+## Live until you keep it
 
-- To develop: Node and pnpm as pinned in `.mise.toml`.
+Every change reaches the keyboard at once and stays in its memory until you choose **Save**.
+**Discard** puts back what was last saved, and so does a restart.
 
-## Commands
+## Get started
 
-| Command | What it does |
-|---|---|
-| `pnpm dev` | Start the app (`/`), plus `/dev.html` with the hardware bridge connector |
-| `pnpm bridge` | Relay the keyboard's serial port to `ws://127.0.0.1:8787` so a headless browser can drive real hardware |
-| `pnpm typecheck`, `pnpm lint` | Type check and lint |
-| `pnpm test` | Unit tests, including the app's keyboard contract against the fake keyboard |
-| `pnpm test:device` | The same contract against the keyboard on USB: the keymap and every feature subsystem, by reading, changing RAM, reading back and discarding |
-| `DAXIAL_FLASH_WRITES=1 pnpm test:device` | Also the steps that write to flash; each restores what it changed |
-| `DAXIAL_REQUIRE_SUBSYSTEMS=<identifiers> pnpm test:device` | Fail, instead of skipping, the steps for a subsystem the keyboard should carry but does not (comma separated, as `pnpm identify` prints them) |
-| `pnpm check:proto <firmware workspace>` | Compare the vendored protobuf definitions with the ones a firmware workspace is built from |
-| `pnpm identify` | Print the connected keyboard's name and the custom subsystems its firmware carries |
-| `pnpm snapshot fixtures/<name>.snapshot.json` | Record a connected keyboard's state as the fake keyboard's seed |
-| `pnpm exec tsx dev/watch-gestures.ts [seconds] [captures]` | Print the gestures the keyboard recognizes for a while, then record drawn patterns, for checking with a hand on the trackball |
-| `pnpm generate` | Regenerate `src/gen` from `proto/` |
+1. Open [daxial](https://wadackel.github.io/daxial/) in Chrome or Edge. It talks to the keyboard
+   over Web Serial, which other browsers do not have.
+2. Plug the keyboard's central half in over USB. On a dax keyboard that is the half with the
+   trackball. With both halves plugged in the browser lists two ports; only the central answers.
+3. Choose **Connect over USB**.
 
-`pnpm test:device` needs the serial port free: close any browser tab that is
-connected to the keyboard. Set `DAXIAL_PORT` when more than one `usbmodem`
-port is present.
+No keyboard at hand? Choose **Open the demo keyboard** on the same page: a simulated dax6 whose
+changes are lost on reload.
 
-## Layout
+## Firmware
 
-| Path | Contents |
-|---|---|
-| `proto/` | Vendored wire definitions and their upstream commits |
-| `src/rpc/` | Framing, the request/response client, typed Studio calls |
-| `src/subsystems/` | Clients for custom Studio subsystems, one per identifier |
-| `src/device/` | A connected keyboard: session, loaded model, JSON snapshot |
-| `src/transport/` | Byte pipes the app can ship with: Web Serial and the in-browser fake keyboard |
-| `src/keys/`, `src/keymap/` | Keycode table, behavior parameter rules, key legends |
-| `src/app/` | `KeyboardStore`: the connection and everything the screens show |
-| `src/ui/` | React screens |
-| `dev/` | Node-only tooling; nothing under `src/` imports it |
-| `test/keyboard-scenarios.ts` | The contract run against both the fake keyboard and hardware |
+daxial is made for the dax keyboards and checked against their firmware, for example
+[zmk-config-dax6](https://github.com/wadackel/zmk-config-dax6). It needs ZMK Studio from the
+[cormoran/zmk](https://github.com/cormoran/zmk) fork (`main+custom-studio-protocol`). A screen appears
+when the firmware carries the module behind it:
 
-## Deployment
+| Screen | Firmware module | Custom subsystem |
+|---|---|---|
+| Keymap | ZMK Studio itself | - |
+| Encoders | [zmk-dax-modules](https://github.com/wadackel/zmk-dax-modules) | `dax_encoder` and `dax_settings` |
+| Trackball | zmk-dax-modules | `dax_pointer`, `dax_trackball` (the sensor CPI) and `dax_settings` |
+| Gestures | zmk-dax-modules | `dax_gesture` and `dax_settings` |
+| Combos | zmk-dax-modules | `dax_combo` |
+| Macros | zmk-dax-modules | `dax_macro` |
 
-A push to `main` runs the checks and publishes the build to GitHub Pages
-(`.github/workflows/ci.yml`).
+Other keyboards running ZMK Studio have not been tried.
+
+## Development
+
+daxial is a personal project, published for reference. No support is promised, and issues and pull
+requests may go unanswered.
+
+The commands, the layout of the code and how a change is checked against a real keyboard are in
+[docs/development.md](docs/development.md).
+
+## Acknowledgements
+
+- [ZMK](https://zmk.dev/) and ZMK Studio, whose RPC protocol daxial speaks.
+- [cormoran](https://github.com/cormoran)'s ZMK fork and
+  [zmk-studio-messages](https://github.com/cormoran/zmk-studio-messages), whose custom Studio
+  subsystems the dax modules are built on.
 
 ## License
 
