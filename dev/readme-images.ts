@@ -76,9 +76,12 @@ interface Capture {
   tile: Buffer
 }
 
+/** How long a font may take to arrive; `document.fonts.ready` alone never settles on a stalled request. */
+const FONT_WAIT_MS = 15_000
+
 /** Throws unless every family has a face the page actually loaded. */
 async function assertFonts(page: Page, families: string[]) {
-  await page.evaluate(() => document.fonts.ready)
+  await page.evaluate((ms) => Promise.race([document.fonts.ready, new Promise((resolve) => setTimeout(resolve, ms))]), FONT_WAIT_MS)
   const missing = await page.evaluate(
     (wanted) =>
       wanted.filter((family) => ![...document.fonts].some((face) => face.family.replaceAll('"', '') === family && face.status === 'loaded')),
