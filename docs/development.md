@@ -46,8 +46,9 @@ port is present.
 `main` takes changes through pull requests, and the one check it requires is
 `automerge-gate/all-passed` (`.github/workflows/automerge-gate.yaml`). It waits for every other
 check on the pull request, from any workflow, and passes when none of them failed (a skipped job
-counts as passed). A new workflow is covered without changing the ruleset. With auto-merge on, a
-pull request merges as soon as the gate passes.
+counts as passed). A workflow run that ended before creating a job, as one with a broken workflow
+file does, fails it too. A new workflow is covered without changing the ruleset. With auto-merge
+on, a pull request merges as soon as the gate passes.
 
 The gate judges once each time it starts (a push, or auto-merge being turned on) and does not
 follow a check that is re-run later. After re-running a failed check until it passes, re-run the
