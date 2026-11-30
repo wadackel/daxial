@@ -47,35 +47,69 @@ export const macroApi = (session: DeviceSession) => {
 
 type Load<T> = (session: DeviceSession) => Promise<T>
 
+/** A read that several screens need, and the subsystem the keyboard must carry for it. */
+export interface SharedRead<T> extends Load<T> {
+  readonly subsystem: string
+}
+
+/** The answers of the shared reads over one connection, the newest of each. */
+export type SharedAnswers = ReadonlyMap<SharedRead<unknown>, unknown>
+
+export const answerOf = <T>(answers: SharedAnswers, read: SharedRead<T>): T | undefined => answers.get(read) as T | undefined
+
 /** What was read over a connection since the last write to that keyboard, by the read that fetched it. */
-const reads = new WeakMap<DeviceSession, Map<Load<unknown>, Promise<unknown>>>()
+const reads = new WeakMap<DeviceSession, Map<SharedRead<unknown>, Promise<unknown>>>()
+
+/** Every shared read there is, so the store can read them all after a save or a discard. */
+const registry: SharedRead<unknown>[] = []
+
+/** Who hears each answer a shared read gets over a connection: the store, which keeps the one copy. */
+const listeners = new WeakMap<DeviceSession, (read: SharedRead<unknown>, answer: unknown) => void>()
 
 /**
  * A read that several screens need. Asked for again before anything was written to the keyboard, it
  * answers with what was read then. Every write goes through `KeyboardStore`, which forgets the lot.
+ * Each answer goes to the store, so whoever reads it, every screen shows the same, newest one.
  */
-export const sharedRead =
-  <T>(load: Load<T>): Load<T> =>
-  (session) => {
-    const kept = reads.get(session) ?? new Map<Load<unknown>, Promise<unknown>>()
-    reads.set(session, kept)
-    const known = kept.get(load) as Promise<T> | undefined
-    if (known) return known
-    // Inside an async function, so a client that throws before it sends anything is a failed read like any other.
-    const reading = (async () => load(session))()
-    kept.set(load, reading)
-    // A failure is the caller's to report, each time: the next one to ask reads again.
-    reading.catch(() => {
-      if (kept.get(load) === reading) kept.delete(load)
-    })
-    return reading
-  }
+export const sharedRead = <T>(subsystem: string, load: Load<T>): SharedRead<T> => {
+  const read = Object.assign(
+    (session: DeviceSession): Promise<T> => {
+      const kept = reads.get(session) ?? new Map<SharedRead<unknown>, Promise<unknown>>()
+      reads.set(session, kept)
+      const known = kept.get(read) as Promise<T> | undefined
+      if (known) return known
+      // Inside an async function, so a client that throws before it sends anything is a failed read like any other.
+      const reading = (async () => load(session))()
+      kept.set(read, reading)
+      reading.then(
+        (answer) => listeners.get(session)?.(read, answer),
+        // A failure is the caller's to report, each time: the next one to ask reads again.
+        () => {
+          if (kept.get(read) === reading) kept.delete(read)
+        },
+      )
+      return reading
+    },
+    { subsystem },
+  )
+  registry.push(read)
+  return read
+}
+
+export const isSharedRead = <T>(load: Load<T>): load is SharedRead<T> => registry.includes(load as SharedRead<unknown>)
+
+/** The shared reads this keyboard can answer. */
+export const sharedReadsOf = (session: DeviceSession): SharedRead<unknown>[] => registry.filter((read) => session.subsystem(read.subsystem) !== null)
+
+export const listenToSharedReads = (session: DeviceSession, listener: (read: SharedRead<unknown>, answer: unknown) => void): void =>
+  void listeners.set(session, listener)
 
 /** Nothing read before a write can be trusted after it. */
 export const forgetReads = (session: DeviceSession): void => void reads.delete(session)
 
-export const comboSlots = sharedRead((session) => comboApi(session).listSlots())
-export const gestureConfig = sharedRead((session) => gestureApi(session).load())
+export const comboSlots = sharedRead(RUNTIME_COMBO_IDENTIFIER, (session) => comboApi(session).listSlots())
+export const gestureConfig = sharedRead(DAX_GESTURE_IDENTIFIER, (session) => gestureApi(session).load())
+export const macroList = sharedRead(DAX_MACRO_IDENTIFIER, (session) => macroApi(session).listMacros())
 
 interface FeatureChanges {
   save(session: DeviceSession): Promise<unknown>

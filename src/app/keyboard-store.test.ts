@@ -6,7 +6,8 @@ import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
 import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
-import { macroApi, sharedRead } from './features'
+import { RUNTIME_COMBO_IDENTIFIER, isEmptyCombo } from '../subsystems/runtime-combo'
+import { answerOf, comboApi, comboSlots, macroApi, macroList, sharedRead } from './features'
 import { KeyboardStore } from './keyboard-store'
 
 const seed = () => fromSnapshot(snapshot as DeviceSnapshot)
@@ -145,8 +146,12 @@ describe('KeyboardStore', () => {
     await store.saveChanges()
     const created = (await writeMacro(store, (macros) => macros.createMacro('zed')))!
     await writeMacro(store, (macros) => macros.renameMacro(kept, 'renamed'))
-    // As the macros screen hands over the list it reads after each write.
-    store.noteMacros([{ slot: kept, name: 'renamed' }, { slot: created, name: 'zed' }])
+    // As the macros screen reads the list after each write: every screen sees what it read.
+    await store.read(macroList)
+    expect(keyboard().macros).toEqual([
+      { slot: kept, name: 'renamed' },
+      { slot: created, name: 'zed' },
+    ])
     await store.discardChanges()
     expect(keyboard().macros).toEqual([{ slot: kept, name: 'kept' }])
   })
@@ -156,6 +161,30 @@ describe('KeyboardStore', () => {
     const created = await writeMacro(store, (macros) => macros.createMacro('zed'))
     await store.saveChanges()
     expect(keyboard().macros).toEqual([{ slot: created, name: 'zed' }])
+  })
+
+  it('shows every screen the newest answer of a shared read, whichever screen asked for it', async () => {
+    const { store } = await connected()
+    const combos = () => answerOf(store.getState().shared, comboSlots)!.slots
+    const slot = combos().findIndex((combo) => combo !== null && !isEmptyCombo(combo))
+    // As the combos screen writes: the store forgets what was read, and the screen reads its own data again.
+    await store.use(async (session) => {
+      await comboApi(session).setComboName(slot, 'zed')
+      await comboSlots(session)
+    })
+    expect(combos()[slot]?.name).toBe('zed')
+  })
+
+  it('takes no answer from a connection that ended', async () => {
+    const { store, transport } = await connected()
+    let release = () => {}
+    const late = sharedRead('test', () => new Promise<number>((resolve) => (release = () => resolve(1))))
+    void store.read(late)
+    await transport.close()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    release()
+    await new Promise((resolve) => setTimeout(resolve, 0))
+    expect(store.getState().shared.size).toBe(0)
   })
 
   it('drops the keyboard and says so when the connection ends on its own', async () => {
@@ -314,7 +343,7 @@ describe('KeyboardStore', () => {
   it('reads what screens share once, until something is written', async () => {
     const { store, keyboard, replacement } = await connected()
     let reads = 0
-    const shared = sharedRead(async () => ++reads)
+    const shared = sharedRead('test', async () => ++reads)
     expect(await store.read(shared)).toBe(1)
     expect(await store.read(shared)).toBe(1)
     await store.setKeyBinding(keyboard().keymap.layers[0].id, 3, replacement)
@@ -341,5 +370,22 @@ describe('KeyboardStore', () => {
     })
     await store.use(async () => undefined)
     expect(store.getState().error).toBeNull()
+  })
+})
+
+// Last in the file: a shared read stays in the registry once defined, so every later connect,
+// save and discard in this file would read it too.
+describe('a shared read a screen adds', () => {
+  it('reads every shared read again at connect, on save and on discard, whichever screen added it', async () => {
+    let reads = 0
+    // A read a new screen might add: nothing in the store names it.
+    const probe = sharedRead(RUNTIME_COMBO_IDENTIFIER, async () => ++reads)
+    const { store } = await connected()
+    const answer = () => answerOf(store.getState().shared, probe)
+    expect(answer()).toBe(1)
+    await store.saveChanges()
+    expect(answer()).toBe(2)
+    await store.discardChanges()
+    expect(answer()).toBe(3)
   })
 })

@@ -28,10 +28,18 @@ names it. Firmware, sensor, devicetree and hardware work is about that keyboard 
   Before adding another, check that the firmware really cannot answer.
 - **Every write to the keyboard goes through `KeyboardStore`** (`use`, or one of its own
   operations), and a request that changes nothing goes through `read`. What several screens read,
-  such as the combos and the gestures (`sharedRead` in `src/app/features.ts`), is read once and
-  kept until the next write; the store forgets it when a write starts. A write that bypassed the
-  store would leave the screens showing what was read before it, and a read sent through `use`
-  makes every screen read again.
+  such as the combos, the gestures and the macro list (`sharedRead` in `src/app/features.ts`), is
+  read once and kept until the next write; the store forgets that cache when a write starts. A write that
+  bypassed the store would leave the screens showing what was read before it, and a read sent
+  through `use` makes every screen read again.
+- **What several screens show has one copy, the store's** (`shared` in its state). Every answer of
+  a `sharedRead` goes there, whichever screen asked, and the store reads every `sharedRead` the
+  keyboard carries at connect and after every save and discard. So a new one is kept current by
+  defining it, and nothing hands a list from one screen to another. The copy outlives a write until
+  the next answer replaces it. Only `useDeviceData` calls `store.read` (lint:
+  `no-restricted-properties`); a copy a component reads for itself goes stale after a write, Save or
+  Discard made elsewhere. A read that keeps no copy, such as listening for gesture events, says so
+  in the comment that turns the rule off for its line.
 - **Every write to the keyboard is RAM until saved**: the keymap, and every feature screen. No
   screen holds an edit back to write it later.
 - **The sensor resolution, the pointer processors, the encoder bindings and the gesture settings
@@ -111,7 +119,8 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   box. A screen whose inspector waits for a selection needs one in `SELECT` in
   `dev/layout-check.ts`. It sees no overlap and no missing button: look at those yourself.
 - **A screen changes what it shows through the `write` that `useDeviceData` returns.** It reads the
-  data again after the write, refused or not, so a screen cannot forget to. Only a request that
+  data again after the write, refused or not, so a screen cannot forget to. For a `sharedRead` it
+  shows the store's copy, which every other screen shows too. Only a request that
   changes nothing a screen reads, such as turning gesture events on, goes to `store.use` directly.
 - **Use the parts in `src/ui/kit.tsx`** (`Body`, `Rail`, `Inspector`, `ScreenHead`, `Section`,
   `NumberField`, `TextField`, `Switch`, `LayerPicker`, `SelectField`, `Segmented`, `Kbd`,
@@ -172,8 +181,8 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   (`dev/lint-plugin.ts`).
 - **A macro is named, never numbered**: a binding that plays one shows and chooses it by name
   (`macros` on `BindingEditor`, `isMacroSlot` in `params.ts`). The store keeps the names
-  (`keyboard.macros`); the macros screen hands it the list it reads, and the store reads them again
-  after every save and discard, whichever screen it came from.
+  (`keyboard.macros`), taken from each answer of the shared macro list (`macroList`), so the macros
+  screen's own reads and the store's after every save and discard both reach every screen.
 - **No hidden element may stretch the page.** A visually hidden element is absolutely placed, so
   every panel that scrolls is `position: relative` (see `index.css`). After a change, check
   `document.documentElement.scrollHeight === innerHeight` with a long inspector open.

@@ -10,7 +10,7 @@ const connect = () => DeviceSession.open(createFakeKeyboard(fromSnapshot(snapsho
 /** A read that counts how often it went to the keyboard, and fails when told to. */
 function counted() {
   const state = { reads: 0, failing: false }
-  const read = sharedRead(async () => {
+  const read = sharedRead('test', async () => {
     state.reads++
     if (state.failing) throw new Error('the keyboard refused')
     return state.reads
@@ -47,7 +47,7 @@ describe('a shared read', () => {
 
   it('takes a read that throws before it sends anything for a failed read', async () => {
     const session = await connect()
-    const read = sharedRead<number>(() => {
+    const read = sharedRead<number>('test', () => {
       throw new Error('this keyboard has no such feature')
     })
     await expect(read(session)).rejects.toThrow('no such feature')

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { macroApi as api, comboSlots, gestureConfig } from '../app/features'
+import { macroApi as api, comboSlots, gestureConfig, macroList } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { bindingPhrase, type DescribeContext } from '../keymap/describe'
@@ -41,7 +41,7 @@ interface Props {
 
 async function loadMacros(session: DeviceSession) {
   const macros = api(session)
-  const list = await macros.listMacros()
+  const list = await macroList(session)
   const settings = await macros.getGlobalSettings()
   const details = new Map<number, MacroDetail>()
   for (const { slot } of list.macros) details.set(slot, await macros.getMacro(slot))
@@ -291,10 +291,6 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
     window.addEventListener('keydown', escape)
     return () => window.removeEventListener('keydown', escape)
   }, [drag?.phase])
-  const listed = data?.list.macros
-  useEffect(() => {
-    if (listed) store.noteMacros(listed.map(({ slot, name }) => ({ slot, name })))
-  }, [store, listed])
   useEffect(() => {
     // The buttons are off while the keyboard is busy; the move button comes back only after that.
     if (focusAfterMove.current === null || busy) return

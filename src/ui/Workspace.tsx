@@ -1,14 +1,13 @@
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
-import { comboSlots, gestureConfig } from '../app/features'
-import type { DeviceSession } from '../device/session'
+import { answerOf, comboSlots, gestureConfig, type SharedAnswers } from '../app/features'
 import { bindingKeywords, describeBinding } from '../keymap/describe'
 import { nodeLabel } from '../keymap/names'
 import type { BindingValue } from '../keymap/params'
 import type { EncoderTurn } from '../subsystems/dax-encoder'
-import { DAX_GESTURE_IDENTIFIER, type GestureProfile } from '../subsystems/dax-gesture'
+import { DAX_GESTURE_IDENTIFIER } from '../subsystems/dax-gesture'
 import { DAX_POINTER_IDENTIFIER } from '../subsystems/dax-pointer'
-import { type Combo, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
+import { isEmptyCombo, RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
 import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { CombosTab } from './CombosTab'
 import { type Command, CommandPalette } from './CommandPalette'
@@ -35,6 +34,7 @@ interface Props {
   pendingFeatures: boolean
   reconciled: boolean
   revision: number
+  shared: SharedAnswers
 }
 
 /** A screen per feature; one that needs a custom subsystem is offered only when the firmware has it. */
@@ -49,17 +49,10 @@ const SCREENS = [
 type Tab = (typeof SCREENS)[number]['name']
 type Overlay = 'commands' | 'shortcuts' | 'export' | 'leaving' | null
 
-/** The combos and gesture sets, for the commands. A feature the keyboard lacks, or will not list, has none. */
-const loadNamed = async (session: DeviceSession): Promise<{ combos: (Combo | null)[]; sets: GestureProfile[] }> => {
-  const combos = session.subsystem(RUNTIME_COMBO_IDENTIFIER) ? await comboSlots(session).catch(() => null) : null
-  const gestures = session.subsystem(DAX_GESTURE_IDENTIFIER) ? await gestureConfig(session).catch(() => null) : null
-  return { combos: combos?.slots ?? [], sets: gestures?.profiles ?? [] }
-}
-
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
 
-export function Workspace({ keyboard, store, busy, error, pendingFeatures, reconciled, revision }: Props) {
+export function Workspace({ keyboard, store, busy, error, pendingFeatures, reconciled, revision, shared }: Props) {
   const [tab, setShownTab] = useState<Tab>('Keymap')
   const [overlay, setOverlay] = useState<Overlay>(null)
   const returnFocus = useRef<(() => HTMLElement | null) | null>(null)
@@ -77,25 +70,10 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   // read the keyboard again and drop what it holds off it, such as a combo not yet added.
   const [resets, setResets] = useState(0)
   const fieldEpoch = useMemo(() => ({ epoch: revision + resets, reset: () => setResets((count) => count + 1) }), [revision, resets])
-  const [namedCombos, setNamedCombos] = useState<(Combo | null)[]>([])
-  const [namedSets, setNamedSets] = useState<GestureProfile[]>([])
-  // The Combos and Gestures screens hand over each read of their own, so a combo added or deleted
-  // there is listed at once. Read here at connect, after a save or discard, and on leaving one of those
-  // screens: a name written as its field is left arrives after the screen is gone. Not when the
-  // commands open: the read keeps the keyboard busy, and the list would change under the cursor.
-  const previousTab = useRef(tab)
-  useEffect(() => {
-    const left = previousTab.current
-    previousTab.current = tab
-    if (left !== tab && left !== 'Combos' && left !== 'Gestures') return
-    // Every answer is kept, even after another tab change: the store answers reads in the order they
-    // were asked, so the last one to arrive is the newest, and dropping one could leave nothing newer.
-    void store.read(loadNamed).then((next) => {
-      if (!next) return
-      setNamedCombos(next.combos)
-      setNamedSets(next.sets)
-    })
-  }, [tab, revision, store])
+  // The store's copies, which every read of them updates, whichever screen asked. Opening the commands
+  // reads nothing: the read would keep the keyboard busy, and the list would change under the cursor.
+  const namedCombos = answerOf(shared, comboSlots)?.slots ?? []
+  const namedSets = answerOf(shared, gestureConfig)?.profiles ?? []
   // Going to a screen by any other way shows it as it was, not the item last jumped to.
   const setTab = (to: Tab) => {
     setShownTab(to)
@@ -375,8 +353,8 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       )}
       {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} selection={encoderTurn} onSelect={setEncoderTurn} />}
       {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
-      {tab === 'Gestures' && <GesturesTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Gestures')} onListed={setNamedSets} />}
-      {tab === 'Combos' && <CombosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Combos')} onListed={setNamedCombos} />}
+      {tab === 'Gestures' && <GesturesTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Gestures')} />}
+      {tab === 'Combos' && <CombosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Combos')} />}
       {tab === 'Macros' && <MacrosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Macros')} />}
 
       </div>

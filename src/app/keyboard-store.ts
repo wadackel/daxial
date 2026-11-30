@@ -6,8 +6,8 @@ import type { BindingValue } from '../keymap/params'
 import { ConnectCancelled, type Transport } from '../rpc/transport'
 import { DAX_ENCODER_IDENTIFIER, type EncoderBinding, type EncoderTurn, resetEncoderBinding, writeEncoderBinding } from '../subsystems/dax-encoder'
 import type { DaxSettingsApi } from '../subsystems/dax-settings'
-import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
-import { FEATURE_CHANGES, FEATURE_RELEASE, forgetReads, macroApi } from './features'
+import type { MacroList } from '../subsystems/dax-macro'
+import { answerOf, FEATURE_CHANGES, FEATURE_RELEASE, forgetReads, listenToSharedReads, macroList, type SharedAnswers, type SharedRead, sharedReadsOf } from './features'
 
 export interface ConnectedKeyboard extends KeyboardModel {
   /** No hardware is behind it: the keyboard lives in this page and a reload loses it. */
@@ -30,10 +30,17 @@ export interface MacroName {
   name: string
 }
 
-const loadMacroNames = async (session: DeviceSession): Promise<MacroName[]> => {
-  if (!session.subsystem(DAX_MACRO_IDENTIFIER)) return []
-  const { macros } = await macroApi(session).listMacros()
-  return macros.map(({ slot, name }) => ({ slot, name }))
+const macroNames = (list: MacroList | undefined): MacroName[] => list?.macros.map(({ slot, name }) => ({ slot, name })) ?? []
+
+const sameMacros = (a: readonly MacroName[], b: readonly MacroName[]) =>
+  a.length === b.length && a.every((each, index) => each.slot === b[index].slot && each.name === b[index].name)
+
+/**
+ * Every shared read the keyboard can answer, one at a time. A read that fails leaves the answer
+ * before it, as a screen's failed read leaves its data: a keyboard that will not list a feature still connects.
+ */
+const readShared = async (session: DeviceSession): Promise<void> => {
+  for (const read of sharedReadsOf(session)) await read(session).catch(() => undefined)
 }
 
 export interface StoreState {
@@ -50,6 +57,11 @@ export interface StoreState {
   reconciled: boolean
   /** Bumped after a save or discard, so feature screens know to read their data again. */
   revision: number
+  /**
+   * The newest answer of each shared read (`sharedRead` in `features.ts`), whichever screen asked.
+   * The one copy of what several screens show; read at connect and after every save and discard.
+   */
+  shared: SharedAnswers
   /** A request to the keyboard is in flight. */
   busy: boolean
   error: string | null
@@ -62,6 +74,7 @@ const DISCONNECTED: StoreState = {
   pending: new Map(),
   reconciled: false,
   revision: 0,
+  shared: new Map(),
   busy: false,
   error: null,
 }
@@ -134,17 +147,24 @@ export class KeyboardStore {
         this.session = null
         this.reset('The keyboard disconnected.')
       })
+      // Answers before the keyboard is on show are held here, so connecting tells its subscribers only of
+      // the phases; answers after the connection ended go nowhere.
+      const early = new Map<SharedRead<unknown>, unknown>()
+      listenToSharedReads(opened, (read, answer) => {
+        if (generation !== this.generation) return
+        if (this.session === opened) this.keepShared(read, answer)
+        else if (this.state.phase === 'connecting') early.set(read, answer)
+      })
       const model = await loadKeyboard(opened)
       const unsaved = await opened.studio.checkUnsavedChanges()
-      // Names are a convenience; a keyboard that will not list its macros still connects.
-      const macros = await loadMacroNames(opened).catch(() => [])
+      await readShared(opened)
       if (generation !== this.generation) {
         await opened.close()
         return
       }
       this.session = opened
       this.savedLayerNames = namesOf(model.keymap)
-      this.update({ phase: 'connected', keyboard: { ...model, simulated: transport.simulated === true, unsaved, savedKeymap: unsaved ? null : model.keymap, macros, subsystems: opened.subsystemIdentifiers } })
+      this.update({ phase: 'connected', keyboard: { ...model, simulated: transport.simulated === true, unsaved, savedKeymap: unsaved ? null : model.keymap, macros: macroNames(answerOf(early, macroList)), subsystems: opened.subsystemIdentifiers }, shared: early })
     } catch (error) {
       await session?.close()
       if (generation === this.generation) this.reset(error instanceof ConnectCancelled ? null : message(error))
@@ -160,13 +180,6 @@ export class KeyboardStore {
     if (!session) return
     await release(session, subsystems)
     await session.close()
-  }
-
-  /** The macros screen reads the list anyway and hands it over, so the other screens show current names. */
-  noteMacros(macros: MacroName[]): void {
-    const known = this.state.keyboard?.macros
-    if (!known || (known.length === macros.length && known.every((each, index) => each.slot === macros[index].slot && each.name === macros[index].name))) return
-    this.patchKeyboard({ macros })
   }
 
   dismissError(): void {
@@ -340,11 +353,11 @@ export class KeyboardStore {
 
   /**
    * The revision a save or discard bumps makes each screen read its own data again, not what the
-   * store keeps for every screen: the encoders and the macro names.
+   * store keeps for every screen: the encoders and the answers of the shared reads.
    */
   private async rereadKept(session: DeviceSession): Promise<void> {
     await this.rereadEncoders(session)
-    await this.rereadMacros(session)
+    await readShared(session)
   }
 
   /** The encoders are part of the keyboard the store keeps, so a feature's settle does not reach them. */
@@ -354,9 +367,12 @@ export class KeyboardStore {
     if (encoders && this.session === session) this.patchKeyboard({ encoders })
   }
 
-  private async rereadMacros(session: DeviceSession): Promise<void> {
-    const macros = await loadMacroNames(session).catch(() => undefined)
-    if (macros && this.session === session) this.noteMacros(macros)
+  /** Whichever screen's read it answers: what the others show can then never lag behind it. */
+  private keepShared(read: SharedRead<unknown>, answer: unknown): void {
+    const shared = new Map(this.state.shared).set(read, answer)
+    const { keyboard } = this.state
+    const macros = read === macroList ? macroNames(answerOf(shared, macroList)) : null
+    this.update(keyboard && macros && !sameMacros(keyboard.macros, macros) ? { shared, keyboard: { ...keyboard, macros } } : { shared })
   }
 
   /** Operations run one at a time, each against the state the previous one left. */

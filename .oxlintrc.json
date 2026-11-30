@@ -13,6 +13,20 @@
     "typescript/switch-exhaustiveness-check": "warn",
     "daxial/input-type-kept-as-typed": "error",
     "daxial/reset-is-reset-button": "error",
-    "daxial/save-and-discard-through-workspace": "error"
-  }
+    "daxial/save-and-discard-through-workspace": "error",
+    "no-restricted-properties": [
+      "error",
+      {
+        "object": "store",
+        "property": "read",
+        "message": "A copy read here goes stale after a write, Save or Discard made elsewhere. Read keyboard data with useDeviceData; data several screens show is a sharedRead in src/app/features.ts, which the store keeps and reads again for everyone."
+      }
+    ]
+  },
+  "overrides": [
+    {
+      "files": ["src/ui/use-device-data.ts", "**/*.test.ts", "**/*.test.tsx"],
+      "rules": { "no-restricted-properties": "off" }
+    }
+  ]
 }

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
+import { answerOf, forgetReads, isSharedRead } from '../app/features'
 import type { KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 
@@ -10,32 +11,40 @@ import type { DeviceSession } from '../device/session'
  * and reads the data again inside it, whether the write went through or not. So the screen shows
  * what the write left before the keyboard is free, and a refused write cannot leave a stale value up.
  * It resolves to what the write returned, or to undefined if it failed; the store shows the failure.
+ *
+ * Data several screens show (a `sharedRead`) is not held here: the screen shows the store's copy,
+ * which every read of it updates, so the screen and the others never disagree.
  */
 export function useDeviceData<T>(
   store: KeyboardStore,
   revision: number,
   load: (session: DeviceSession) => Promise<T>,
 ): { data: T | undefined; write: <R>(operation: (session: DeviceSession) => Promise<R>) => Promise<R | undefined> } {
-  const [data, setData] = useState<T>()
+  const [own, setOwn] = useState<T>()
+  const answers = useSyncExternalStore(store.subscribe, () => store.getState().shared)
+  const shared = isSharedRead(load)
   // `load` is expected to be a stable module-level function.
   const write = <R,>(operation: (session: DeviceSession) => Promise<R>) =>
     store.use(async (session) => {
       try {
         return await operation(session)
       } finally {
-        setData(await load(session))
+        // The operation may have read before it wrote; what it read then is not what the keyboard holds now.
+        forgetReads(session)
+        const next = await load(session)
+        if (!shared) setOwn(next)
       }
     })
 
   useEffect(() => {
     let stale = false
     void store.read(load).then((next) => {
-      if (!stale && next !== undefined) setData(next)
+      if (!stale && !shared && next !== undefined) setOwn(next)
     })
     return () => {
       stale = true
     }
-  }, [store, load, revision])
+  }, [store, load, shared, revision])
 
-  return { data, write }
+  return { data: shared ? answerOf(answers, load) : own, write }
 }
