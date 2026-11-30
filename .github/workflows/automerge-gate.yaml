@@ -16,7 +16,8 @@ jobs:
     # check on the pull request, so a new workflow needs no change to the ruleset.
     name: automerge-gate/all-passed
     runs-on: ubuntu-latest
-    # The gate fails when it times out before the jobs it waits for; CI's check takes about 3 minutes.
+    # The gate fails when it times out before the jobs it waits for finish, so this stays well above
+    # the slowest of them.
     timeout-minutes: 20
     permissions:
       checks: read
