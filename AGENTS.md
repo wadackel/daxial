@@ -143,11 +143,14 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   shortcut only under those conditions. Add a new shortcut to `ShortcutsDialog.tsx` as well.
 - **A focused control in a screen (inside its `Body`) that goes away or is switched off keeps the
   focus** through `useFocusKeeper` (`src/ui/focus-keeper.ts`). After a key, the focus goes to
-  the nearest control left in the control's panel. If the panel has none, it goes to what the
+  what was mounted in the control's place, as a field whose `key` changed, or else to the
+  nearest control left in the control's panel. If the panel has none, it goes to what the
   main area or the rail has selected, or to the button that shows a hidden rail. A target a
   drawer covers is reached through the drawer (`reachable`). After a press with a pointer, the
   focus stays where the press left it. Dialogs, the top bar and the error banner get no stand-in,
-  and neither does a whole screen being replaced. A control anywhere outside a dialog that was
+  and neither does a whole screen being replaced. A dialog gives the focus back through the
+  function `useFocusKeeper` returns, once the key that closed it is up: a control that went while
+  the dialog was open gives way to its stand-in. A control anywhere outside a dialog that was
   switched off only while the keyboard was busy, the top bar's included, gets the focus back. A
   screen that knows a better place, as after a delete, moves the focus before the keeper's frame:
   at once, in an effect, or in an animation frame asked for in its event handler. A frame asked

@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react'
+import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { FOCUSABLE, reachable } from './drawer-focus'
 
 /** Where a control was taken out of the page: in `parent`, between `previous` and `next`. */
@@ -13,27 +13,35 @@ const takes = (element: Element | null): element is HTMLElement =>
   element instanceof HTMLElement && element.isConnected && !element.matches(':disabled') && (element.checkVisibility?.() ?? true)
 
 /**
- * The controls that can stand in for one that went away, nearest first: in the smallest group
- * around it, the ones after it, then the ones before it, and so on outwards to its panel.
+ * The controls that can stand in for one that went away, nearest first: what now sits where it was,
+ * as a field mounted anew in its place does, then in the smallest group around it, the ones after
+ * it, then the ones before it, and so on outwards to its panel.
  */
 function standIns(lost: HTMLElement, spot: Spot | null): Element[] {
   const { DOCUMENT_POSITION_FOLLOWING: FOLLOWING, DOCUMENT_POSITION_CONTAINED_BY: CONTAINED_BY } = Node
   const after = (from: Node, candidate: Element) => (from.compareDocumentPosition(candidate) & FOLLOWING) !== 0 && !from.contains(candidate)
   let follows: (candidate: Element) => boolean
   let group: Element | null
+  let replacements: Element[] = []
   if (lost.isConnected) {
     follows = (candidate) => after(lost, candidate)
     group = lost.parentElement
   } else {
     if (!spot?.parent.isConnected || !(spot.parent instanceof Element)) return []
     const { next, previous } = spot
-    if (next?.isConnected) follows = (candidate) => candidate === next || (next.compareDocumentPosition(candidate) & (FOLLOWING | CONTAINED_BY)) !== 0
+    const fromNext = (candidate: Element) => candidate === next || (next !== null && (next.compareDocumentPosition(candidate) & (FOLLOWING | CONTAINED_BY)) !== 0)
+    if (next?.isConnected) follows = fromNext
     else if (previous?.isConnected) follows = (candidate) => after(previous, candidate)
     else follows = () => true
     group = spot.parent
+    // A neighbor that went too leaves no edge to tell what took the place.
+    if ((!previous || previous.isConnected) && (!next || next.isConnected)) {
+      const inPlace = (candidate: Element) => (!previous || after(previous, candidate)) && !fromNext(candidate)
+      replacements = [...spot.parent.querySelectorAll(FOCUSABLE)].filter(inPlace)
+    }
   }
   const panel = group?.closest('.panel')
-  const found: Element[] = []
+  const found = panel ? replacements : []
   for (; group && panel?.contains(group); group = group.parentElement) {
     const controls = [...group.querySelectorAll(FOCUSABLE)].filter((control) => control !== lost && !found.includes(control))
     found.push(...controls.filter(follows), ...controls.filter((control) => !follows(control)).reverse())
@@ -50,10 +58,14 @@ function standIns(lost: HTMLElement, spot: Spot | null): Element[] {
  * shows a hidden rail; after a press with the pointer the focus stays where the press left it. A
  * screen that moves the focus itself in the same frame, such as to the row of what it just deleted,
  * still decides.
+ *
+ * The control stays held while a dialog has the focus. The function returned gives the focus back
+ * when the dialog closes: to the control, or, if it went away meanwhile, to its stand-in.
  */
-export function useFocusKeeper(area: RefObject<HTMLElement | null>, busy: boolean) {
+export function useFocusKeeper(area: RefObject<HTMLElement | null>, busy: boolean): (control: HTMLElement | null) => void {
   const busyNow = useRef(busy)
   const wake = useRef<() => void>(null)
+  const give = useRef<(control: HTMLElement | null) => void>(null)
   // Before the page's own mutations are seen, so a frame that checks never runs on an old `busy`.
   useLayoutEffect(() => {
     busyNow.current = busy
@@ -63,16 +75,28 @@ export function useFocusKeeper(area: RefObject<HTMLElement | null>, busy: boolea
   useEffect(() => {
     const root = area.current
     if (!root) return
-    /** `off`: the control was seen switched off, as everything is while the keyboard is busy. */
-    let held: { control: HTMLElement; spot: Spot | null; off: boolean } | null = null
+    /**
+     * `off`: the control was seen switched off, as everything is while the keyboard is busy.
+     * `away`: a dialog has the focus, and gives it back. `asked`: it did, so a stand-in is wanted.
+     */
+    let held: { control: HTMLElement; spot: Spot | null; off: boolean; away: boolean; asked: boolean } | null = null
     let frame = 0
     // Whether the last thing the user did was a key: a press with the pointer moves the focus by itself.
     let keyed = false
 
+    const standIn = (control: HTMLElement, spot: Spot | null) => {
+      // When the whole screen went, as on going to another one, nothing on the new one was near it.
+      const screen = (control.isConnected ? control : spot?.parent instanceof Element ? spot.parent : null)?.closest('.body')
+      if (!screen?.isConnected) return null
+      // A narrow window hides the rail; the button that shows it takes the rail's place.
+      const selected = [screen.querySelector('.main .item.on'), screen.querySelector('.rail .row.on'), screen.querySelector('.rail-toggle')]
+      return reachable([...standIns(control, spot), ...selected].find(takes) ?? null)
+    }
     const settle = () => {
       frame = 0
-      if (busyNow.current || !held) return
-      const { control, spot, off } = held
+      // Until the dialog gives the focus back: the key that closed it may still be down.
+      if (busyNow.current || !held || held.away) return
+      const { control, spot, off, asked } = held
       const active = document.activeElement
       const lost = active === null || active === document.body || (active === control && control.matches(':disabled'))
       if (!lost) return
@@ -81,13 +105,22 @@ export function useFocusKeeper(area: RefObject<HTMLElement | null>, busy: boolea
         if (off && takes(control)) reachable(control)?.focus()
         return
       }
-      if (!keyed) return
-      // When the whole screen went, as on going to another one, nothing on the new one was near it.
-      const screen = (control.isConnected ? control : spot?.parent instanceof Element ? spot.parent : null)?.closest('.body')
-      if (!screen?.isConnected) return
-      // A narrow window hides the rail; the button that shows it takes the rail's place.
-      const selected = [screen.querySelector('.main .item.on'), screen.querySelector('.rail .row.on'), screen.querySelector('.rail-toggle')]
-      reachable([...standIns(control, spot), ...selected].find(takes) ?? null)?.focus()
+      // A closing dialog asked, whether by a key or a press: the stand-in is no guess at what the user meant.
+      if (keyed || asked) standIn(control, spot)?.focus()
+    }
+    give.current = (control) => {
+      if (held) held.away = false
+      const usable: boolean = takes(control)
+      if (!control || held?.control !== control || usable) {
+        reachable(control)?.focus({ preventScroll: true })
+        return
+      }
+      held.asked = true
+      held.off ||= control.matches(':disabled')
+      // Settled now, or once the keyboard is free, or when the observer hears of a control the
+      // command that closed the dialog took away in the same render.
+      cancelAnimationFrame(frame)
+      settle()
     }
     // A frame later, so what the same change still has to render is on the page first.
     const later = () => {
@@ -96,7 +129,12 @@ export function useFocusKeeper(area: RefObject<HTMLElement | null>, busy: boolea
     wake.current = later
 
     const focusIn = (event: FocusEvent) => {
-      held = event.target instanceof HTMLElement && root.contains(event.target) ? { control: event.target, spot: null, off: false } : null
+      // Outside the area is a dialog over it, which gives the focus back to the control held here.
+      if (!(event.target instanceof Node) || !root.contains(event.target)) {
+        if (held) held.away = true
+        return
+      }
+      held = event.target instanceof HTMLElement ? { control: event.target, spot: null, off: false, away: false, asked: false } : null
     }
     // Only while the pointer is down: a press that leaves the focus where it was, such as on a
     // scrollbar, must not stop the control getting it back later.
@@ -161,6 +199,8 @@ export function useFocusKeeper(area: RefObject<HTMLElement | null>, busy: boolea
       window.removeEventListener('blur', pointerUp)
       cancelAnimationFrame(frame)
       wake.current = null
+      give.current = null
     }
   }, [area])
+  return useCallback((control: HTMLElement | null) => give.current?.(control), [])
 }

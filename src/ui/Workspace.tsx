@@ -18,7 +18,7 @@ import { useFocusKeeper } from './focus-keeper'
 import { GesturesTab } from './GesturesTab'
 import { CheckIcon, ComboIcon, EncoderIcon, GestureIcon, HelpIcon, KeymapIcon, MacroIcon, SearchIcon, TrackballIcon, UndoIcon, UnplugIcon } from './icons'
 import { KeymapTab } from './KeymapTab'
-import { reachable, reveal, takesText } from './drawer-focus'
+import { reveal, takesText } from './drawer-focus'
 import { Kbd } from './kit'
 import { MacrosTab } from './MacrosTab'
 import { ExportDialog } from './ExportDialog'
@@ -101,7 +101,11 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     return () => window.removeEventListener('beforeunload', ask)
   }, [unsaved])
 
-  // A dialog takes the focus; closing it gives the focus back to where it was.
+  const contents = useRef<HTMLDivElement>(null)
+  const giveBack = useFocusKeeper(contents, busy)
+
+  // A dialog takes the focus; closing it gives the focus back to where it was, or to what took its
+  // place if it went meanwhile, as a field the dialog's opening applied and a screen mounted anew.
   const openOverlay = (next: Exclude<Overlay, null>) => {
     if (overlay === null) {
       const from = document.activeElement instanceof HTMLElement ? document.activeElement : null
@@ -115,17 +119,14 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       const refused = refusedField.current
       refusedField.current = null
       if (refused?.isConnected) reveal(refused)
-      else reachable(returnFocus.current?.() ?? null)?.focus({ preventScroll: true })
+      else giveBack(returnFocus.current?.() ?? null)
     }
     // An Enter that closed the dialog is still down: refocusing now would let the rest of that
     // key press reach the button and open the dialog again. Wait for the key to come up.
     if (!keyDown.current) return restore()
     window.addEventListener('keyup', restore, { once: true })
     return () => window.removeEventListener('keyup', restore)
-  }, [overlay])
-
-  const contents = useRef<HTMLDivElement>(null)
-  useFocusKeeper(contents, busy)
+  }, [overlay, giveBack])
 
   // A field that refused what it shows keeps it with its reason (aria-invalid, which every field sets
   // for assistive tech anyway), and Save waits for it as for a refusal by the keyboard. The focus goes
