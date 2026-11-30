@@ -18,11 +18,14 @@ export const trackballSettings: FakeSettingsOwner = {
   settings: [{ key: DAX_TRACKBALL_CPI_KEY, slots: 1, kind: DaxSettingKind.INT32, min: 608, max: 4826, defaultValue: () => encodeInt32(1400) }],
 }
 
-/** The two pointer processors of daxs and dax6, with their devicetree values, in a keymap of `layerCount` layers. */
+/**
+ * The two pointer processors of dax6, with their devicetree values, in a keymap of `layerCount` layers.
+ * Scroll turns movement into scrolling on the Scroll layer (7th), the one setting that picks it.
+ */
 export function pointerSettings(layerCount: number): FakeSettingsOwner {
   const processors = [
-    { name: 'Pointer', scaleDivisor: 1, xInvert: true, yInvert: false, xySwapEnabled: true },
-    { name: 'Scroll', scaleDivisor: 64, xInvert: false, yInvert: true, xySwapEnabled: false },
+    { name: 'Pointer', scaleDivisor: 1, xInvert: true, yInvert: false, xySwapEnabled: true, xyToScrollEnabled: false, activeLayers: 0 },
+    { name: 'Scroll', scaleDivisor: 64, xInvert: false, yInvert: true, xySwapEnabled: false, xyToScrollEnabled: true, activeLayers: 1 << 6 },
   ]
   const slots = processors.length
   const number = (key: string, min: number, max: number, value: (slot: number) => number): FakeSettingDefinition => ({
@@ -49,8 +52,8 @@ export function pointerSettings(layerCount: number): FakeSettingsOwner {
       flag(POINTER_KEYS.xySwapEnabled, (slot) => processors[slot].xySwapEnabled),
       flag(POINTER_KEYS.xInvert, (slot) => processors[slot].xInvert),
       flag(POINTER_KEYS.yInvert, (slot) => processors[slot].yInvert),
-      flag(POINTER_KEYS.xyToScrollEnabled, () => false),
-      number(POINTER_KEYS.activeLayers, 0, 0x7fffffff, () => 0),
+      flag(POINTER_KEYS.xyToScrollEnabled, (slot) => processors[slot].xyToScrollEnabled),
+      number(POINTER_KEYS.activeLayers, 0, 0x7fffffff, (slot) => processors[slot].activeLayers),
       flag(POINTER_KEYS.tempLayerEnabled, () => false),
       number(POINTER_KEYS.tempLayerLayer, 0, layerCount - 1, () => 0),
       number(POINTER_KEYS.tempLayerActivationDelayMs, 0, 60000, () => 100),

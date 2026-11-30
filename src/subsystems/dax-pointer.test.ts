@@ -18,17 +18,17 @@ describe('the pointer processors', () => {
   it('are read per slot, with their names, values and the ranges the keyboard accepts', async () => {
     const [pointer, scroll] = await listProcessors(connect())
     expect(pointer).toMatchObject({ slot: 0, name: 'Pointer', scaleMultiplier: 1, scaleDivisor: 1, xySwapEnabled: true, xInvert: true, yInvert: false, written: false })
-    expect(scroll).toMatchObject({ slot: 1, name: 'Scroll', scaleDivisor: 64, yInvert: true, xySwapEnabled: false })
+    expect(scroll).toMatchObject({ slot: 1, name: 'Scroll', scaleDivisor: 64, yInvert: true, xySwapEnabled: false, xyToScrollEnabled: true, activeLayers: 1 << 6 })
     expect(pointer.ranges).toMatchObject({ scaleDivisor: { min: 1, max: 32767 }, tempLayerLayer: { min: 0, max: 9 }, rotationDegrees: { min: -360, max: 360 } })
   })
 
   it('take a number or a switch in their own slot only', async () => {
     const api = connect()
     await writeProcessor(api, 1, 'scaleMultiplier', 3)
-    await writeProcessor(api, 1, 'xyToScrollEnabled', true)
+    await writeProcessor(api, 1, 'activeLayers', 1 << 5)
     const [pointer, scroll] = await listProcessors(api)
-    expect(scroll).toMatchObject({ scaleMultiplier: 3, xyToScrollEnabled: true, written: true })
-    expect(pointer).toMatchObject({ scaleMultiplier: 1, xyToScrollEnabled: false, written: false })
+    expect(scroll).toMatchObject({ scaleMultiplier: 3, activeLayers: 1 << 5, written: true })
+    expect(pointer).toMatchObject({ scaleMultiplier: 1, activeLayers: 0, written: false })
   })
 
   it('refuse a divisor the input listener cannot keep a remainder for', async () => {
