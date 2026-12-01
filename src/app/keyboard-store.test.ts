@@ -11,11 +11,12 @@ import * as macro from '../gen/dax/macro/macro_pb.js'
 import * as settings from '../gen/dax/settings/settings_pb.js'
 import { DAX_SETTINGS_IDENTIFIER } from '../subsystems/dax-settings'
 import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
+import { DAX_POINTER_IDENTIFIER } from '../subsystems/dax-pointer'
 import { defaultFakeSubsystems } from '../subsystems/fakes'
 import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { RUNTIME_COMBO_IDENTIFIER, isEmptyCombo } from '../subsystems/runtime-combo'
-import { answerOf, comboApi, comboSlots, macroApi, macroList, sharedRead } from './features'
+import { answerOf, comboApi, comboSlots, macroApi, macroList, pointerModeList, sharedRead } from './features'
 import { KeyboardStore } from './keyboard-store'
 
 const seed = () => withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))
@@ -293,6 +294,70 @@ describe('KeyboardStore', () => {
     await store.read(macroList)
     expect(store.getState().keyboard!.macros).toEqual([])
     expect(store.getState().error).toBeNull()
+  })
+
+  describe('a pointer mode list the keyboard would not give', () => {
+    const settingsRefusal = toBinary(settings.ResponseSchema, create(settings.ResponseSchema, { responseType: { case: 'error', value: { message: 'Busy' } } }))
+    const macroRefusal = toBinary(macro.ResponseSchema, create(macro.ResponseSchema, { responseType: { case: 'error', value: { message: 'Busy' } } }))
+    const listsPointer = (payload: Uint8Array) => {
+      const { requestType } = fromBinary(settings.RequestSchema, payload)
+      return requestType.case === 'list' && requestType.value.owner === DAX_POINTER_IDENTIFIER
+    }
+    /** The fake keyboard, with the pointer mode list answered by `answer` and, while `refusingMacros()`, the macro list refused. */
+    const keyboardWith = (answer: (payload: Uint8Array, handle: () => Uint8Array) => Uint8Array, refusingMacros = () => false) =>
+      createFakeKeyboard(
+        seed(),
+        defaultFakeSubsystems(seed()).map((subsystem) =>
+          subsystem.identifier === DAX_SETTINGS_IDENTIFIER
+            ? { ...subsystem, handle: (payload: Uint8Array, notify: (payload: Uint8Array) => void) => (listsPointer(payload) ? answer(payload, () => subsystem.handle(payload, notify)) : subsystem.handle(payload, notify)) }
+            : subsystem.identifier === DAX_MACRO_IDENTIFIER
+              ? { ...subsystem, handle: (payload: Uint8Array, notify: (payload: Uint8Array) => void) => (refusingMacros() && fromBinary(macro.RequestSchema, payload).requestType.case === 'listMacros' ? macroRefusal : subsystem.handle(payload, notify)) }
+              : subsystem,
+        ),
+      )
+
+    it('connects with the mode names unknown, says why, and takes that down once they arrive', async () => {
+      let refusing = true
+      const store = new KeyboardStore()
+      await store.connect(async () => keyboardWith((_, handle) => (refusing ? settingsRefusal : handle())))
+      expect(store.getState()).toMatchObject({
+        phase: 'connected',
+        keyboard: { modes: null },
+        error: 'The keyboard would not list its pointer modes, so a key that calls one shows its number. Settings request failed: Busy.',
+      })
+
+      // As the trackball screen reads the list once the keyboard gives it.
+      refusing = false
+      await store.read(pointerModeList)
+      expect(store.getState().keyboard!.modes!.length).toBeGreaterThan(0)
+      expect(store.getState().error).toBeNull()
+    })
+
+    it('counts a list that answered a problem as one it would not give', async () => {
+      const withoutMouseLayer = (_: Uint8Array, handle: () => Uint8Array) => {
+        const response = fromBinary(settings.ResponseSchema, handle())
+        if (response.responseType.case === 'list') response.responseType.value.settings = response.responseType.value.settings.filter(({ key }) => key !== 'mouse_layer')
+        return toBinary(settings.ResponseSchema, response)
+      }
+      const store = new KeyboardStore()
+      await store.connect(async () => keyboardWith(withoutMouseLayer))
+      expect(store.getState()).toMatchObject({
+        phase: 'connected',
+        keyboard: { modes: null },
+        error: expect.stringMatching(/^The keyboard would not list its pointer modes, so a key that calls one shows its number\. The keyboard lists no mouse_layer /),
+      })
+    })
+
+    it('says both when the macros would not be listed either, and keeps the one still true once the macros arrive', async () => {
+      let refusingMacros = true
+      const store = new KeyboardStore()
+      await store.connect(async () => keyboardWith(() => settingsRefusal, () => refusingMacros))
+      expect(store.getState()).toMatchObject({ keyboard: { macros: null, modes: null }, error: expect.stringMatching(/would not list its macros, so a key that plays one shows its number\. Macro request failed: Busy\. The keyboard would not list its pointer modes/) })
+
+      refusingMacros = false
+      await store.read(macroList)
+      expect(store.getState()).toMatchObject({ keyboard: { macros: [], modes: null }, error: 'The keyboard would not list its pointer modes, so a key that calls one shows its number. Settings request failed: Busy.' })
+    })
   })
 
   it('drops the keyboard and says so when the connection ends on its own', async () => {

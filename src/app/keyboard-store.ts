@@ -28,8 +28,11 @@ export interface ConnectedKeyboard extends KeyboardModel {
    * when the keyboard would not list them, and a key that plays one shows its number.
    */
   macros: MacroName[] | null
-  /** The pointer modes by slot, so a key that calls one can show its name. Empty without pointer modes. */
-  modes: ModeName[]
+  /**
+   * The pointer modes by slot, so a key that calls one can show its name. Empty without pointer modes;
+   * null when the keyboard would not list them, and a key that calls one shows its number.
+   */
+  modes: ModeName[] | null
 }
 
 export interface NamedSlot {
@@ -43,11 +46,12 @@ export type ModeName = NamedSlot
 export type SlotNames = Pick<ConnectedKeyboard, 'macros' | 'modes'>
 
 const macroNames = (list: MacroList | undefined): MacroName[] => list?.macros.map(({ slot, name }) => ({ slot, name })) ?? []
-const modeNames = (list: Awaited<ReturnType<typeof pointerModeList>> | undefined): ModeName[] =>
-  list && 'modes' in list ? list.modes.map(({ slot, name }) => ({ slot, name })) : []
+/** Null for a list that answered a problem: what the modes are called is then not known. */
+const modeNames = (list: Awaited<ReturnType<typeof pointerModeList>> | undefined): ModeName[] | null =>
+  !list ? [] : 'modes' in list ? list.modes.map(({ slot, name }) => ({ slot, name })) : null
 
-const sameNames = (a: readonly NamedSlot[] | null, b: readonly NamedSlot[]) =>
-  a !== null && a.length === b.length && a.every((each, index) => each.slot === b[index].slot && each.name === b[index].name)
+const sameNames = (a: readonly NamedSlot[] | null, b: readonly NamedSlot[] | null) =>
+  a === b || (a !== null && b !== null && a.length === b.length && a.every((each, index) => each.slot === b[index].slot && each.name === b[index].name))
 
 /**
  * Every shared read the keyboard can answer, one at a time. A read that fails leaves the answer
@@ -167,8 +171,8 @@ export class KeyboardStore {
   private queue: Promise<void> = Promise.resolve()
   /** The error on show came from a read, so the next read may replace it. */
   private errorFromRead = false
-  /** The banner a connect put up for a macro list the keyboard would not give, until the names arrive. */
-  private unlistedMacros: string | null = null
+  /** What a connect put in the banner for each list of names the keyboard would not give, until the names arrive. */
+  private readonly unlisted = new Map<SharedRead<unknown>, string>()
   // The firmware does not count a renamed layer as unsaved and does not undo it on discard, so the
   // names as last known saved are kept here to answer both.
   private savedLayerNames = new Map<number, string>()
@@ -218,10 +222,14 @@ export class KeyboardStore {
       }
       this.session = opened
       this.savedLayerNames = namesOf(model.keymap)
-      const unlisted = failures.has(macroList) && !answerOf(early, macroList)
-      this.unlistedMacros = unlisted ? `The keyboard would not list its macros, so a key that plays one shows its number. ${message(failures.get(macroList))}` : null
-      const macros = unlisted ? null : macroNames(answerOf(early, macroList))
-      this.update({ phase: 'connected', keyboard: { ...model, simulated: transport.simulated === true, unsaved, savedKeymap: unsaved ? null : model.keymap, macros, modes: modeNames(answerOf(early, pointerModeList)), subsystems: opened.subsystemIdentifiers }, shared: early, error: this.unlistedMacros })
+      this.unlisted.clear()
+      if (failures.has(macroList) && !answerOf(early, macroList)) this.unlisted.set(macroList, `The keyboard would not list its macros, so a key that plays one shows its number. ${message(failures.get(macroList))}`)
+      const listedModes = answerOf(early, pointerModeList)
+      const modesWhy = listedModes && 'problem' in listedModes ? listedModes.problem : failures.has(pointerModeList) && !listedModes ? message(failures.get(pointerModeList)) : null
+      if (modesWhy !== null) this.unlisted.set(pointerModeList, `The keyboard would not list its pointer modes, so a key that calls one shows its number. ${modesWhy}`)
+      const macros = this.unlisted.has(macroList) ? null : macroNames(answerOf(early, macroList))
+      const modes = this.unlisted.has(pointerModeList) ? null : modeNames(listedModes)
+      this.update({ phase: 'connected', keyboard: { ...model, simulated: transport.simulated === true, unsaved, savedKeymap: unsaved ? null : model.keymap, macros, modes, subsystems: opened.subsystemIdentifiers }, shared: early, error: this.unlistedBanner() })
     } catch (error) {
       await session?.close()
       if (generation === this.generation) this.reset(error instanceof ConnectCancelled ? null : message(error))
@@ -466,15 +474,17 @@ export class KeyboardStore {
   private keepShared(read: SharedRead<unknown>, answer: unknown): void {
     const shared = new Map(this.state.shared).set(read, answer)
     const { keyboard } = this.state
-    const macros = read === macroList ? macroNames(answerOf(shared, macroList)) : null
-    const modes = read === pointerModeList ? modeNames(answerOf(shared, pointerModeList)) : null
-    const named = { ...(macros && !sameNames(keyboard?.macros ?? null, macros) && { macros }), ...(modes && !sameNames(keyboard?.modes ?? null, modes) && { modes }) }
-    this.update(keyboard && Object.keys(named).length > 0 ? { shared, keyboard: { ...keyboard, ...named } } : { shared })
-    if (macros && this.unlistedMacros !== null) {
-      // The keys show names again, so the banner that said they show numbers is no longer true.
-      if (this.state.error === this.unlistedMacros) this.update({ error: null, readBack: false })
-      this.unlistedMacros = null
-    }
+    const kind = read === macroList ? 'macros' : read === pointerModeList ? 'modes' : null
+    const names = kind === 'macros' ? macroNames(answerOf(shared, macroList)) : kind === 'modes' ? modeNames(answerOf(shared, pointerModeList)) : null
+    this.update(keyboard && kind && !sameNames(keyboard[kind], names) ? { shared, keyboard: { ...keyboard, [kind]: names } } : { shared })
+    const banner = this.unlistedBanner()
+    // The keys show names again, so the sentence that said they show numbers is no longer true.
+    if (names && this.unlisted.delete(read) && this.state.error === banner) this.update({ error: this.unlistedBanner(), readBack: false })
+  }
+
+  private unlistedBanner(): string | null {
+    // A refusal's sentence often ends without a stop ("Macro request failed: Busy"), which would run into the next.
+    return this.unlisted.size > 0 ? [...this.unlisted.values()].map((each) => (/[.!?]$/.test(each) ? each : `${each}.`)).join(' ') : null
   }
 
   /** Operations run one at a time, each against the state the previous one left. */
@@ -514,7 +524,7 @@ export class KeyboardStore {
   private reset(error: string | null): void {
     this.pendingParts.clear()
     this.errorFromRead = false
-    this.unlistedMacros = null
+    this.unlisted.clear()
     this.update({ ...DISCONNECTED, error })
   }
 

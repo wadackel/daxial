@@ -197,7 +197,36 @@ describe('pointer modes', () => {
     const user = userEvent.setup()
     render(<App store={new KeyboardStore()} connectors={[{ id: 'old', label: 'Old keyboard', description: 'In memory', open: async () => createFakeKeyboard(model, subsystems) }]} />)
     await user.click(screen.getByRole('button', { name: /Old keyboard/ }))
+    // The banner says why every key that calls a mode shows its number, and the screen why it shows no mode.
+    expect(await screen.findByText(/^The keyboard would not list its pointer modes, so a key that calls one shows its number\. The keyboard lists no called_only/)).toBeDefined()
     await user.click(await screen.findByRole('tab', { name: 'Trackball' }))
-    expect(await screen.findByText(/lists no called_only for pointer mode 0\. Its firmware does not match/)).toBeDefined()
+    expect(await within(screen.getByRole('main')).findByText(/^The keyboard lists no called_only for pointer mode 0\. Its firmware does not match/)).toBeDefined()
+  })
+
+  it('shows a mode by its number, and says why, when the keyboard will not list its modes', async () => {
+    const refusal = toBinary(SettingsResponseSchema, create(SettingsResponseSchema, { responseType: { case: 'error', value: { message: 'Busy' } } }))
+    const refusingList = (subsystem: FakeSubsystem): FakeSubsystem =>
+      subsystem.identifier !== DAX_SETTINGS_IDENTIFIER
+        ? subsystem
+        : {
+            ...subsystem,
+            handle: (payload, notify) => {
+              const { requestType } = fromBinary(SettingsRequestSchema, payload)
+              return requestType.case === 'list' && requestType.value.owner === DAX_POINTER_IDENTIFIER ? refusal : subsystem.handle(payload, notify)
+            },
+          }
+    const model = fromSnapshot(snapshot as DeviceSnapshot)
+    const user = userEvent.setup()
+    render(<App store={new KeyboardStore()} connectors={[{ id: 'refusing', label: 'Refusing keyboard', description: 'In memory', open: async () => createFakeKeyboard(model, defaultFakeSubsystems(model).map(refusingList)) }]} />)
+    await user.click(screen.getByRole('button', { name: /Refusing keyboard/ }))
+    await screen.findByRole('heading', { name: 'dax6' })
+    expect(screen.getByText('The keyboard would not list its pointer modes, so a key that calls one shows its number. Settings request failed: Busy.')).toBeDefined()
+
+    await user.click(key('Key 1: Q'))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Hold Pointer Mode')
+    await keys().findByRole('button', { name: 'Key 1: 0, Hold mode' })
+    expect(screen.queryByRole('combobox', { name: 'Mode' })).toBeNull()
+    expect((screen.getByRole('spinbutton', { name: /^Mode/ }) as HTMLInputElement).value).toBe('0')
+    expect(screen.queryByText(/Nothing is called here yet/)).toBeNull()
   })
 })

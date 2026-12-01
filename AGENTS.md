@@ -73,8 +73,10 @@ names it. Firmware, sensor, devicetree and hardware work is about that keyboard 
   a name another mode shows or the devicetree gives another mode; `nameProblem` says the same first.
   A mode is named, never numbered: the store keeps the names (`keyboard.modes`) from the shared read
   `pointerModeList`, as it keeps the macros', and a binding that calls one shows and chooses it by
-  name (`isModeSlot`). An encoder turn or a gesture is offered only the toggle (`tapOnly` on
-  `BindingEditor`).
+  name (`isModeSlot`). A keyboard that would not list its modes at connect (the read failed, or
+  answered a problem) is the macros' exception: `keyboard.modes` is null, the connect says why in
+  the error banner, and a mode shows its number until the names arrive. An encoder turn or a gesture
+  is offered only the toggle (`tapOnly` on `BindingEditor`).
 - **A combo's layer mask counts layers by position in the keymap, not by
   layer id.** The two differ once layers have been reordered in ZMK Studio.
 - **No per-keyboard branches in `src/`.** Name, serial, layout, behaviors and
