@@ -793,7 +793,9 @@ export function Inspector(props: {
       ) : (
         <>
           <div className="ihead">
-            <h2 className="text-[18px] font-bold">{props.title}</h2>
+            <h2 className="truncate text-[18px] font-bold" title={props.title}>
+              {props.title}
+            </h2>
             {props.subtitle && <span>{props.subtitle}</span>}
             {panels && (
               <button

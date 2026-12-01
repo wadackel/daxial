@@ -1,14 +1,16 @@
 /**
  * Opens every screen of the built app on the demo keyboard in the narrow windows the app supports,
  * with its list and its inspector laid over, and fails when something runs past its place: the page
- * or a panel that scrolls sideways, content cut off at a panel or the window, or a placeholder too
- * long for its box. CI runs it on every change.
+ * or a panel that scrolls sideways, content or text cut off at a panel or the window, or a
+ * placeholder too long for its box. It also makes a mode with the longest name a person can type and
+ * looks at its screen and at a key that calls it. CI runs it on every change.
  *
  * usage: pnpm build && pnpm check:layout [dist dir, default dist]
  */
 import { resolve } from 'node:path'
 import { type Page, chromium } from 'playwright-core'
 import { preview } from 'vite'
+import { MODE_NAME_BYTES } from '../src/subsystems/dax-pointer.ts'
 
 /** The narrowest supported window, and the widest at which the keymap's layer list is laid over. */
 const WIDTHS = [375, 599]
@@ -32,6 +34,21 @@ function findOverflow() {
   const root = document.documentElement
   if (root.scrollWidth > root.clientWidth) problems.push(`the page scrolls sideways (${root.scrollWidth} > ${root.clientWidth})`)
   const canvas = document.createElement('canvas').getContext('2d')!
+  // Content may run past its box only into something that scrolls; past a box that clips it, or
+  // past the window, it is cut off.
+  const cutOff = (rect: DOMRect, from: Element | null, what: string) => {
+    let clipper = from
+    while (clipper && clipper !== document.body && getComputedStyle(clipper).overflowX === 'visible') clipper = clipper.parentElement
+    const clipStyle = clipper && clipper !== document.body ? getComputedStyle(clipper).overflowX : 'window'
+    if (clipStyle === 'auto' || clipStyle === 'scroll') return
+    const edge = clipStyle === 'window' ? { left: 0, right: innerWidth } : clipper!.getBoundingClientRect()
+    const left = Math.max(edge.left, 0)
+    const right = Math.min(edge.right, innerWidth)
+    if (rect.right > right + 1 || rect.left < left - 1) {
+      const into = clipStyle === 'window' ? 'the window' : name(clipper!)
+      problems.push(`${what} is cut off by ${into} (${Math.round(rect.left)}..${Math.round(rect.right)} in ${Math.round(left)}..${Math.round(right)})`)
+    }
+  }
   for (const el of document.body.querySelectorAll('*')) {
     if (!shown(el)) continue
     const style = getComputedStyle(el)
@@ -40,19 +57,15 @@ function findOverflow() {
     }
     // The shapes of a drawing are the drawing's own business; the svg itself is checked.
     if (el.parentElement?.closest('svg')) continue
-    // Content may run past its box only into something that scrolls; past a box that clips it, or
-    // past the window, it is cut off.
-    let clipper = el.parentElement
-    while (clipper && clipper !== document.body && getComputedStyle(clipper).overflowX === 'visible') clipper = clipper.parentElement
-    const clipStyle = clipper && clipper !== document.body ? getComputedStyle(clipper).overflowX : 'window'
-    if (clipStyle === 'auto' || clipStyle === 'scroll') continue
-    const rect = el.getBoundingClientRect()
-    const edge = clipStyle === 'window' ? { left: 0, right: innerWidth } : clipper!.getBoundingClientRect()
-    const left = Math.max(edge.left, 0)
-    const right = Math.min(edge.right, innerWidth)
-    if (rect.right > right + 1 || rect.left < left - 1) {
-      const into = clipStyle === 'window' ? 'the window' : name(clipper!)
-      problems.push(`${name(el)} is cut off by ${into} (${Math.round(rect.left)}..${Math.round(rect.right)} in ${Math.round(left)}..${Math.round(right)})`)
+    cutOff(el.getBoundingClientRect(), el.parentElement, name(el))
+    // A word with nowhere to break, such as a long name, runs past its own box without widening it,
+    // so the box alone looks fine: the text is measured too. A box that ends it in an ellipsis means to.
+    const ellipsis = style.textOverflow === 'ellipsis' && style.overflowX !== 'visible'
+    for (const node of el.childNodes) {
+      if (ellipsis || node.nodeType !== Node.TEXT_NODE || !node.textContent?.trim()) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      cutOff(range.getBoundingClientRect(), el, `the text "${node.textContent.trim().slice(0, 40)}" in ${name(el)}`)
     }
     if ((el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) && el.placeholder && !el.value) {
       canvas.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
@@ -103,6 +116,39 @@ const SELECT: Record<string, (page: Page) => Promise<void>> = {
   Macros: (page) => page.getByRole('button', { name: /^Step 1:/ }).click(),
 }
 
+/** A mode name as long as the app lets a person type, with nowhere to break it. */
+const LONG_NAME = 'W'.repeat(MODE_NAME_BYTES)
+
+/** Gives the screens a name of that length, as a person may: a mode's own screen, and a key that calls it. */
+async function checkLongName(page: Page, width: number, problems: string[]) {
+  const where = `${width} px, a mode named ${LONG_NAME}`
+  await page.getByRole('tab', { name: 'Trackball' }).click()
+  await page.getByRole('tab', { name: 'Trackball', selected: true }).waitFor()
+  await closeDrawer(page)
+  await press(page, 'Show the list')
+  await page.getByRole('button', { name: '+ New mode', exact: true }).click()
+  await page.getByRole('textbox', { name: 'New mode', exact: true }).fill(LONG_NAME)
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByRole('main', { name: `Mode ${LONG_NAME}` }).waitFor()
+  // The new mode opens its inspector, which shows once the list is closed.
+  await closeDrawer(page)
+  await closeDrawer(page)
+  await check(page, `${where}, Trackball`, problems)
+  if (await press(page, 'Show the inspector')) await check(page, `${where}, Trackball, inspector open`, problems)
+  else problems.push(`${where}, Trackball: the inspector did not open`)
+  await closeDrawer(page)
+
+  await page.getByRole('tab', { name: 'Keymap' }).click()
+  await page.getByRole('tab', { name: 'Keymap', selected: true }).waitFor()
+  await closeDrawer(page)
+  await page.getByRole('button', { name: /^Key 1:/ }).click()
+  await page.getByRole('combobox', { name: 'Behavior', exact: true }).selectOption('Hold Pointer Mode')
+  await page.getByRole('combobox', { name: 'Mode', exact: true }).selectOption(LONG_NAME)
+  await page.getByRole('button', { name: `Key 1: ${LONG_NAME}, Hold mode` }).waitFor()
+  await check(page, `${where}, Keymap, key 1 calls it`, problems)
+  await closeDrawer(page)
+}
+
 async function checkWidth(url: string, width: number, problems: string[]) {
   const browser = await chromium.launch({ channel: 'chrome' })
   try {
@@ -142,6 +188,11 @@ async function checkWidth(url: string, width: number, problems: string[]) {
       if ((await drawer(page)) === 'inspector') await check(page, `${where}, inspector open`, problems)
       else problems.push(`${where}: the inspector did not open; give the screen a selection in SELECT`)
       await closeDrawer(page)
+    }
+    try {
+      await checkLongName(page, width, problems)
+    } catch (error) {
+      problems.push(`${width} px: could not give a mode a long name: ${(error as Error).message.split('\n')[0]}`)
     }
     await page.keyboard.press('ControlOrMeta+k')
     await page.getByRole('dialog').waitFor()
