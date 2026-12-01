@@ -6,12 +6,14 @@ on:
       - .github/workflows/**
       - .github/dependabot.yaml
       - mise.toml
+      - mise.lock
   push:
     branches: [main]
     paths:
       - .github/workflows/**
       - .github/dependabot.yaml
       - mise.toml
+      - mise.lock
   workflow_dispatch:
 
 permissions:
@@ -33,5 +35,6 @@ jobs:
       # local run on the same version instead of the runner image's.
       - uses: jdx/mise-action@v5.2.9
         with:
+          minimum_release_age: 7d
           install_args: jactionlint shellcheck
       - run: jactionlint --format github

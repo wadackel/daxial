@@ -25,7 +25,11 @@ jobs:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
+      # mise itself waits the same 7 days as pnpm and Renovate. The tools it installs are pinned and
+      # checked against mise.lock.
       - uses: jdx/mise-action@v5.2.9
+        with:
+          minimum_release_age: 7d
       - uses: actions/setup-node@v7.1.0
         with:
           cache: pnpm
@@ -40,6 +44,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@v5.2.9
+        with:
+          minimum_release_age: 7d
       - uses: actions/setup-node@v7.1.0
         with:
           cache: pnpm
@@ -54,6 +60,8 @@ jobs:
         with:
           persist-credentials: false
       - uses: jdx/mise-action@v5.2.9
+        with:
+          minimum_release_age: 7d
       - uses: actions/setup-node@v7.1.0
         with:
           cache: pnpm

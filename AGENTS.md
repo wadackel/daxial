@@ -230,8 +230,9 @@ Run all three; each sees something the others cannot.
      `src/transport/web-serial.ts`, including disconnect and reconnect.
 
 A change under `.github/` also runs `jactionlint` (pinned in `mise.toml` with the shellcheck it
-uses; CI runs it when a workflow, `dependabot.yaml` or `mise.toml` changes) and, when it adds or
-changes a `uses:`, `gh actions-lock` to update `actions.lock`, which jactionlint checks as well.
+uses; CI runs it when a workflow, `dependabot.yaml`, `mise.toml` or `mise.lock` changes) and, when it
+adds or changes a `uses:`, `gh actions-lock` to update `actions.lock`, which jactionlint checks as
+well.
 
 When a change alters what the fake keyboard must do, change
 `test/keyboard-scenarios.ts` first and make both the fake and the hardware run
@@ -276,6 +277,7 @@ To check something that needs a hand on the keyboard (gesture recognition, drawi
 | `src/keys/keycodes.gen.json` | ZMK `keys.h`, evaluated by the C compiler | `pnpm exec tsx dev/generate-keycodes.ts <zmk checkout> src/keys/keycodes.gen.json` |
 | `fixtures/*.snapshot.json` | A connected keyboard | `pnpm snapshot <file>` |
 | `dist/readme/*.png` (the README's pictures, not committed) | The built app on the demo keyboard | `pnpm build && pnpm readme-images` |
+| `mise.lock` | The tools in `mise.toml`, with their checksums for linux-x64 (CI) and macos-arm64 | `mise install` after changing `mise.toml`; CI installs with `--locked` and fails on a missing entry |
 
 CI renders the README's pictures on every change and publishes them to GitHub Pages with the app,
 where the README links them. When a screen no longer reaches the state a picture shows (the key, the
