@@ -75,14 +75,6 @@ function SensorSlider({ cpi, min, max, busy, onCommit }: { cpi: SensorResolution
 /** The trackball sensor's own resolution, as opposed to the scaling applied to its reports. */
 export function SensorSettings({ store, busy, revision }: Props) {
   const { data: cpi, write } = useDeviceData(store, revision, loadCpi)
-  if (!cpi) {
-    return (
-      <main className="panel main center">
-        <p className="help">Reading sensor settings…</p>
-      </main>
-    )
-  }
-
   const change = (value: number) =>
     write(async (session) => {
       await writeResolution(connect(session), value)
@@ -93,9 +85,22 @@ export function SensorSettings({ store, busy, revision }: Props) {
       await resetResolution(connect(session))
       store.markPending(DAX_TRACKBALL_IDENTIFIER)
     })
+  // The heading shows while the sensor is read too: its button is a narrow window's way back to the
+  // list, and the one the list gives the focus to as it closes on choosing this view.
+  const head = (
+    <ScreenHead title="Sensor">The trackball sensor itself, before any mode's speed applies. Applies at once. Save keeps it after a restart.</ScreenHead>
+  )
+  if (!cpi) {
+    return (
+      <main className="panel main" aria-label="Sensor" aria-busy="true">
+        {head}
+        <p className="help">Reading sensor settings…</p>
+      </main>
+    )
+  }
   return (
     <main className="panel main" aria-label="Sensor">
-      <ScreenHead title="Sensor">The trackball sensor itself, before any mode's speed applies. Applies at once. Save keeps it after a restart.</ScreenHead>
+      {head}
       <div className="stack max-w-[520px]">
         <NumberField
           label="Resolution"

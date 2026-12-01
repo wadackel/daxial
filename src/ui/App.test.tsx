@@ -67,6 +67,7 @@ async function connectCounting() {
   await user.click(screen.getByRole('tab', { name: 'Trackball' }))
   await user.click(await screen.findByRole('button', { name: /^Sensor/ }))
   const sensor = await screen.findByRole('main', { name: 'Sensor' })
+  await within(sensor).findByRole('spinbutton', { name: 'Resolution' })
   const settled = async () => {
     await store.settled()
     return requests
@@ -236,7 +237,7 @@ describe('App', () => {
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
     await user.click(await screen.findByRole('button', { name: /^Sensor/ }))
     const sensor = await screen.findByRole('main', { name: 'Sensor' })
-    const cpi = within(sensor).getByRole('spinbutton', { name: 'Resolution' })
+    const cpi = await within(sensor).findByRole('spinbutton', { name: 'Resolution' })
     expect(cpi).toHaveProperty('value', '1400')
 
     await user.clear(cpi)

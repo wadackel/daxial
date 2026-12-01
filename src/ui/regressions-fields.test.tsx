@@ -338,7 +338,7 @@ describe('a Reset that leaves a field as it was', () => {
     await user.click(await screen.findByRole('button', { name: /^Sensor/ }))
     const sensor = () => within(screen.getByRole('main', { name: 'Sensor' }))
     const cpi = () => sensor().getByRole('spinbutton', { name: 'Resolution' })
-    await screen.findByRole('main', { name: 'Sensor' })
+    await within(await screen.findByRole('main', { name: 'Sensor' })).findByRole('spinbutton', { name: 'Resolution' })
     // Written back to the default, so the sensor offers a reset that changes nothing.
     await user.clear(cpi())
     await user.type(cpi(), '800{Enter}')
