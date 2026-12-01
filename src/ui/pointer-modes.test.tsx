@@ -3,13 +3,17 @@ import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
+import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
+import { withoutMacros } from '../../test/seeds'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
-import { POINTER_KEYS } from '../subsystems/dax-pointer'
-import { defaultFakeSubsystems } from '../subsystems/fakes'
+import { ErrorCode, RequestSchema as SettingsRequestSchema, ResponseSchema as SettingsResponseSchema } from '../gen/dax/settings/settings_pb.js'
+import { DAX_POINTER_IDENTIFIER, POINTER_KEYS } from '../subsystems/dax-pointer'
+import { DAX_SETTINGS_IDENTIFIER } from '../subsystems/dax-settings'
+import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
-import { connect, key, keys } from './regressions-helpers'
+import { connect, fake, key, keys } from './regressions-helpers'
 
 afterEach(cleanup)
 
@@ -88,6 +92,101 @@ describe('pointer modes', () => {
     await user.click(within(screen.getByRole('main', { name: 'Mouse layer' })).getByRole('checkbox', { name: 'Switch to a layer while the ball moves' }))
     await screen.findByText('Unsaved changes')
     await vi.waitFor(() => expect(rail().getByRole('button', { name: /^Mouse layer/ }).textContent).toMatch(/while the ball moves$/))
+  })
+
+  describe('when it is on', () => {
+    const inspector = (name: string) => within(screen.getByRole('region', { name }))
+    const byItself = (name: string) => within(inspector(name).getByRole('group', { name: 'By itself' }))
+    const shown = (name: string) => byItself(name).getAllByRole('button').find((button) => button.getAttribute('aria-pressed') === 'true')?.textContent
+    const railText = (name: string) => rail().getByRole('button', { name: new RegExp(`^${name}`) }).textContent
+
+    async function savedMode(user: ReturnType<typeof userEvent.setup>, name: string) {
+      await rail().findByRole('button', { name: /^Pointer/ })
+      await createMode(user, name)
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await screen.findByText('All changes saved')
+    }
+
+    it('writes nothing when On layers is chosen for a mode without a layer, and Discard shows what the keyboard holds', async () => {
+      const user = await connect('Trackball')
+      await savedMode(user, 'Fine')
+      await user.click(byItself('Fine').getByRole('button', { name: 'On layers' }))
+      expect(shown('Fine')).toBe('On layers')
+      expect(inspector('Fine').getByRole('group', { name: 'Layers' })).toBeDefined()
+      expect(inspector('Fine').queryByText(/Until then it is on everywhere/)).toBeNull()
+      // The keyboard still holds When called: nothing was written, so nothing waits for Save.
+      expect(railText('Fine')).toBe('Fine×1 · when called')
+      expect(screen.getByText('All changes saved')).toBeDefined()
+
+      await user.click(screen.getByRole('button', { name: 'Discard' }))
+      await vi.waitFor(() => expect(shown('Fine')).toBe('When called'))
+      expect(inspector('Fine').queryByRole('group', { name: 'Layers' })).toBeNull()
+      expect(within(screen.getByRole('main', { name: 'Mode Fine' })).getByText('Nothing turns it on yet: no key calls it.')).toBeDefined()
+    })
+
+    it('drops the half-chosen layers on Save and on selecting another mode', async () => {
+      const user = await connect('Trackball')
+      await savedMode(user, 'Fine')
+      await user.click(byItself('Fine').getByRole('button', { name: 'On layers' }))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await vi.waitFor(() => expect(shown('Fine')).toBe('When called'))
+
+      await user.click(byItself('Fine').getByRole('button', { name: 'On layers' }))
+      await user.click(rail().getByRole('button', { name: /^Scroll/ }))
+      await user.click(rail().getByRole('button', { name: /^Fine/ }))
+      expect(shown('Fine')).toBe('When called')
+    })
+
+    it('writes the layer and the condition with the first layer ticked, and unticking the last shows Always however it was reached', async () => {
+      const user = await connect('Trackball')
+      await savedMode(user, 'Fine')
+      await user.click(byItself('Fine').getByRole('button', { name: 'On layers' }))
+      await user.click(inspector('Fine').getByRole('checkbox', { name: 'Layer 1' }))
+      await vi.waitFor(() => expect(railText('Fine')).toBe('Fine×1 · on Layer 1'))
+      expect(shown('Fine')).toBe('On layers')
+      await screen.findByText('Unsaved changes')
+      await user.click(inspector('Fine').getByRole('checkbox', { name: 'Layer 1' }))
+      await vi.waitFor(() => expect(railText('Fine')).toBe('Fine×1 · always on'))
+      expect(shown('Fine')).toBe('Always')
+      expect(inspector('Fine').queryByRole('group', { name: 'Layers' })).toBeNull()
+    })
+
+    it('marks the pointer part unsaved when the second of two writes is refused, so Save keeps the first', async () => {
+      const ownerRequests: string[] = []
+      let refusing = false
+      const refusal = toBinary(SettingsResponseSchema, create(SettingsResponseSchema, { responseType: { case: 'error', value: { code: ErrorCode.INVALID, message: 'Busy' } } }))
+      const refusingCalledOnly = (subsystem: FakeSubsystem): FakeSubsystem =>
+        subsystem.identifier !== DAX_SETTINGS_IDENTIFIER
+          ? subsystem
+          : {
+              ...subsystem,
+              handle: (payload, notify) => {
+                const request = fromBinary(SettingsRequestSchema, payload).requestType
+                if (request.case === 'save') ownerRequests.push(`save ${request.value.owner}`)
+                if (refusing && request.case === 'write' && request.value.key === POINTER_KEYS.calledOnly) return refusal
+                return subsystem.handle(payload, notify)
+              },
+            }
+      const seed = withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))
+      const user = userEvent.setup()
+      render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(seed, defaultFakeSubsystems(seed).map(refusingCalledOnly)) }]} />)
+      await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+      await user.click(await screen.findByRole('tab', { name: 'Trackball' }))
+      await savedMode(user, 'Fine')
+
+      refusing = true
+      ownerRequests.length = 0
+      await user.click(byItself('Fine').getByRole('button', { name: 'On layers' }))
+      // Ticking a layer of a mode that is When called writes its layers, then turns When called off.
+      await user.click(inspector('Fine').getByRole('checkbox', { name: 'Layer 1' }))
+      await screen.findByText(/The keyboard refused that value/)
+      await screen.findByText('Unsaved changes')
+
+      refusing = false
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await screen.findByText('All changes saved')
+      expect(ownerRequests).toContain(`save ${DAX_POINTER_IDENTIFIER}`)
+    })
   })
 
   it('says the firmware does not match when the keyboard lacks a mode setting', async () => {

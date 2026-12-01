@@ -20,7 +20,7 @@ import {
   writeMode,
   writeMouseLayer,
 } from '../subsystems/dax-pointer'
-import { DaxSettingsError, DaxSettingsErrorCode } from '../subsystems/dax-settings'
+import { type DaxSettingsApi, DaxSettingsError, DaxSettingsErrorCode } from '../subsystems/dax-settings'
 import { hasSensorSettings } from '../subsystems/dax-trackball'
 import { type LayerLabel, layerLabels } from './context'
 import { ArrowIcon, TrackballIcon } from './icons'
@@ -174,8 +174,9 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
   const { data, write } = useDeviceData(store, revision, pointerModeList)
   const { data: callers } = useDeviceData(store, revision, loadCallers)
   const [view, setView] = useState<View | null>(null)
-  // "On chosen layers" picked while no layer is: the keyboard still runs the mode everywhere until one is.
-  const [choosingLayers, setChoosingLayers] = useState<number | null>(null)
+  // "On layers" chosen for a mode without a layer writes nothing until one is ticked. A Save or a
+  // Discard, which brings a new revision, ends it, so the control shows what the keyboard holds again.
+  const [choosingLayers, setChoosingLayers] = useState<{ slot: number; revision: number } | null>(null)
   const layers = layerLabels(keyboard)
 
   if (!data || !('modes' in data)) {
@@ -198,36 +199,56 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
           ? { kind: 'mode', slot: data.modes[0].slot }
           : { kind: 'mouse-layer' }
   const mode = current.kind === 'mode' ? data.modes.find((each) => each.slot === current.slot) : undefined
-  const select = (next: View) => {
+  const select = (next: View | null) => {
     setView(next)
     setChoosingLayers(null)
   }
+  const choosing = (slot: number) => choosingLayers?.slot === slot && choosingLayers.revision === revision
   const focusRail = () =>
     requestAnimationFrame(() => (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus())
 
-  /** Every change, making, renaming and deleting a mode included, stays in RAM until the shared Save. */
-  const run = (change: (session: DeviceSession) => Promise<void>) =>
-    write(async (session) => {
+  /**
+   * Every change, making, renaming and deleting a mode included, stays in RAM until the shared Save.
+   * `change` is handed the modes as the keyboard holds them when it runs.
+   */
+  const run = (change: (settings: DaxSettingsApi, held: PointerModes | undefined) => Promise<void>) =>
+    write(async (session, current) => {
+      const settings = api(session)
       try {
-        await change(session)
-        store.markPending(DAX_POINTER_IDENTIFIER)
+        await change(settings, current && 'modes' in current ? current : undefined)
         return true
       } catch (error) {
         // The keyboard checks a name as the app does; a refusal means another mode took it meanwhile.
         if (error instanceof DaxSettingsError && error.code === DaxSettingsErrorCode.INVALID) throw new Error('The keyboard refused that value. Another mode may have the name already.')
         throw error
+      } finally {
+        // A change of several writes that failed partway left the first ones in RAM, for Save to keep.
+        if (settings.changed) store.markPending(DAX_POINTER_IDENTIFIER)
       }
     })
-  const change = <K extends ModeSetting>(slot: number, setting: K, value: ModeSettings[K]) => void run((session) => writeMode(api(session), slot, setting, value))
-  const changeMouseLayer = <K extends MouseLayerSetting>(setting: K, value: MouseLayerSettings[K]) => void run((session) => writeMouseLayer(api(session), setting, value))
+  const heldMode = (held: PointerModes | undefined, target: Mode) => held?.modes.find((each) => each.slot === target.slot) ?? target
+  const change = <K extends ModeSetting>(slot: number, setting: K, value: ModeSettings[K]) => void run((settings) => writeMode(settings, slot, setting, value))
+  const changeMouseLayer = <K extends MouseLayerSetting>(setting: K, value: MouseLayerSettings[K]) => void run((settings) => writeMouseLayer(settings, setting, value))
   const setCondition = (target: Mode, condition: ModeCondition) => {
-    setChoosingLayers(condition === 'layers' && target.activeLayers === 0 ? target.slot : null)
+    const opensPicker = condition === 'layers' && target.activeLayers === 0
+    setChoosingLayers(opensPicker ? { slot: target.slot, revision } : null)
+    if (opensPicker || condition === conditionOf(target)) return
     if (condition === 'called') return change(target.slot, 'calledOnly', true)
-    void run(async (session) => {
-      if (condition === 'always' && target.activeLayers !== 0) await writeMode(api(session), target.slot, 'activeLayers', 0)
-      if (target.calledOnly) await writeMode(api(session), target.slot, 'calledOnly', false)
+    void run(async (settings, held) => {
+      const now = heldMode(held, target)
+      if (condition === 'always' && now.activeLayers !== 0) await writeMode(settings, target.slot, 'activeLayers', 0)
+      if (now.calledOnly) await writeMode(settings, target.slot, 'calledOnly', false)
     })
   }
+  /**
+   * The first layer ticked while choosing them also writes the condition, so the mode turns on there.
+   * Choosing ends once the write is over: ended at the tick, the picker would go while the write waits.
+   */
+  const setLayers = (target: Mode, mask: number) =>
+    void run(async (settings, held) => {
+      await writeMode(settings, target.slot, 'activeLayers', mask)
+      if (mask !== 0 && heldMode(held, target).calledOnly) await writeMode(settings, target.slot, 'calledOnly', false)
+    }).finally(() => setChoosingLayers(null))
 
   const uses = (slot: number) => slotUses({ keyboard, layers, others: callers, macros: callers?.macros, matches: isModeSlot, slot })
   /** What turns the mode on, as sentences. */
@@ -272,7 +293,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
             busy={busy}
             onCreate={async (name) => {
               const slot = data.free[0]
-              const done = await run((session) => nameMode(api(session), slot, name))
+              const done = await run((settings) => nameMode(settings, slot, name))
               if (done) select({ kind: 'mode', slot })
               return done === true
             }}
@@ -319,7 +340,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
           </div>
           {mouseLayer.written && (
             <div className="hstack mt-auto flex-wrap pt-2">
-              <ResetButton disabled={busy} onReset={() => run((session) => resetMouseLayer(api(session)))} />
+              <ResetButton disabled={busy} onReset={() => run((settings) => resetMouseLayer(settings))} />
               <span className="help">Reset turns the mouse layer off, with the delays the firmware comes with.</span>
             </div>
           )}
@@ -351,7 +372,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
                 hint={`${APPLIES} Whatever calls the mode keeps calling it.`}
                 check={(typed) => nameProblem(typed, mode.slot, data)}
                 onCommit={(typed) => {
-                  if (typed !== mode.name) void run((session) => nameMode(api(session), mode.slot, typed))
+                  if (typed !== mode.name) void run((settings) => nameMode(settings, mode.slot, typed))
                 }}
               />
               <Section title="What turns it on">
@@ -369,7 +390,13 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
               {mode.builtIn ? (
                 mode.written && (
                   <>
-                    <ResetButton disabled={busy} onReset={() => run((session) => resetMode(api(session), mode.slot)).then((done) => done && focusRail())} />
+                    <ResetButton
+                      disabled={busy}
+                      onReset={() => {
+                        setChoosingLayers(null)
+                        return run((settings) => resetMode(settings, mode.slot)).then((done) => done && focusRail())
+                      }}
+                    />
                     <span className="help">Reset brings back the values the firmware comes with. A mode that comes with the firmware cannot be deleted.</span>
                   </>
                 )
@@ -380,9 +407,9 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
                     className="btn"
                     disabled={busy || stillCalled(mode.slot) !== ''}
                     onClick={() =>
-                      void run((session) => resetMode(api(session), mode.slot)).then((done) => {
+                      void run((settings) => resetMode(settings, mode.slot)).then((done) => {
                         if (!done) return
-                        setView(null)
+                        select(null)
                         focusRail()
                       })
                     }
@@ -418,7 +445,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
             <Section title="When it is on">
               <Segmented
                 label="By itself"
-                value={choosingLayers === mode.slot ? 'layers' : conditionOf(mode)}
+                value={choosing(mode.slot) ? 'layers' : conditionOf(mode)}
                 options={[
                   { value: 'always', label: 'Always' },
                   { value: 'layers', label: 'On layers' },
@@ -427,15 +454,8 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
                 disabled={busy}
                 onChange={(condition) => setCondition(mode, condition)}
               />
-              {(conditionOf(mode) === 'layers' || choosingLayers === mode.slot) && (
-                <LayerPicker
-                  label="Layers"
-                  hint={mode.activeLayers === 0 ? 'Choose a layer. Until then it is on everywhere.' : 'On while one of these is active.'}
-                  mask={mode.activeLayers}
-                  layers={layers}
-                  disabled={busy}
-                  onChange={(mask) => change(mode.slot, 'activeLayers', mask)}
-                />
+              {(conditionOf(mode) === 'layers' || choosing(mode.slot)) && (
+                <LayerPicker label="Layers" hint="On while one of these is active." mask={mode.activeLayers} layers={layers} disabled={busy} onChange={(mask) => setLayers(mode, mask)} />
               )}
               <span className="help">A key that calls the mode turns it on in addition, whatever is chosen here.</span>
             </Section>

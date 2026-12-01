@@ -62,6 +62,8 @@ const MAX_SETTINGS = 1024
 /** Writes and resets go to RAM; `save` and `discard` cover every setting of one owner. */
 export class DaxSettingsApi {
   private readonly call: OneofCall<settings.Request, settings.Response>
+  /** A write or reset through this instance went through: what failed after it still left that in RAM. */
+  changed = false
   constructor(channel: SubsystemChannel) {
     this.call = oneofCaller({
       channel,
@@ -100,11 +102,13 @@ export class DaxSettingsApi {
 
   async write(owner: string, key: string, slot: number, value: Uint8Array): Promise<void> {
     await this.call({ case: 'write', value: { owner, key, slot, value } }, 'status')
+    this.changed = true
   }
 
   /** Forgets what was written, so the default shows again. Discard brings back what was saved. */
   async reset(owner: string, key: string, slot: number): Promise<void> {
     await this.call({ case: 'reset', value: { owner, key, slot } }, 'status')
+    this.changed = true
   }
 
   /** How many slots it wrote. */
