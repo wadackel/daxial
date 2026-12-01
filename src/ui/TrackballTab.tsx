@@ -488,7 +488,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
               {(conditionOf(mode) === 'layers' || choosing(mode.slot)) && (
                 <LayerPicker label="Layers" hint="On while one of these is active." mask={mode.activeLayers} layers={layers} disabled={busy} onChange={(mask) => setLayers(mode, mask)} />
               )}
-              <span className="help">A key that calls the mode turns it on in addition, whatever is chosen here.</span>
+              <span className="help">Anything that calls the mode turns it on in addition, whatever is chosen here.</span>
             </Section>
           </Inspector>
         </>

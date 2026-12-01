@@ -236,6 +236,19 @@ const CHECKS: Record<string, Record<string, Check>> = {
         expect(moved, arrow).toBe(true)
       }
     },
+    'Previous, next option in a row of choices': async ({ user, keys: [previous, next], press }) => {
+      await user.click(screen.getByRole('tab', { name: 'Trackball' }))
+      await user.click(await screen.findByRole('button', { name: /^Scroll/ }))
+      const radio = (name: string) => within(screen.getByRole('radiogroup', { name: 'By itself' })).getByRole('radio', { name })
+      const checked = () => within(screen.getByRole('radiogroup', { name: 'By itself' })).getAllByRole('radio').find((each) => each.getAttribute('aria-checked') === 'true')?.textContent
+      radio('On layers').focus()
+      await press(next)
+      await waitFor(() => expect(checked()).toBe('When called'))
+      await idle()
+      await waitFor(() => expect(document.activeElement).toBe(radio('When called')))
+      await press(previous)
+      await waitFor(() => expect(checked()).toBe('On layers'))
+    },
     'Leave a search or a text field as it was': async ({ user, keys: [leave], press }) => {
       await selectKey(user)
       const search = screen.getByRole('searchbox', { name: 'Search keys' })
