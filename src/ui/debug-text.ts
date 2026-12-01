@@ -1,6 +1,6 @@
 import { toJson } from '@bufbuild/protobuf'
 import type { DebugRead, OwnerSettings } from '../app/debug-read'
-import type { ConnectedKeyboard, StoreState } from '../app/keyboard-store'
+import type { ConnectedKeyboard, NamedSlot, StoreState } from '../app/keyboard-store'
 import type { Settled } from '../app/settle'
 import { ComboSchema, GlobalSettingsSchema } from '../gen/dax/combo/combo_pb.js'
 import { MacroDetailSchema, MacroGlobalSettingsSchema } from '../gen/dax/macro/macro_pb.js'
@@ -121,6 +121,8 @@ const combosSection = (read: NonNullable<DebugRead['combos']>) => {
   ]
 }
 
+const slotNames = (names: readonly NamedSlot[] | null) => (names ? names.map(({ slot, name }) => `${slot} ${json(name)}`).join(', ') || 'none' : 'not listed')
+
 const appSection = (keyboard: ConnectedKeyboard, app: DebugAppState, unsaved: Settled<boolean>) => {
   // The part '' is the feature as a whole, which `markPending` marks when given no part.
   const pending = [...app.pending].map(([subsystem, parts]) => [subsystem, [...parts].filter(Boolean).join(', ')].filter(Boolean).join(': '))
@@ -131,8 +133,8 @@ const appSection = (keyboard: ConnectedKeyboard, app: DebugAppState, unsaved: Se
     `pending             ${pending.length > 0 ? pending.join('; ') : 'none'}`,
     `reconciled          ${yesNo(app.reconciled)}`,
     `saved keymap        ${keyboard.savedKeymap ? 'known' : 'unknown'}`,
-    `macro names         ${keyboard.macros ? keyboard.macros.map(({ slot, name }) => `${slot} ${json(name)}`).join(', ') || 'none' : 'not listed'}`,
-    `mode names          ${keyboard.modes.map(({ slot, name }) => `${slot} ${json(name)}`).join(', ') || 'none'}`,
+    `macro names         ${slotNames(keyboard.macros)}`,
+    `mode names          ${slotNames(keyboard.modes)}`,
     `error               ${app.error === null ? 'none' : `${json(app.error)}${app.readBack ? ' (read back only)' : ''}`}`,
   ]
 }
