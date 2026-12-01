@@ -492,6 +492,27 @@ describe('a macro from the firmware defaults', () => {
     expect(row('esc_lang2').textContent).toContain('0 steps')
   })
 
+  it('walks the rail with Up and Down past the row that makes a macro', async () => {
+    const user = await demoMacros()
+    const timing = () => within(screen.getByRole('navigation', { name: 'Macros' })).getByRole('button', { name: /Timing/ })
+    row('esc_lang2').focus()
+    await user.keyboard('{ArrowDown}')
+    expect(document.activeElement).toBe(timing())
+    expect(timing().getAttribute('aria-current')).toBe('true')
+    await user.keyboard('{ArrowUp}')
+    expect(document.activeElement).toBe(row('esc_lang2'))
+    expect(row('esc_lang2').getAttribute('aria-current')).toBe('true')
+  })
+
+  it('moves the kind of step with the arrow keys, as a radio group', async () => {
+    const user = await demoMacros()
+    await user.click(await screen.findByRole('button', { name: /^Step 2:/ }))
+    const group = screen.getByRole('radiogroup', { name: 'Kind of step' })
+    within(group).getByRole('radio', { name: 'Tap' }).focus()
+    await user.keyboard('{ArrowRight}')
+    await vi.waitFor(() => expect(within(screen.getByRole('radiogroup', { name: 'Kind of step' })).getByRole('radio', { name: 'Press' }).getAttribute('aria-checked')).toBe('true'))
+  })
+
   it('is marked once it is edited, until the edit is discarded', async () => {
     const user = await demoMacros()
     expect(row('esc_lang2').textContent).not.toContain('not saved yet')

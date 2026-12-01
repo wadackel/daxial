@@ -260,16 +260,24 @@ export function BindingsEditor({ values, behaviors, layers, names, tapOnly, disa
   const switched = (current: BindingValue, behaviorId: number): BindingValue => {
     if (current.behaviorId === behaviorId) return current
     const target = find(behaviorId)
-    const settled = target ? switchBinding(find(current.behaviorId), current, target, context) : { behaviorId, param1: 0, param2: 0 }
-    // A slot kept from the old behavior, or the first of the range, may hold no macro or mode: start on one that does.
+    const before = find(current.behaviorId)
+    const settled = target ? switchBinding(before, current, target, context) : { behaviorId, param1: 0, param2: 0 }
     if (target) {
+      const named = (behavior: GetBehaviorDetailsResponse | undefined, binding: BindingValue, matches: (descriptor: ParamDescriptor) => boolean) => {
+        const editors = behavior ? paramEditors(behavior, binding, context) : null
+        return (['param1', 'param2'] as const).some((slot) => editors?.[slot].kind === 'described' && editors[slot].descriptors.some(matches))
+      }
       const editors = paramEditors(target, settled, context)
       for (const slot of ['param1', 'param2'] as const) {
         const editor = editors[slot]
         for (const kind of NAMED_KINDS) {
-          const held: readonly NamedSlot[] = names?.[kind.key] ?? []
+          const held: readonly (NamedSlot & { alwaysOn?: boolean })[] = names?.[kind.key] ?? []
           const holds = editor.kind === 'described' && editor.descriptors.some(kind.matches)
-          if (holds && held.length > 0 && !held.some((each) => each.slot === settled[slot])) settled[slot] = held[0].slot
+          if (!holds || held.length === 0) continue
+          // A macro or mode the old binding named, and the keyboard still holds, stays chosen.
+          if (named(before, current, kind.matches) && held.some((each) => each.slot === settled[slot])) continue
+          // Otherwise the first of the range may hold nothing, or be a mode that is on everywhere anyway.
+          settled[slot] = (held.find((each) => !each.alwaysOn) ?? held[0]).slot
         }
       }
     }

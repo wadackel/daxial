@@ -23,7 +23,7 @@ import {
 } from '../subsystems/dax-pointer'
 import { type DaxSettingsApi, DaxSettingsError, DaxSettingsErrorCode } from '../subsystems/dax-settings'
 import { hasSensorSettings } from '../subsystems/dax-trackball'
-import { type LayerLabel, layerLabels } from './context'
+import { type Jump, type LayerLabel, layerLabels } from './context'
 import { ArrowIcon, TrackballIcon } from './icons'
 import { Body, EmptyNote, Inspector, LayerPicker, NumberField, PanelToggle, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, Segmented, SelectField, Switch, TextField } from './kit'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
@@ -38,6 +38,8 @@ interface Props {
   store: KeyboardStore
   busy: boolean
   revision: number
+  /** A mode to show, by slot, asked for from outside the screen. */
+  jump?: Jump
 }
 
 const APPLIES = 'Applies at once. Save keeps it after a restart.'
@@ -62,6 +64,12 @@ function conditionWords(mode: Mode, layers: LayerLabel[]): string {
     case 'called':
       return 'when called'
   }
+}
+
+/** A gesture is read after the mode in slot 0 only. A rename keeps the slot, so the mode is named as it is now, not as it comes. */
+function gestureOrder(modes: Mode[]): string {
+  const first = modes.find((mode) => mode.slot === 0)
+  return first ? `A gesture is read before any mode but ${first.name}, so it keeps its size.` : 'A gesture is read before any mode, so it keeps its size.'
 }
 
 /** An arrow from just behind the center to 18 units ahead of it, along a direction of any length. */
@@ -174,7 +182,7 @@ function NewMode(props: { modes: PointerModes; full: boolean; busy: boolean; onC
         </button>
       </div>
       <span id="new-mode-hint" className={problem ? 'err' : 'help'}>
-        {problem ?? 'It starts off unless a key calls it, at ×1, so making it changes nothing yet.'}
+        {problem ?? 'It starts off unless something calls it, at ×1, so making it changes nothing yet.'}
       </span>
     </form>
   )
@@ -182,13 +190,19 @@ function NewMode(props: { modes: PointerModes; full: boolean; busy: boolean; onC
 
 type View = { kind: 'mode'; slot: number } | { kind: 'mouse-layer' } | { kind: 'sensor' }
 
-export function TrackballTab({ keyboard, store, busy, revision }: Props) {
+export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data, write } = useDeviceData(store, revision, pointerModeList)
   const { data: callers } = useDeviceData(store, revision, loadCallers)
   const [view, setView] = useState<View | null>(null)
   // "On layers" chosen for a mode without a layer writes nothing until one is ticked. A Save or a
   // Discard, which brings a new revision, ends it, so the control shows what the keyboard holds again.
   const [choosingLayers, setChoosingLayers] = useState<{ slot: number; revision: number } | null>(null)
+  const [jumped, setJumped] = useState(0)
+  if (jump && jump.nonce !== jumped) {
+    setJumped(jump.nonce)
+    setView({ kind: 'mode', slot: jump.id })
+    setChoosingLayers(null)
+  }
   const focusRail = useFocusRailRow()
   const layers = layerLabels(keyboard)
 
@@ -270,7 +284,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
         ? 'It is always on.'
         : conditionOf(target) === 'layers'
           ? `It is on while ${layerNames(target.activeLayers, layers).join(' or ')} is active.`
-          : 'It is off unless a key calls it.'
+          : 'It is off unless something calls it.'
     const calls = [keys === '' ? '' : `Keys that call it: ${keys}.`, others.length === 0 ? '' : `${keys === '' ? 'Called' : 'Also called'} by ${others.join(', ')}.`].filter(Boolean).join(' ')
     if (!callers) return `${own} ${calls} Reading what else calls it…`.replace(/\s+/g, ' ')
     if (calls === '' && conditionOf(target) === 'called') return 'Nothing turns it on yet: no key calls it.'
@@ -278,12 +292,13 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
   }
   /** Why the mode cannot be deleted now, or '' when it can. */
   const stillCalled = (slot: number) => {
-    const { keys, others } = uses(slot)
+    const { keys, keyCount, others } = uses(slot)
     // Deleting frees the mode's number for the next one made, and whatever still called it would call that one.
     if (!callers) return 'Reading what calls this mode…'
     if (callers.unread.length) return `The keyboard would not list its ${callers.unread.join(' and ')}, so what calls this mode is not known. Open the screen again to retry.`
-    if (keys === '' && others.length === 0) return ''
-    return `${keys === '' ? '' : `Keys still call it (${keys}). `}${others.length === 0 ? '' : `Still called by ${others.join(', ')}. `}Give them something else first.`
+    if (keyCount === 0 && others.length === 0) return ''
+    const byKeys = keyCount === 0 ? '' : keyCount === 1 ? `A key still calls it (${keys}). ` : `Keys still call it (${keys}). `
+    return `${byKeys}${others.length === 0 ? '' : `Still called by ${others.join(', ')}. `}Give ${keyCount + others.length === 1 ? 'it' : 'them'} something else first.`
   }
 
   const total = data.modes.length + data.free.length
@@ -337,6 +352,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
                   label="Layer"
                   value={mouseLayer.layer}
                   options={layers.map((layer, position) => ({ value: position, label: layer.label }))}
+                  hint={mouseLayer.layer === 0 ? 'The first layer is always active, so switching to it changes nothing. Choose the layer for the mouse.' : undefined}
                   disabled={busy}
                   onChange={(value) => changeMouseLayer('layer', value)}
                 />
@@ -397,7 +413,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
                   <span className="mono text-[22px] font-semibold">{ratio(mode)}</span>
                   <DirectionPreview mode={mode} />
                 </div>
-                <p className="help">Every mode that is on applies, in this list's order: speeds multiply. A gesture is read before any mode but Pointer, so it keeps its size.</p>
+                <p className="help">Every mode that is on applies, in this list's order: speeds multiply. {gestureOrder(data.modes)}</p>
               </Section>
             </div>
             <div className="hstack mt-auto flex-wrap pt-2">

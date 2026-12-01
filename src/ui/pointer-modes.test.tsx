@@ -40,19 +40,129 @@ describe('pointer modes', () => {
     await user.click(screen.getByRole('tab', { name: 'Keymap' }))
     await user.click(key('Key 1: Q'))
     await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Hold Pointer Mode')
-    // It starts on the first mode there is, as a macro behavior starts on a macro.
-    await keys().findByRole('button', { name: 'Key 1: Pointer, Hold mode' })
-    expect((screen.getByRole('combobox', { name: 'Mode' }) as HTMLSelectElement).selectedOptions[0].textContent).toBe('Pointer')
+    // It starts on the first mode that is not always on: Pointer is, so calling it would change nothing.
+    await keys().findByRole('button', { name: 'Key 1: Scroll, Hold mode' })
+    expect((screen.getByRole('combobox', { name: 'Mode' }) as HTMLSelectElement).selectedOptions[0].textContent).toBe('Scroll')
     await user.selectOptions(screen.getByRole('combobox', { name: 'Mode' }), 'Precision')
+    await keys().findByRole('button', { name: 'Key 1: Precision, Hold mode' })
+    // Another mode behavior keeps the mode the key calls.
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Toggle Pointer Mode')
+    await keys().findByRole('button', { name: 'Key 1: Precision, Toggle mode' })
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Hold Pointer Mode')
     await keys().findByRole('button', { name: 'Key 1: Precision, Hold mode' })
 
     // A mode a key calls shows that key, and cannot be deleted: its number would go to the next mode made.
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
     await user.click(await rail().findByRole('button', { name: /^Precision/ }))
     const shown = within(await screen.findByRole('main', { name: 'Mode Precision' }))
-    await shown.findByText(/Keys that call it: 1 on /)
+    await shown.findByText('It is off unless something calls it. Keys that call it: 1 on Layer 0.')
     expect(shown.getByRole('button', { name: 'Delete' })).toHaveProperty('disabled', true)
-    expect(shown.getByText(/Keys still call it/)).toBeDefined()
+    expect(shown.getByText('A key still calls it (1 on Layer 0). Give it something else first.')).toBeDefined()
+
+    // With a second key, the reason speaks of both.
+    await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+    await user.click(key('Key 2: W'))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Hold Pointer Mode')
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Mode' }), 'Precision')
+    await keys().findByRole('button', { name: 'Key 2: Precision, Hold mode' })
+    await user.click(screen.getByRole('tab', { name: 'Trackball' }))
+    await user.click(await rail().findByRole('button', { name: /^Precision/ }))
+    expect(await within(await screen.findByRole('main', { name: 'Mode Precision' })).findByText('Keys still call it (2 on Layer 0). Give them something else first.')).toBeDefined()
+  })
+
+  it('starts a mode call on the first mode when every mode is always on', async () => {
+    const user = await connect('Trackball')
+    await user.click(await rail().findByRole('button', { name: /^Scroll/ }))
+    await user.click(within(screen.getByRole('region', { name: 'Scroll' })).getByRole('radio', { name: 'Always' }))
+    await vi.waitFor(() => expect(rail().getByRole('button', { name: /^Scroll/ }).textContent).toMatch(/always on$/))
+
+    await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+    await user.click(key('Key 1: Q'))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Toggle Pointer Mode')
+    expect(await keys().findByRole('button', { name: 'Key 1: Pointer, Toggle mode' })).toBeDefined()
+  })
+
+  it('lists the modes in the commands and goes to one, by the name it has now', async () => {
+    const user = await connect('Keymap')
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'pointer mode')
+    const options = within(screen.getByRole('listbox', { name: 'Matching commands' })).getAllByRole('option').map((option) => option.textContent)
+    expect(options).toEqual(['PointerPointer mode', 'ScrollPointer mode'])
+    await user.keyboard('{ArrowDown}{Enter}')
+    expect(screen.getByRole('tab', { name: 'Trackball' }).getAttribute('aria-selected')).toBe('true')
+    expect(await screen.findByRole('main', { name: 'Mode Scroll' })).toBeDefined()
+    expect(rail().getByRole('button', { name: /^Scroll/ }).getAttribute('aria-current')).toBe('true')
+  })
+
+  it('names the mode a gesture is read after by the name it has now', async () => {
+    const user = await connect('Trackball')
+    const main = await screen.findByRole('main', { name: 'Mode Pointer' })
+    expect(within(main).getByText(/A gesture is read before any mode but Pointer, so it keeps its size\./)).toBeDefined()
+    const field = within(main).getByRole('textbox', { name: 'Name' })
+    await user.clear(field)
+    await user.type(field, 'Temp{Enter}')
+    const renamed = await screen.findByRole('main', { name: 'Mode Temp' })
+    expect(within(renamed).getByText(/A gesture is read before any mode but Temp, so it keeps its size\./)).toBeDefined()
+    await user.click(rail().getByRole('button', { name: /^Scroll/ }))
+    expect(within(await screen.findByRole('main', { name: 'Mode Scroll' })).getByText(/before any mode but Temp,/)).toBeDefined()
+  })
+
+  it('walks the rail with Up and Down past the row that makes a mode', async () => {
+    const user = await connect('Trackball')
+    await user.click(await rail().findByRole('button', { name: /^Scroll/ }))
+    await user.keyboard('{ArrowDown}')
+    expect(document.activeElement).toBe(rail().getByRole('button', { name: /^Mouse layer/ }))
+    expect(rail().getByRole('button', { name: /^Mouse layer/ }).getAttribute('aria-current')).toBe('true')
+    await user.keyboard('{ArrowUp}')
+    expect(document.activeElement).toBe(rail().getByRole('button', { name: /^Scroll/ }))
+    expect(rail().getByRole('button', { name: /^Scroll/ }).getAttribute('aria-current')).toBe('true')
+    // Tab still reaches it, and Down from it goes on to the next row that selects.
+    await user.tab()
+    expect(document.activeElement).toBe(rail().getByRole('button', { name: '+ New mode' }))
+    await user.keyboard('{ArrowDown}')
+    expect(rail().getByRole('button', { name: /^Mouse layer/ }).getAttribute('aria-current')).toBe('true')
+  })
+
+  it('moves the choice of When it is on with the arrow keys, as a radio group', async () => {
+    const user = await connect('Trackball')
+    await user.click(await rail().findByRole('button', { name: /^Scroll/ }))
+    const group = within(screen.getByRole('region', { name: 'Scroll' })).getByRole('radiogroup', { name: 'By itself' })
+    const radio = (name: string) => within(group).getByRole('radio', { name })
+    // One Tab stop: the choice.
+    expect(['Always', 'On layers', 'When called'].map((name) => radio(name).tabIndex)).toEqual([-1, 0, -1])
+    radio('On layers').focus()
+    await user.keyboard('{ArrowRight}')
+    await vi.waitFor(() => expect(rail().getByRole('button', { name: /^Scroll/ }).textContent).toMatch(/when called$/))
+    expect(radio('When called').getAttribute('aria-checked')).toBe('true')
+    await vi.waitFor(() => expect(document.activeElement).toBe(radio('When called')))
+    // It wraps around, Left goes back.
+    await user.keyboard('{ArrowRight}')
+    await vi.waitFor(() => expect(rail().getByRole('button', { name: /^Scroll/ }).textContent).toMatch(/always on$/))
+    await vi.waitFor(() => expect(document.activeElement).toBe(radio('Always')))
+    await user.keyboard('{ArrowLeft}')
+    await vi.waitFor(() => expect(rail().getByRole('button', { name: /^Scroll/ }).textContent).toMatch(/when called$/))
+  })
+
+  it('says the first layer switches nothing while the mouse layer is on it', async () => {
+    const user = await connect('Trackball')
+    await user.click(await rail().findByRole('button', { name: /^Mouse layer/ }))
+    const main = within(screen.getByRole('main', { name: 'Mouse layer' }))
+    await user.click(main.getByRole('checkbox', { name: 'Switch to a layer while the ball moves' }))
+    const layer = await main.findByRole('combobox', { name: 'Layer' })
+    const hint = 'The first layer is always active, so switching to it changes nothing. Choose the layer for the mouse.'
+    expect(layer.getAttribute('aria-describedby') && document.getElementById(layer.getAttribute('aria-describedby')!)?.textContent).toBe(hint)
+    await user.selectOptions(layer, 'Layer 1')
+    await vi.waitFor(() => expect(main.queryByText(hint)).toBeNull())
+    expect(layer.hasAttribute('aria-describedby')).toBe(false)
+  })
+
+  it('shows a mode call in the encoder table with an icon, as the other turns', async () => {
+    const user = await connect('Encoders')
+    const cell = () => screen.getByRole('button', { name: /^Left encoder, Layer 3, Clockwise/ })
+    await user.click(await screen.findByRole('button', { name: /^Left encoder, Layer 3, Clockwise/ }))
+    await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Toggle Pointer Mode')
+    await vi.waitFor(() => expect(cell().getAttribute('aria-label')).toMatch(/Toggle mode/))
+    expect(cell().querySelector('svg')).not.toBeNull()
   })
 
   it('deletes a mode nothing calls, and Discard brings it back', async () => {
@@ -135,8 +245,8 @@ describe('pointer modes', () => {
 
   describe('when it is on', () => {
     const inspector = (name: string) => within(screen.getByRole('region', { name }))
-    const byItself = (name: string) => within(inspector(name).getByRole('group', { name: 'By itself' }))
-    const shown = (name: string) => byItself(name).getAllByRole('button').find((button) => button.getAttribute('aria-pressed') === 'true')?.textContent
+    const byItself = (name: string) => within(inspector(name).getByRole('radiogroup', { name: 'By itself' }))
+    const shown = (name: string) => byItself(name).getAllByRole('radio').find((radio) => radio.getAttribute('aria-checked') === 'true')?.textContent
     const railText = (name: string) => rail().getByRole('button', { name: new RegExp(`^${name}`) }).textContent
 
     async function savedMode(user: ReturnType<typeof userEvent.setup>, name: string) {
@@ -149,7 +259,7 @@ describe('pointer modes', () => {
     it('writes nothing when On layers is chosen for a mode without a layer, and Discard shows what the keyboard holds', async () => {
       const user = await connect('Trackball')
       await savedMode(user, 'Fine')
-      await user.click(byItself('Fine').getByRole('button', { name: 'On layers' }))
+      await user.click(byItself('Fine').getByRole('radio', { name: 'On layers' }))
       expect(shown('Fine')).toBe('On layers')
       expect(inspector('Fine').getByRole('group', { name: 'Layers' })).toBeDefined()
       expect(inspector('Fine').queryByText(/Until then it is on everywhere/)).toBeNull()
@@ -166,11 +276,11 @@ describe('pointer modes', () => {
     it('drops the half-chosen layers on Save and on selecting another mode', async () => {
       const user = await connect('Trackball')
       await savedMode(user, 'Fine')
-      await user.click(byItself('Fine').getByRole('button', { name: 'On layers' }))
+      await user.click(byItself('Fine').getByRole('radio', { name: 'On layers' }))
       await user.click(screen.getByRole('button', { name: 'Save' }))
       await vi.waitFor(() => expect(shown('Fine')).toBe('When called'))
 
-      await user.click(byItself('Fine').getByRole('button', { name: 'On layers' }))
+      await user.click(byItself('Fine').getByRole('radio', { name: 'On layers' }))
       await user.click(rail().getByRole('button', { name: /^Scroll/ }))
       await user.click(rail().getByRole('button', { name: /^Fine/ }))
       expect(shown('Fine')).toBe('When called')
@@ -179,7 +289,7 @@ describe('pointer modes', () => {
     it('writes the layer and the condition with the first layer ticked, and unticking the last shows Always however it was reached', async () => {
       const user = await connect('Trackball')
       await savedMode(user, 'Fine')
-      await user.click(byItself('Fine').getByRole('button', { name: 'On layers' }))
+      await user.click(byItself('Fine').getByRole('radio', { name: 'On layers' }))
       await user.click(inspector('Fine').getByRole('checkbox', { name: 'Layer 1' }))
       await vi.waitFor(() => expect(railText('Fine')).toBe('Fine×1 · on Layer 1'))
       expect(shown('Fine')).toBe('On layers')
@@ -215,7 +325,7 @@ describe('pointer modes', () => {
 
       refusing = true
       ownerRequests.length = 0
-      await user.click(byItself('Fine').getByRole('button', { name: 'On layers' }))
+      await user.click(byItself('Fine').getByRole('radio', { name: 'On layers' }))
       // Ticking a layer of a mode that is When called writes its layers, then turns When called off.
       await user.click(inspector('Fine').getByRole('checkbox', { name: 'Layer 1' }))
       await screen.findByText(/The keyboard refused that value/)
@@ -267,5 +377,15 @@ describe('pointer modes', () => {
     expect(screen.queryByRole('combobox', { name: 'Mode' })).toBeNull()
     expect((screen.getByRole('spinbutton', { name: /^Mode/ }) as HTMLInputElement).value).toBe('0')
     expect(screen.queryByText(/Nothing is called here yet/)).toBeNull()
+
+    // The commands list no mode while their names are not known, and still go to the screen.
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'trackball')
+    const options = within(screen.getByRole('listbox', { name: 'Matching commands' })).getAllByRole('option').map((option) => option.textContent)
+    expect(options).toEqual(['TrackballScreen'])
+    await user.clear(screen.getByRole('searchbox', { name: 'Search commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'pointer mode')
+    // Only the key set above matches, by its behavior.
+    expect(within(screen.getByRole('listbox', { name: 'Matching commands' })).queryAllByRole('option').map((option) => option.textContent)).toEqual(['0, Hold modeKey on Layer 0'])
   })
 })

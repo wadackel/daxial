@@ -49,6 +49,8 @@ const ARROWS: Record<GestureDirection, string> = { up: '↑', down: '↓', left:
 export interface SlotUses {
   /** Keys that name the slot, counted by layer: "2 on Base, 1 on Nav". Empty when none does. */
   keys: string
+  /** How many keys name the slot, on every layer. */
+  keyCount: number
   /** Combos, gestures, macros and encoder turns that name it, each as a few words. */
   others: string[]
 }
@@ -103,5 +105,5 @@ export function slotUses(params: {
       ),
     ),
   ]
-  return { keys: [...counts].map(([label, count]) => `${count} on ${label}`).join(', '), others: otherUses }
+  return { keys: [...counts].map(([label, count]) => `${count} on ${label}`).join(', '), keyCount: [...counts.values()].reduce((sum, count) => sum + count, 0), others: otherUses }
 }

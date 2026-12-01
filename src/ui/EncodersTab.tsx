@@ -2,12 +2,13 @@ import { useRef } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import { describeBinding, type DescribeContext, phraseOf } from '../keymap/describe'
 import { sensorLabel } from '../keymap/names'
+import { isModeSlot, paramEditors } from '../keymap/params'
 import { isTwoAxisBehavior, twoAxisKind } from '../keymap/two-axis'
 import { splitModifiers } from '../keys/keycodes'
 import { ENCODER_MAX_TAP_MS, type EncoderBinding, type EncoderTurn } from '../subsystems/dax-encoder'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
-import { BrightnessIcon, ClockwiseIcon, CounterclockwiseIcon, EncoderIcon, PointerIcon, VolumeIcon, WheelIcon } from './icons'
+import { BrightnessIcon, ClockwiseIcon, CounterclockwiseIcon, EncoderIcon, PointerIcon, TrackballIcon, VolumeIcon, WheelIcon } from './icons'
 import { Body, EmptyNote, Inspector, NumberField, ResetButton, ScreenHead } from './kit'
 
 interface Props {
@@ -33,11 +34,14 @@ const phrase = phraseOf
 const VOLUME = new Set([0x0c00e9, 0x0c00ea, 0x0c00e2, 0x07007f, 0x070080, 0x070081])
 const BRIGHTNESS = new Set([0x0c006f, 0x0c0070])
 
-/** A picture of what a turn does, where one helps: scrolling, the pointer, volume, brightness. */
+/** A picture of what a turn does, where one helps: scrolling, the pointer, a pointer mode, volume, brightness. */
 function turnIcon(binding: EncoderBinding, context: DescribeContext) {
-  const name = context.behaviors.get(binding.behaviorId)?.displayName ?? ''
+  const behavior = context.behaviors.get(binding.behaviorId)
+  const name = behavior?.displayName ?? ''
   const twoAxis = twoAxisKind(name)
   if (twoAxis) return twoAxis.label === 'Scroll' ? <WheelIcon size={14} className="shrink-0" /> : <PointerIcon size={14} className="shrink-0" />
+  const first = behavior && paramEditors(behavior, binding, { layerIds: context.layers.map((layer) => layer.id) }).param1
+  if (first?.kind === 'described' && first.descriptors.some(isModeSlot)) return <TrackballIcon size={14} className="shrink-0" />
   if (name !== 'Key Press') return null
   const { usage } = splitModifiers(binding.param1)
   if (VOLUME.has(usage)) return <VolumeIcon size={14} className="shrink-0" />

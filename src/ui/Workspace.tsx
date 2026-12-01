@@ -254,6 +254,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
         ? [{ id: `combo-${slot}`, group: 'Go to', label: cleanName(combo.name) || 'Unnamed', detail: `Combo · ${comboKeys(combo.keyPositions)}`, run: () => show('Combos', slot) }]
         : [],
     ),
+    ...((tabs.includes('Trackball') && keyboard.modes) || []).map((mode) => ({ id: `mode-${mode.slot}`, group: 'Go to', label: mode.name, detail: 'Pointer mode', run: () => show('Trackball', mode.slot) })),
     ...((tabs.includes('Macros') && keyboard.macros) || []).map((macro) => ({ id: `macro-${macro.slot}`, group: 'Go to', label: macro.name, detail: 'Macro', run: () => show('Macros', macro.slot) })),
     ...(tabs.includes('Gestures') ? namedSets : []).map((set) => ({ id: `set-${set.index}`, group: 'Go to', label: nodeLabel(set.name), detail: 'Gesture set', run: () => show('Gestures', set.index) })),
     ...(canSave
@@ -354,7 +355,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
         <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} clipboard={keyClipboard} onCopy={setKeyClipboard} onExport={() => openOverlay('export')} jump={jumpTo('Keymap')} />
       )}
       {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} selection={encoderTurn} onSelect={setEncoderTurn} />}
-      {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
+      {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Trackball')} />}
       {tab === 'Gestures' && <GesturesTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Gestures')} />}
       {tab === 'Combos' && <CombosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Combos')} />}
       {tab === 'Macros' && <MacrosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Macros')} />}

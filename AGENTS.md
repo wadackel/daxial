@@ -73,7 +73,8 @@ names it. Firmware, sensor, devicetree and hardware work is about that keyboard 
   a name another mode shows or the devicetree gives another mode; `nameProblem` says the same first.
   A mode is named, never numbered: the store keeps the names (`keyboard.modes`) from the shared read
   `pointerModeList`, as it keeps the macros', and a binding that calls one shows and chooses it by
-  name (`isModeSlot`). A keyboard that would not list its modes at connect (the read failed, or
+  name (`isModeSlot`). With each name it keeps whether the mode is always on, so a binding switched
+  to call a mode starts on the first that is not. A keyboard that would not list its modes at connect (the read failed, or
   answered a problem) is the macros' exception: `keyboard.modes` is null, the connect says why in
   the error banner, and a mode shows its number until the names arrive. An encoder turn or a gesture
   is offered only the toggle (`tapOnly` on `BindingEditor`).
@@ -221,8 +222,10 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   every panel that scrolls is `position: relative` (see `index.css`). After a change, check
   `document.documentElement.scrollHeight === innerHeight` with a long inspector open.
 - **Arrows work where there is a list or a grid**: Up and Down in a `Rail` select the neighbor,
+  passing over a row that opens a field rather than selects (`aria-expanded`, as "+ New mode"),
   and the encoder table moves by cell, Up and Down passing over a turn the keymap sets. On the
-  keymap they move across keys except while the focus is in the rail.
+  keymap they move across keys except while the focus is in the rail. A `Segmented` is a radio
+  group: one Tab stop, and the arrows move the choice.
 
 ## Verifying a change
 

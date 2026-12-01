@@ -302,6 +302,7 @@ export function SelectField<T extends string | number>(props: {
   label: string
   value: T
   options: { value: T; label: string }[]
+  hint?: string
   disabled?: boolean
   onChange: (value: T) => void
 }) {
@@ -316,6 +317,7 @@ export function SelectField<T extends string | number>(props: {
         id={id}
         value={props.value}
         disabled={props.disabled}
+        aria-describedby={props.hint ? `${id}-hint` : undefined}
         onChange={(event) => props.onChange((numeric ? Number(event.target.value) : event.target.value) as T)}
         className="control"
       >
@@ -325,6 +327,11 @@ export function SelectField<T extends string | number>(props: {
           </option>
         ))}
       </select>
+      {props.hint && (
+        <span id={`${id}-hint`} className="help">
+          {props.hint}
+        </span>
+      )}
     </div>
   )
 }
@@ -336,18 +343,36 @@ export function Segmented<T extends string>(props: {
   disabled?: boolean
   onChange: (value: T) => void
 }) {
+  const chosen = props.options.findIndex((option) => option.value === props.value)
   return (
     <div className="field">
       <span className="label">{props.label}</span>
-      <div className="seg" role="group" aria-label={props.label}>
-        {props.options.map((option) => (
+      {/* A radio group: one Tab stop, the choice, and the arrows move the choice with the focus. */}
+      <div
+        className="seg"
+        role="radiogroup"
+        aria-label={props.label}
+        onKeyDown={(event) => {
+          const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key]
+          const radios = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=radio]')]
+          const from = radios.indexOf(event.target as HTMLButtonElement)
+          if (by === undefined || from === -1) return
+          event.preventDefault()
+          const to = (from + by + radios.length) % radios.length
+          radios[to].focus()
+          props.onChange(props.options[to].value)
+        }}
+      >
+        {props.options.map((option, index) => (
           <button
             key={option.value}
             type="button"
-            aria-pressed={option.value === props.value}
+            role="radio"
+            aria-checked={index === chosen}
+            tabIndex={index === Math.max(0, chosen) ? 0 : -1}
             disabled={props.disabled}
             onClick={() => props.onChange(option.value)}
-            className={option.value === props.value ? 'on' : ''}
+            className={index === chosen ? 'on' : ''}
           >
             {option.label}
           </button>
@@ -679,14 +704,16 @@ export function Rail(props: { label: string; wide?: boolean; slim?: boolean; chi
         // Up and Down walk the list, and the selection follows the focus.
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
         if (!(event.target instanceof HTMLButtonElement) || !event.target.classList.contains('row')) return
+        // A row that opens something rather than selects, as "+ New mode", is passed over: Tab reaches it.
         const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button.row:not(:disabled)')]
-        const next = rows[rows.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1)]
+        const step = event.key === 'ArrowDown' ? 1 : -1
+        let at = rows.indexOf(event.target) + step
+        while (rows[at]?.hasAttribute('aria-expanded')) at += step
+        const next = rows[at]
         if (!next) return
         event.preventDefault()
         event.stopPropagation()
         next.focus()
-        // A row that opens something, rather than selects, waits for Enter.
-        if (next.hasAttribute('aria-expanded')) return
         walking.current = true
         next.click()
         walking.current = false

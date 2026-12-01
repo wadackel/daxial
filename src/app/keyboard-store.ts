@@ -7,6 +7,7 @@ import { type BindingEdit, type BindingValue, sameBinding } from '../keymap/para
 import { ClosedError } from '../rpc/client'
 import { ConnectCancelled, type Transport } from '../rpc/transport'
 import { DAX_ENCODER_IDENTIFIER, type EncoderBinding, type EncoderTurn, resetEncoderBinding, writeEncoderBinding } from '../subsystems/dax-encoder'
+import { conditionOf } from '../subsystems/dax-pointer'
 import type { DaxSettingsApi } from '../subsystems/dax-settings'
 import type { MacroList } from '../subsystems/dax-macro'
 import { answerOf, FEATURE_CHANGES, FEATURE_RELEASE, forgetReads, listenToSharedReads, macroList, pointerModeList, type SharedAnswers, type SharedRead, sharedReadsOf } from './features'
@@ -41,7 +42,10 @@ export interface NamedSlot {
   name: string
 }
 export type MacroName = NamedSlot
-export type ModeName = NamedSlot
+export interface ModeName extends NamedSlot {
+  /** On everywhere by itself, so a key that calls it changes nothing: a new call starts on another. */
+  alwaysOn: boolean
+}
 
 /** What a binding that names a slot shows: the macros and the pointer modes, by slot. */
 export type SlotNames = Pick<ConnectedKeyboard, 'macros' | 'modes'>
@@ -49,10 +53,17 @@ export type SlotNames = Pick<ConnectedKeyboard, 'macros' | 'modes'>
 const macroNames = (list: MacroList | undefined): MacroName[] => list?.macros.map(({ slot, name }) => ({ slot, name })) ?? []
 /** Null for a list that answered a problem: what the modes are called is then not known. */
 const modeNames = (list: Awaited<ReturnType<typeof pointerModeList>> | undefined): ModeName[] | null =>
-  !list ? [] : 'modes' in list ? list.modes.map(({ slot, name }) => ({ slot, name })) : null
+  !list ? [] : 'modes' in list ? list.modes.map((mode) => ({ slot: mode.slot, name: mode.name, alwaysOn: conditionOf(mode) === 'always' })) : null
 
 const sameNames = (a: readonly NamedSlot[] | null, b: readonly NamedSlot[] | null) =>
-  a === b || (a !== null && b !== null && a.length === b.length && a.every((each, index) => each.slot === b[index].slot && each.name === b[index].name))
+  a === b ||
+  (a !== null &&
+    b !== null &&
+    a.length === b.length &&
+    a.every((each, index) => {
+      const other: Record<string, unknown> = { ...b[index] }
+      return Object.entries(each).every(([key, value]) => other[key] === value)
+    }))
 
 /**
  * Every shared read the keyboard can answer, one at a time. A read that fails leaves the answer
