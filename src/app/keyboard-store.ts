@@ -2,6 +2,7 @@ import { clone, create } from '@bufbuild/protobuf'
 import { encoderSettingsApi, type KeyboardModel, loadEncoders, loadKeyboard } from '../device/model'
 import { DeviceSession } from '../device/session'
 import { BehaviorBindingSchema, type Keymap, KeymapSchema } from '../gen/keymap_pb.js'
+import { layerLabelsOf } from '../keymap/names'
 import { type BindingEdit, type BindingValue, sameBinding } from '../keymap/params'
 import { ClosedError } from '../rpc/client'
 import { ConnectCancelled, type Transport } from '../rpc/transport'
@@ -384,14 +385,16 @@ export class KeyboardStore {
   discardChanges(): Promise<void> {
     return this.run(async (session, keyboard) => {
       await session.studio.discardChanges()
-      const stuck: string[] = []
+      const stuckIds: number[] = []
       for (const layer of (await session.studio.getKeymap()).layers) {
         const saved = this.savedLayerNames.get(layer.id) ?? ''
         if (layer.name === saved) continue
-        if (saved === '') stuck.push(layer.name)
+        if (saved === '') stuckIds.push(layer.id)
         else await session.studio.setLayerName(layer.id, saved, keyboard.keymap.maxLayerNameLength)
       }
       const restored = await session.studio.getKeymap()
+      // By the labels the screens show, so two stuck layers named alike are told apart there too.
+      const stuck = layerLabelsOf(restored.layers).filter((layer) => stuckIds.includes(layer.id)).map((layer) => layer.label)
       await this.patchKeymap(session, restored)
       this.patchKeyboard({ savedKeymap: restored })
       // Every feature the keyboard has: edits left by an earlier visit are still on it, and the

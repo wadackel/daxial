@@ -157,7 +157,9 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
 - **Nothing the firmware spelled for itself is shown raw.** `humanize` turns `encoder_left` into
   words; key positions are shown as their legends; a number's unit sits inside its control.
 - **Layers are picked with `LayerPicker`**, by name. It works in layer positions, which is what
-  every bitmask in the firmware uses.
+  every bitmask in the firmware uses. A layer is shown by its label (`layerLabels` on a screen,
+  `layerLabelsOf` elsewhere), never its raw name: two layers can share a name (a rename here or in ZMK Studio allows it), and the label
+  then adds the position, "Dup (1)".
 - **Keyboard use**: screen shortcuts are window listeners that stand down while a text box has
   focus or a dialog is open, so they work when nothing has focus. A single letter or digit is a
   shortcut only under those conditions. Add a new shortcut to the list in `src/ui/shortcuts.ts` as

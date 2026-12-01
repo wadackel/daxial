@@ -1,14 +1,14 @@
 import type { ConnectedKeyboard } from '../app/keyboard-store'
 import { type DescribeContext, describeBinding } from '../keymap/describe'
+import { layerLabelsOf } from '../keymap/names'
 
 export interface LayerLabel {
   id: number
   label: string
 }
 
-/** Layers in the keyboard's display order. An unnamed layer is shown by its position. */
-export const layerLabels = (keyboard: ConnectedKeyboard): LayerLabel[] =>
-  keyboard.keymap.layers.map((layer, index) => ({ id: layer.id, label: layer.name || `Layer ${index}` }))
+/** Layers in the keyboard's display order, each by its label (`layerLabelsOf`). */
+export const layerLabels = (keyboard: ConnectedKeyboard): LayerLabel[] => layerLabelsOf(keyboard.keymap.layers)
 
 /** A request from outside a screen to show one of its items. A new `nonce` tells a new request from a re-render. */
 export interface Jump {

@@ -401,6 +401,14 @@ describe('KeyboardStore', () => {
     expect(store.getState().error).toContain('cannot clear a layer name')
   })
 
+  it('names first-time layer names that cannot be discarded as the screens show them', async () => {
+    const { store, keyboard } = await connected()
+    await store.setLayerName(keyboard().keymap.layers[1].id, 'Dup')
+    await store.setLayerName(keyboard().keymap.layers[2].id, 'Dup')
+    await store.discardChanges()
+    expect(store.getState().error).toContain('so Dup (1), Dup (2) stays until you save it')
+  })
+
   it('shows the name the keyboard has when the answer to a rename is lost', async () => {
     const inner = createFakeKeyboard(seed())
     // The fake follows the answer to a rename with a notification that there are unsaved changes.
