@@ -277,7 +277,7 @@ To check something that needs a hand on the keyboard (gesture recognition, drawi
 | `src/keys/keycodes.gen.json` | ZMK `keys.h`, evaluated by the C compiler | `pnpm exec tsx dev/generate-keycodes.ts <zmk checkout> src/keys/keycodes.gen.json` |
 | `fixtures/*.snapshot.json` | A connected keyboard | `pnpm snapshot <file>` |
 | `dist/readme/*.png` (the README's pictures, not committed) | The built app on the demo keyboard | `pnpm build && pnpm readme-images` |
-| `mise.lock` | The tools in `mise.toml`, with their checksums for linux-x64 (CI) and macos-arm64 | `mise install` after changing `mise.toml`; CI installs with `--locked` and fails on a missing entry |
+| `mise.lock` | The tools in `mise.toml`, with their checksums for linux-x64 (CI) and macos-arm64 | `mise install` after changing `mise.toml`; CI installs with `--locked` and fails on a missing entry. Never `mise lock --upgrade`: CI's mise is at least 7 days old and may not read a newer lockfile format |
 
 CI renders the README's pictures on every change and publishes them to GitHub Pages with the app,
 where the README links them. When a screen no longer reaches the state a picture shows (the key, the
