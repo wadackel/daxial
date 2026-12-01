@@ -188,11 +188,13 @@ export async function resetMouseLayer(api: DaxSettingsApi): Promise<void> {
   for (const setting of written) await api.reset(DAX_POINTER_IDENTIFIER, setting.key, setting.slot)
 }
 
-/** Why a name cannot be given to the mode in `slot` (null for a new one), or null when the keyboard will take it. */
+/**
+ * Why a name, as it will be written, cannot be given to the mode in `slot` (null for a new one): it
+ * is empty, or another mode has it. Its length (MODE_NAME_BYTES) is the name field's to check, as
+ * every name field checks its own.
+ */
 export function nameProblem(name: string, slot: number | null, { modes, reserved }: Pick<PointerModes, 'modes' | 'reserved'>): string | null {
-  if (name.trim() === '') return 'Give the mode a name.'
-  if (new TextEncoder().encode(name).length > MODE_NAME_BYTES) return `A name takes at most ${MODE_NAME_BYTES} bytes.`
-  if (name.includes('\0')) return 'A name cannot hold a NUL character.'
+  if (name === '') return 'Give the mode a name.'
   // The keyboard keeps each name the devicetree gives for its own mode, so a reset never repeats one.
   const others = [...modes.filter((mode) => mode.slot !== slot), ...reserved.filter((given) => given.slot !== slot)]
   if (others.some((other) => other.name === name)) return 'Another mode has that name, or the firmware gives it to another mode.'

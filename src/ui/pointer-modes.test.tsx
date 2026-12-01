@@ -78,6 +78,45 @@ describe('pointer modes', () => {
     expect(screen.getByRole('button', { name: 'Create' })).toHaveProperty('disabled', true)
   })
 
+  it('checks and writes a name as every name field does: cleaned, and too long in its words', async () => {
+    const user = await connect('Trackball')
+    await rail().findByRole('button', { name: /^Pointer/ })
+    await createMode(user, 'Dup')
+    await user.click(rail().getByRole('button', { name: '+ New mode' }))
+    const name = screen.getByRole('textbox', { name: 'New mode' })
+    const hint = () => document.getElementById('new-mode-hint')?.textContent
+    const tries: [string, string | undefined][] = [
+      ['Dup ', 'Another mode has that name, or the firmware gives it to another mode.'],
+      ['\u200B', 'Give the mode a name.'],
+      ['x'.repeat(25), 'Too long: at most 24 characters.'],
+    ]
+    for (const [typed, problem] of tries) {
+      await user.clear(name)
+      await user.type(name, typed)
+      expect([typed, name.getAttribute('aria-invalid'), hint()]).toEqual([typed, 'true', problem])
+      expect(screen.getByRole('button', { name: 'Create' })).toHaveProperty('disabled', true)
+    }
+
+    // Typed with a combining accent and a control character, the name is written as one letter without it.
+    await user.clear(name)
+    await user.type(name, ' Cafe\u0301\u0001 {Enter}')
+    await screen.findByRole('main', { name: 'Mode Café' })
+    await user.click(rail().getByRole('button', { name: '+ New mode' }))
+    await user.type(screen.getByRole('textbox', { name: 'New mode' }), 'Caf\u00E9')
+    expect(document.getElementById('new-mode-hint')?.textContent).toBe('Another mode has that name, or the firmware gives it to another mode.')
+    await user.keyboard('{Escape}')
+
+    // A rename writes the cleaned name too, and refuses one that is another mode's once cleaned.
+    const field = within(screen.getByRole('main', { name: 'Mode Café' })).getByRole('textbox', { name: 'Name' })
+    await user.clear(field)
+    await user.type(field, '\u200BDup\u200B')
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    await user.clear(field)
+    await user.type(field, ' Fine{Enter}')
+    await screen.findByRole('main', { name: 'Mode Fine' })
+    expect(rail().getByRole('button', { name: /^Fine/ }).textContent).toBe('Fine×1 · when called')
+  })
+
   it('lets an encoder turn toggle a mode, never hold one', async () => {
     const user = await connect('Encoders')
     await user.click(await screen.findByRole('button', { name: /^Left encoder, Layer 3, Clockwise/ }))

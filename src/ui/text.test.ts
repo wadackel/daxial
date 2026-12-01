@@ -15,6 +15,13 @@ describe('cleanName', () => {
     expect(cleanName('‍macro‌')).toBe('macro')
   })
 
+  it('removes control characters, which no field shows', () => {
+    expect(cleanName('a\u0001b')).toBe('ab')
+    expect(cleanName('mac\0ro\u007F')).toBe('macro')
+    expect(cleanName('Fast\tmode\n')).toBe('Fastmode')
+    expect(cleanName('\u0001\u0085')).toBe('')
+  })
+
   it('writes a letter the same way however it was typed', () => {
     const composed = 'café'
     const decomposed = 'café'

@@ -11,6 +11,7 @@ import {
   type ModeSetting,
   type ModeSettings,
   type MouseLayerSetting,
+  MODE_NAME_BYTES,
   type MouseLayerSettings,
   nameMode,
   nameProblem,
@@ -27,6 +28,7 @@ import { ArrowIcon, TrackballIcon } from './icons'
 import { Body, EmptyNote, Inspector, LayerPicker, NumberField, PanelToggle, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, Segmented, SelectField, Switch, TextField } from './kit'
 import { SensorSettings } from './SensorSettings'
 import { loadOtherBindings, slotUses } from './slot-users'
+import { cleanName, tooLongFor } from './text'
 import { SENSOR_MOVE, sentAs } from './trackball-preview'
 import { useDeviceData } from './use-device-data'
 
@@ -102,6 +104,15 @@ function DirectionPreview({ mode }: { mode: ModeSettings }) {
   )
 }
 
+/**
+ * Why a typed name cannot be given to the mode in `slot` (null for a new one), checked as `cleanName`
+ * writes it. The other names are cleaned too, so one written before names were cleaned still counts.
+ */
+function modeNameProblem(typed: string, slot: number | null, { modes, reserved }: PointerModes) {
+  const cleaned = <T extends { name: string }>(each: T) => ({ ...each, name: cleanName(each.name) })
+  return tooLongFor(MODE_NAME_BYTES)(typed) ?? nameProblem(cleanName(typed), slot, { modes: modes.map(cleaned), reserved: reserved.map(cleaned) })
+}
+
 /** A mode needs its name first, so the row opens a field, as New macro does. */
 function NewMode(props: { modes: PointerModes; full: boolean; busy: boolean; onCreate: (name: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(false)
@@ -114,7 +125,7 @@ function NewMode(props: { modes: PointerModes; full: boolean; busy: boolean; onC
     closed.current = false
     opener.current?.focus()
   }, [open])
-  const problem = name === '' ? null : nameProblem(name, null, props.modes)
+  const problem = name === '' ? null : modeNameProblem(name, null, props.modes)
   if (props.full) return <span className="help px-3 pt-2">The keyboard holds no more modes. Delete one to make room.</span>
   if (!open) {
     return (
@@ -129,7 +140,7 @@ function NewMode(props: { modes: PointerModes; full: boolean; busy: boolean; onC
       onSubmit={(event) => {
         event.preventDefault()
         if (name === '' || problem) return
-        void props.onCreate(name).then((created) => {
+        void props.onCreate(cleanName(name)).then((created) => {
           if (!created) return
           setName('')
           setOpen(false)
@@ -370,9 +381,10 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
                 value={mode.name}
                 disabled={busy}
                 hint={`${APPLIES} Whatever calls the mode keeps calling it.`}
-                check={(typed) => nameProblem(typed, mode.slot, data)}
+                check={(typed) => modeNameProblem(typed, mode.slot, data)}
                 onCommit={(typed) => {
-                  if (typed !== mode.name) void run((settings) => nameMode(settings, mode.slot, typed))
+                  const name = cleanName(typed)
+                  if (name !== mode.name) void run((settings) => nameMode(settings, mode.slot, name))
                 }}
               />
               <Section title="What turns it on">

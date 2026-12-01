@@ -59,7 +59,6 @@ describe('the pointer modes', () => {
     expect(nameProblem('Pointer', 3, listed)).not.toBeNull()
     expect(nameProblem('Pointer', 0, listed)).toBeNull()
     expect(nameProblem('Precision', 2, listed)).toBeNull()
-    expect(nameProblem('x'.repeat(25), 3, listed)).not.toBeNull()
     expect(nameProblem('', 3, listed)).not.toBeNull()
   })
 
