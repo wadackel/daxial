@@ -3,8 +3,8 @@ import type userEvent from '@testing-library/user-event'
 import { expect, vi } from 'vitest'
 
 /**
- * Creates a macro from the open New macro field and waits until its row has the focus. The row takes it a
- * frame after the macro appears, so typing before that would lose the focus halfway through the text.
+ * Creates a macro from the open New macro field and waits until its row has the focus. The row takes it
+ * after the macro appears, so typing before that would lose the focus halfway through the text.
  */
 export async function createMacro(user: ReturnType<typeof userEvent.setup>, name: string) {
   await user.type(await screen.findByRole('textbox', { name: 'New macro' }), `${name}{Enter}`)

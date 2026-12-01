@@ -22,6 +22,7 @@ import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
 import { ClockIcon, GripIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
 import { Body, EmptyNote, Inspector, NumberField, PanelToggle, Rail, RailGroup, RailItem, type Removed, ResetButton, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
+import { rowAfterDelete, useFocusRailRow } from './rail-focus'
 import { dropIndex, movedIndex } from './reorder'
 import { walkItems } from './walk'
 import { cleanName, tooLongFor } from './text'
@@ -252,6 +253,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const [timing, setTiming] = useState(false)
   const [removed, setRemoved] = useState<Removed | null>(null)
   const [jumped, setJumped] = useState(0)
+  const focusRail = useFocusRailRow()
   if (jump && jump.nonce !== jumped) {
     setJumped(jump.nonce)
     setSelected(jump.id)
@@ -346,8 +348,6 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
     })
   }
   const edit = (change: (macros: DaxMacroApi) => Promise<void>) => void run(change)
-  const focusRail = () =>
-    requestAnimationFrame(() => (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus())
 
   const uses = (macroSlot: number) => slotUses({ keyboard, layers, others, macros: details, matches: isMacroSlot, slot: macroSlot, exceptMacro: macroSlot })
   const places = (macroSlot: number) => uses(macroSlot).keys
@@ -639,13 +639,14 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
                     type="button"
                     className="btn"
                     disabled={busy || stillPlayed(macro.slot) !== ''}
-                    onClick={() =>
+                    onClick={() => {
+                      const next = rowAfterDelete(list.macros, list.macros.indexOf(macro.summary))
                       void run((macros) => macros.deleteMacro(macro.slot).then(() => true)).then((done) => {
                         if (done === undefined) return
-                        select(null)
+                        select(next?.slot ?? null)
                         focusRail()
                       })
-                    }
+                    }}
                   >
                     Delete
                   </button>

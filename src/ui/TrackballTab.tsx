@@ -26,6 +26,7 @@ import { hasSensorSettings } from '../subsystems/dax-trackball'
 import { type LayerLabel, layerLabels } from './context'
 import { ArrowIcon, TrackballIcon } from './icons'
 import { Body, EmptyNote, Inspector, LayerPicker, NumberField, PanelToggle, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, Segmented, SelectField, Switch, TextField } from './kit'
+import { rowAfterDelete, useFocusRailRow } from './rail-focus'
 import { SensorSettings } from './SensorSettings'
 import { loadOtherBindings, slotUses } from './slot-users'
 import { cleanName, tooLongFor } from './text'
@@ -188,6 +189,7 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
   // "On layers" chosen for a mode without a layer writes nothing until one is ticked. A Save or a
   // Discard, which brings a new revision, ends it, so the control shows what the keyboard holds again.
   const [choosingLayers, setChoosingLayers] = useState<{ slot: number; revision: number } | null>(null)
+  const focusRail = useFocusRailRow()
   const layers = layerLabels(keyboard)
 
   if (!data || !('modes' in data)) {
@@ -215,8 +217,6 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
     setChoosingLayers(null)
   }
   const choosing = (slot: number) => choosingLayers?.slot === slot && choosingLayers.revision === revision
-  const focusRail = () =>
-    requestAnimationFrame(() => (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus())
 
   /**
    * Every change, making, renaming and deleting a mode included, stays in RAM until the shared Save.
@@ -305,8 +305,10 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
             onCreate={async (name) => {
               const slot = data.free[0]
               const done = await run((settings) => nameMode(settings, slot, name))
-              if (done) select({ kind: 'mode', slot })
-              return done === true
+              if (!done) return false
+              select({ kind: 'mode', slot })
+              focusRail()
+              return true
             }}
           />
         </RailGroup>
@@ -418,13 +420,14 @@ export function TrackballTab({ keyboard, store, busy, revision }: Props) {
                     type="button"
                     className="btn"
                     disabled={busy || stillCalled(mode.slot) !== ''}
-                    onClick={() =>
+                    onClick={() => {
+                      const next = rowAfterDelete(data.modes, data.modes.indexOf(mode))
                       void run((settings) => resetMode(settings, mode.slot)).then((done) => {
                         if (!done) return
-                        select(null)
+                        select(next ? { kind: 'mode', slot: next.slot } : null)
                         focusRail()
                       })
-                    }
+                    }}
                   >
                     Delete
                   </button>

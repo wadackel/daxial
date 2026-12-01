@@ -19,6 +19,7 @@ import { neighborKey } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { ArrowIcon, ClockIcon } from './icons'
 import { Body, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
+import { rowAfterDelete, useFocusRailRow } from './rail-focus'
 import { cleanName, fitBytes, tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
 
@@ -30,10 +31,6 @@ interface Props {
   /** The slot of the combo to show. */
   jump?: Jump
 }
-
-/** After something is deleted or reset its button is gone; the focus goes to what the list now shows. */
-const focusSelected = () =>
-  requestAnimationFrame(() => (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus())
 
 const SOURCE_TEXT: Record<ComboSource, string> = {
   [ComboSource.EMPTY]: 'New combo · not added yet',
@@ -130,6 +127,8 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   // here, off the keyboard, until there are enough again.
   const [loose, setLoose] = useState<{ slot: number; revision: number; keyPositions: number[] } | null>(null)
   const [jumped, setJumped] = useState(0)
+  // After something is deleted, reset or added its button is gone; the focus goes to what the list now shows.
+  const focusSelected = useFocusRailRow()
   if (jump && jump.nonce !== jumped) {
     setJumped(jump.nonce)
     setSelected(jump.id)
@@ -184,6 +183,21 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   const reset = () => {
     setLoose(null)
     return write((combos) => combos.resetCombo(slot)).then(focusSelected)
+  }
+  /** Deleting empties the slot; the next combo in the list, or the one before the last, is selected in its place. */
+  const remove = () => {
+    const rows = slots.flatMap((each, index) => (each && !isEmptyCombo(each) ? [index] : []))
+    const next = rowAfterDelete(rows, rows.indexOf(slot))
+    setLoose(null)
+    void writeToKeyboard(async (session) => {
+      await api(session).resetCombo(slot)
+      store.markPending(RUNTIME_COMBO_IDENTIFIER)
+      return true
+    }).then((done) => {
+      if (!done) return
+      if (next !== undefined) select(next)
+      focusSelected()
+    })
   }
   /**
    * A combo on the keyboard changes from what the keyboard holds when the write runs, not from what
@@ -431,7 +445,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                       <ResetButton disabled={busy} onReset={reset} />
                     )}
                     {source === ComboSource.RUNTIME && (
-                      <button type="button" className="btn" disabled={busy} onClick={() => void reset()}>
+                      <button type="button" className="btn" disabled={busy} onClick={remove}>
                         Delete
                       </button>
                     )}

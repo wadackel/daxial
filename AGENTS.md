@@ -177,6 +177,11 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   screen that knows a better place, as after a delete, moves the focus before the keeper's frame:
   at once, in an effect, or in an animation frame asked for in its event handler. A frame asked
   for later must focus without checking where the focus is.
+- **After a Delete, the rail selects the next row**, or the previous one when the deleted row was
+  the last, and the focus goes to that row; after making something (a mode, a macro, a combo), the
+  focus goes to its row. Every screen with Delete does this, with `rowAfterDelete` and
+  `useFocusRailRow` from `src/ui/rail-focus.ts`. A rail a narrow window hides gives the focus to
+  its button, or to the inspector while that is laid over the button (`reachable`).
 - **A key is marked unsaved when it differs from `savedKeymap`**, the keymap as last known saved.
   While that is null no key is marked: the keyboard only says whether anything is unsaved.
 - **Two sentences say when a change lasts**, word for word, wherever a screen says it: "Applies at
