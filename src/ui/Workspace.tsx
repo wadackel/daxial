@@ -21,6 +21,7 @@ import { KeymapTab } from './KeymapTab'
 import { reveal, takesText } from './drawer-focus'
 import { Kbd } from './kit'
 import { MacrosTab } from './MacrosTab'
+import { DebugTextDialog } from './DebugTextDialog'
 import { ExportDialog } from './ExportDialog'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { cleanName } from './text'
@@ -47,7 +48,7 @@ const SCREENS = [
   { name: 'Macros', subsystem: DAX_MACRO_IDENTIFIER, Icon: MacroIcon },
 ] as const
 type Tab = (typeof SCREENS)[number]['name']
-type Overlay = 'commands' | 'shortcuts' | 'export' | 'leaving' | null
+type Overlay = 'commands' | 'shortcuts' | 'export' | 'debug' | 'leaving' | null
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
@@ -264,6 +265,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
         ]
       : []),
     { id: 'export', group: 'Do', label: 'Export keymap image', detail: 'Every layer as one PNG', run: () => openOverlay('export') },
+    { id: 'debug', group: 'Do', label: 'Export debug text', detail: 'Every setting the keyboard holds, to paste into an issue', run: () => openOverlay('debug') },
     { id: 'shortcuts', group: 'Do', label: 'Keyboard shortcuts', shortcut: '?', run: () => openOverlay('shortcuts') },
     { id: 'disconnect', group: 'Do', label: 'Disconnect', run: disconnect },
     ...(overlay === 'commands' ? keyCommands() : []),
@@ -366,6 +368,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       {overlay === 'commands' && <CommandPalette commands={commands} onClose={() => setOverlay(null)} />}
       {overlay === 'shortcuts' && <ShortcutsDialog onClose={() => setOverlay(null)} />}
       {overlay === 'export' && <ExportDialog keyboard={keyboard} onClose={() => setOverlay(null)} />}
+      {overlay === 'debug' && <DebugTextDialog keyboard={keyboard} store={store} revision={revision} onClose={() => setOverlay(null)} />}
       {overlay === 'leaving' && (
         <div className="scrim !fixed z-50" onMouseDown={(event) => event.target === event.currentTarget && setOverlay(null)}>
           <div className="dialog !w-[520px]" role="alertdialog" aria-modal="true" aria-label="Unsaved changes">
