@@ -3,6 +3,7 @@ import { comboApi, encoderApi, FEATURE_CHANGES, FEATURE_RELEASE, gestureApi, mac
 import { type KeyboardModel, loadKeyboard } from '../src/device/model'
 import { DeviceSession } from '../src/device/session'
 import { type DeviceSnapshot, fromSnapshot, readFeatures } from '../src/device/snapshot'
+import { readHeldSettings, settingsFileOf } from '../src/app/settings-file'
 import { StudioRequestError } from '../src/rpc/studio'
 import type { Transport } from '../src/rpc/transport'
 import { DAX_GESTURE_IDENTIFIER, encodeGesture, type Gesture, type GestureDirection } from '../src/subsystems/dax-gesture'
@@ -724,6 +725,18 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         expect(moduleForm(features.settings ?? [], layerCount()), `the dax settings ${snapshot.identity.name} records`).toEqual(
           moduleForm(recorded, seed.keymap.layers.length + seed.keymap.availableLayers),
         )
+      }
+    })
+
+    it('names every binding it holds by a behavior name no other behavior has, so a settings file can be made', async () => {
+      const made = settingsFileOf(await readHeldSettings(session), { name: session.identity.name, behaviors: model.behaviors })
+      expect('problems' in made ? made.problems : []).toEqual([])
+      if (!('file' in made)) return
+      expect(made.file.layers.map((layer) => layer.id)).toEqual(model.keymap.layers.map((layer) => layer.id))
+      // Every owner the keyboard carries is in the file: a missing one would be left as it is by an import.
+      const owners = (made.file.settings ?? []).map(({ owner }) => owner)
+      for (const owner of [DAX_TRACKBALL_IDENTIFIER, DAX_POINTER_IDENTIFIER, DAX_ENCODER_IDENTIFIER, DAX_GESTURE_IDENTIFIER]) {
+        expect(owners.includes(owner), owner).toBe(session.subsystemIndex(owner) !== null && session.subsystem(DAX_SETTINGS_IDENTIFIER) !== null)
       }
     })
 

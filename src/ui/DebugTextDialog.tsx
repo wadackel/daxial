@@ -2,11 +2,10 @@ import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { readForDebug } from '../app/debug-read'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import { debugText } from './debug-text'
+import { download as save, fileNameFor } from './download'
 import { Kbd } from './kit'
 import { useDeviceData } from './use-device-data'
 
-const fileName = (name: string, at: Date) =>
-  `${name.trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'keyboard'}-debug-${at.toISOString().replace(/[:.]/g, '-')}.txt`
 
 /** What the keyboard holds and the app remembers, as text to paste into an issue. */
 export function DebugTextDialog({ keyboard, store, revision, onClose }: { keyboard: ConnectedKeyboard; store: KeyboardStore; revision: number; onClose: () => void }) {
@@ -30,13 +29,7 @@ export function DebugTextDialog({ keyboard, store, revision, onClose }: { keyboa
   }
   const download = () => {
     if (!text || !read) return
-    const url = URL.createObjectURL(new Blob([text], { type: 'text/plain;charset=utf-8' }))
-    const link = document.createElement('a')
-    link.href = url
-    link.download = fileName(keyboard.identity.name, read.at)
-    link.click()
-    // The download reads the address after the click returns.
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    save(new Blob([text], { type: 'text/plain;charset=utf-8' }), fileNameFor(keyboard.identity.name, `debug-${read.at.toISOString().replace(/[:.]/g, '-')}.txt`))
     setNote('Downloaded.')
   }
 

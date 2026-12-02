@@ -207,6 +207,12 @@ async function checkWidth(url: string, width: number, problems: string[]) {
     await page.keyboard.press('Enter')
     await page.getByRole('dialog', { name: 'Debug text' }).getByText('daxial debug text').waitFor()
     await check(page, `${width} px, debug text`, problems)
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('searchbox', { name: 'Search commands' }).fill('export settings')
+    await page.keyboard.press('Enter')
+    await page.getByRole('dialog', { name: 'Export settings' }).getByText('"daxial-settings"', { exact: false }).waitFor()
+    await check(page, `${width} px, export settings`, problems)
     if (errors.length > 0) problems.push(`${width} px: the app threw: ${errors.map((error) => error.message).join('; ')}`)
   } finally {
     await browser.close()
