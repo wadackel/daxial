@@ -39,7 +39,7 @@ describe('daxial lint rules', () => {
   it('refuses an input type the browser rewrites, as the number field that dropped "1e"', { timeout: SLOW }, () => {
     expect(lint({ 'src/ui/kit.tsx': 'export const F = () => <input type="number" />\n' })).toEqual(['input-type-kept-as-typed'])
     expect(lint({ 'src/ui/kit.tsx': 'export const F = (t: string) => <input type={t} />\n' })).toEqual(['input-type-kept-as-typed'])
-    const kept = '<><input type="text" inputMode="numeric" /><input /><input type="search" /><input type="range" /><input type={"text"} /><input type="TEXT" /></>'
+    const kept = '<><input type="text" inputMode="numeric" /><input /><input type="search" /><input type="range" /><input type="file" /><input type={"text"} /><input type="TEXT" /></>'
     expect(lint({ 'src/ui/kit.tsx': `export const F = () => ${kept}\n` })).toEqual([])
   })
 

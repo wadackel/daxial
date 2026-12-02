@@ -25,6 +25,7 @@ import { MacrosTab } from './MacrosTab'
 import { DebugTextDialog } from './DebugTextDialog'
 import { ExportDialog } from './ExportDialog'
 import { SettingsExportDialog } from './SettingsExportDialog'
+import { SettingsImportDialog } from './SettingsImportDialog'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { cleanName } from './text'
 import { MOUSE_LAYER_JUMP, TrackballTab } from './TrackballTab'
@@ -50,7 +51,7 @@ const SCREENS = [
   { name: 'Macros', subsystem: DAX_MACRO_IDENTIFIER, Icon: MacroIcon },
 ] as const
 type Tab = (typeof SCREENS)[number]['name']
-type Overlay = 'commands' | 'shortcuts' | 'export' | 'debug' | 'settings-export' | 'leaving' | null
+type Overlay = 'commands' | 'shortcuts' | 'export' | 'debug' | 'settings-export' | 'settings-import' | 'leaving' | null
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
@@ -277,6 +278,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       : []),
     { id: 'export', group: 'Do', label: 'Export keymap image', detail: 'Every layer as one PNG', run: () => openOverlay('export') },
     { id: 'settings-export', group: 'Do', label: 'Export settings', detail: 'Everything daxial can change, as a file to load onto a keyboard', run: () => openOverlay('settings-export') },
+    { id: 'settings-import', group: 'Do', label: 'Import settings', detail: 'Load a file Export settings made onto this keyboard', run: () => openOverlay('settings-import') },
     { id: 'debug', group: 'Do', label: 'Export debug text', detail: 'Every setting the keyboard holds, to paste into an issue', run: () => openOverlay('debug') },
     { id: 'shortcuts', group: 'Do', label: 'Keyboard shortcuts', shortcut: '?', run: () => openOverlay('shortcuts') },
     { id: 'disconnect', group: 'Do', label: 'Disconnect', run: disconnect },
@@ -382,6 +384,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       {overlay === 'export' && <ExportDialog keyboard={keyboard} onClose={() => setOverlay(null)} />}
       {overlay === 'debug' && <DebugTextDialog keyboard={keyboard} store={store} revision={revision} onClose={() => setOverlay(null)} />}
       {overlay === 'settings-export' && <SettingsExportDialog keyboard={keyboard} store={store} revision={revision} onClose={() => setOverlay(null)} />}
+      {overlay === 'settings-import' && <SettingsImportDialog keyboard={keyboard} store={store} busy={busy} onClose={() => setOverlay(null)} />}
       {overlay === 'leaving' && (
         <div className="scrim !fixed z-50" onMouseDown={(event) => event.target === event.currentTarget && setOverlay(null)}>
           <div className="dialog !w-[520px]" role="alertdialog" aria-modal="true" aria-label="Unsaved changes">

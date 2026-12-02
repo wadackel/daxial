@@ -11,6 +11,8 @@ import { conditionOf } from '../subsystems/dax-pointer'
 import type { DaxSettingsApi } from '../subsystems/dax-settings'
 import type { MacroList } from '../subsystems/dax-macro'
 import { answerOf, FEATURE_CHANGES, FEATURE_RELEASE, forgetReads, listenToSharedReads, macroList, pointerModeList, type SharedAnswers, type SharedRead, sharedReadsOf } from './features'
+import { readHeldSettings, type SettingsFile } from './settings-file'
+import { applyImport, planImport } from './settings-import'
 import { settle } from './settle'
 
 export interface ConnectedKeyboard extends KeyboardModel {
@@ -137,6 +139,8 @@ const release = async (session: DeviceSession, subsystems: readonly string[]) =>
   await Promise.race([stopping, new Promise<void>((resolve) => (timer = setTimeout(resolve, RELEASE_MS)))])
   clearTimeout(timer)
 }
+
+const stuckSentence = (labels: string[]) => `The firmware cannot clear a layer name once set, so ${labels.join(', ')} stays until you save it or restart the keyboard.`
 
 const namesOf = (keymap: Keymap) => new Map(keymap.layers.map((layer) => [layer.id, layer.name]))
 
@@ -501,32 +505,98 @@ export class KeyboardStore {
 
   discardChanges(): Promise<void> {
     return this.run(async (session, keyboard) => {
-      await session.studio.discardChanges()
-      const stuckIds: number[] = []
-      for (const layer of (await session.studio.getKeymap()).layers) {
-        const saved = this.savedLayerNames.get(layer.id) ?? ''
-        if (layer.name === saved) continue
-        if (saved === '') stuckIds.push(layer.id)
-        else await session.studio.setLayerName(layer.id, saved, keyboard.keymap.maxLayerNameLength)
-      }
-      const restored = await session.studio.getKeymap()
-      // By the labels the screens show, so two stuck layers named alike are told apart there too.
-      const stuck = layerLabelsOf(restored.layers).filter((layer) => stuckIds.includes(layer.id)).map((layer) => layer.label)
-      await this.patchKeymap(session, restored)
-      this.patchKeyboard({ savedKeymap: restored })
-      // Every feature the keyboard has: edits left by an earlier visit are still on it, and the
-      // firmware does not tell whether trackball or combo edits are waiting.
-      const unread = await readingBack(
-        () => this.settleFeatures(keyboard.subsystems, (changes) => changes.discard(session)),
-        () => this.rereadKept(session),
-      )
+      const { stuck, unread } = await this.discardAll(session, keyboard)
       const notBack = unread === null ? '' : `Discarded, but ${notReadBack(unread)}`
-      if (stuck.length > 0) {
-        const kept = `The firmware cannot clear a layer name once set, so ${stuck.join(', ')} stays until you save it or restart the keyboard.`
-        throw new Error([kept, notBack].filter(Boolean).join(' '))
-      }
+      if (stuck.length > 0) throw new Error([stuckSentence(stuck), notBack].filter(Boolean).join(' '))
       if (unread !== null) throw new ReadBackError(notBack)
     })
+  }
+
+  /**
+   * Whether the file fits this keyboard, from what it holds now, and whether loading it would replace
+   * unsaved changes. Only reads.
+   */
+  checkImport(file: SettingsFile): Promise<{ problems: string[]; unsaved: boolean } | undefined> {
+    let result: { problems: string[]; unsaved: boolean } | undefined
+    return this.run(
+      async (session, keyboard) => {
+        const held = await readHeldSettings(session)
+        const planned = planImport(file, { name: keyboard.identity.name, behaviors: keyboard.behaviors, held })
+        // The combos say nothing of what is saved: what this visit edited stands in for them.
+        result = { problems: 'problems' in planned ? planned.problems : [], unsaved: held.unsaved || keyboard.unsaved || this.pendingParts.size > 0 }
+      },
+      { readOnly: true },
+    ).then(() => result)
+  }
+
+  /**
+   * Makes the keyboard hold what the file holds, in RAM until Save. Nothing is written unless all of
+   * it fits, and a write the keyboard refuses partway discards everything back to the last save:
+   * part of a file serves neither as a copy nor as a backup. Resolves to the problems that kept it
+   * from being written, or to the layers that keep a name the file does not give them.
+   */
+  importSettings(file: SettingsFile): Promise<{ problems: string[] } | { keptNames: string[] } | undefined> {
+    let result: { problems: string[] } | { keptNames: string[] } | undefined
+    return this.run(async (session, keyboard) => {
+      const held = await readHeldSettings(session)
+      const planned = planImport(file, { name: keyboard.identity.name, behaviors: keyboard.behaviors, held })
+      if ('problems' in planned) {
+        result = planned
+        return
+      }
+      const applied = await settle(applyImport(session, planned.plan, held))
+      if (!applied.ok) {
+        const stopped = `The import stopped: ${message(applied.error).replace(/\.$/, '')}.`
+        const discarded = await settle(this.discardAll(session, keyboard))
+        if (!discarded.ok) throw new Error(`${stopped} Discarding what it had written failed too, so the keyboard holds part of the file: discard again. ${message(discarded.error)}`)
+        const { stuck, unread } = discarded.value
+        throw new Error(
+          [
+            `${stopped} Everything was discarded back to the last save.`,
+            stuck.length > 0 && stuckSentence(stuck),
+            unread !== null && `The keyboard would not read it back, so some screens may be out of date. ${message(unread)}`,
+          ]
+            .filter(Boolean)
+            .join(' '),
+        )
+      }
+      for (const identifier of applied.value.written) this.markPending(identifier)
+      const read = await settle(session.studio.getKeymap())
+      const unread = read.ok ? await this.rereadKept(session) : read.error
+      if (read.ok) await this.patchKeymap(session, read.value)
+      // Every screen reads its own data again, as after a discard.
+      this.update({ revision: this.state.revision + 1 })
+      result = { keptNames: applied.value.keptNames }
+      if (unread !== null) throw new ReadBackError(`Imported, but ${notReadBack(unread)}`)
+    }).then(() => result)
+  }
+
+  /**
+   * Drops every unsaved edit the keyboard holds: the keymap, the layer names the app can put back,
+   * and every feature. Resolves to the labels of the layers whose names the firmware kept, and to
+   * the failure of reading back, or null.
+   */
+  private async discardAll(session: DeviceSession, keyboard: ConnectedKeyboard): Promise<{ stuck: string[]; unread: unknown }> {
+    await session.studio.discardChanges()
+    const stuckIds: number[] = []
+    for (const layer of (await session.studio.getKeymap()).layers) {
+      const saved = this.savedLayerNames.get(layer.id) ?? ''
+      if (layer.name === saved) continue
+      if (saved === '') stuckIds.push(layer.id)
+      else await session.studio.setLayerName(layer.id, saved, keyboard.keymap.maxLayerNameLength)
+    }
+    const restored = await session.studio.getKeymap()
+    // By the labels the screens show, so two stuck layers named alike are told apart there too.
+    const stuck = layerLabelsOf(restored.layers).filter((layer) => stuckIds.includes(layer.id)).map((layer) => layer.label)
+    await this.patchKeymap(session, restored)
+    this.patchKeyboard({ savedKeymap: restored })
+    // Every feature the keyboard has: edits left by an earlier visit are still on it, and the
+    // firmware does not tell whether trackball or combo edits are waiting.
+    const unread = await readingBack(
+      () => this.settleFeatures(keyboard.subsystems, (changes) => changes.discard(session)),
+      () => this.rereadKept(session),
+    )
+    return { stuck, unread }
   }
 
   /**

@@ -3,7 +3,8 @@ import { comboApi, encoderApi, FEATURE_CHANGES, FEATURE_RELEASE, gestureApi, mac
 import { type KeyboardModel, loadKeyboard } from '../src/device/model'
 import { DeviceSession } from '../src/device/session'
 import { type DeviceSnapshot, fromSnapshot, readFeatures } from '../src/device/snapshot'
-import { readHeldSettings, settingsFileOf } from '../src/app/settings-file'
+import { readHeldSettings, type SettingsFile, settingsFileOf } from '../src/app/settings-file'
+import { applyImport, planImport } from '../src/app/settings-import'
 import { StudioRequestError } from '../src/rpc/studio'
 import type { Transport } from '../src/rpc/transport'
 import { DAX_GESTURE_IDENTIFIER, encodeGesture, type Gesture, type GestureDirection } from '../src/subsystems/dax-gesture'
@@ -738,6 +739,44 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       for (const owner of [DAX_TRACKBALL_IDENTIFIER, DAX_POINTER_IDENTIFIER, DAX_ENCODER_IDENTIFIER, DAX_GESTURE_IDENTIFIER]) {
         expect(owners.includes(owner), owner).toBe(session.subsystemIndex(owner) !== null && session.subsystem(DAX_SETTINGS_IDENTIFIER) !== null)
       }
+    })
+
+    it('takes back a settings file made from it after edits to its layers, keys, settings, macros and combos, in RAM until a discard', async () => {
+      const fileOf = async () => {
+        const made = settingsFileOf(await readHeldSettings(session), { name: session.identity.name, behaviors: model.behaviors })
+        if (!('file' in made)) throw new Error(made.problems.join(' '))
+        return { ...made.file, exportedAt: '' } satisfies SettingsFile
+      }
+      const file = await fileOf()
+      try {
+        const { layerId, keyPosition, replacement } = pickKey()
+        await session.studio.setLayerBinding({ layerId, keyPosition, binding: replacement })
+        const count = (await idsOf()).length
+        if (count >= 3) await session.studio.moveLayer(count - 1, 1, count)
+        await session.studio.removeLayer(count >= 3 ? 1 : count - 1)
+        const settings = session.subsystem(DAX_SETTINGS_IDENTIFIER) ? settingsApi() : null
+        if (settings && session.subsystemIndex(DAX_POINTER_IDENTIFIER) !== null) {
+          const speed = await pointerSpeed()
+          await settings.write(DAX_POINTER_IDENTIFIER, speed.key, 0, encodeInt32(decodeInt32(speed.value) === speed.max ? speed.min : speed.max))
+        }
+        if (session.subsystem(DAX_MACRO_IDENTIFIER)) await macroApi(session).createMacro('import contract')
+        if (session.subsystem(RUNTIME_COMBO_IDENTIFIER)) {
+          const { settings: globals } = await comboApi(session).listSlots()
+          await comboApi(session).setTimeoutMs(globals.timeoutMs === 1 ? 2 : 1)
+        }
+        expect(await fileOf()).not.toEqual(file)
+
+        const planned = planImport(file, { name: session.identity.name, behaviors: model.behaviors, held: await readHeldSettings(session) })
+        expect('problems' in planned ? planned.problems : []).toEqual([])
+        if (!('plan' in planned)) return
+        const result = await applyImport(session, planned.plan, await readHeldSettings(session))
+        expect(result.keptNames).toEqual([])
+        expect(await fileOf()).toEqual(file)
+      } finally {
+        await session.studio.discardChanges()
+        expect(await discardFeatures()).toEqual([])
+      }
+      expect(await fileOf()).toEqual(file)
     })
 
     it('applies gesture edits at once and puts the defaults back on discard', async ({ skip }) => {
