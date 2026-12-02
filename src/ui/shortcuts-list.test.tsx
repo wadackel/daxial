@@ -236,6 +236,12 @@ const CHECKS: Record<string, Record<string, Check>> = {
         expect(moved, arrow).toBe(true)
       }
     },
+    'Move a point of a speed curve': async ({ user, keys: [left, up, down, right], press }) => {
+      await movesBasePoint({ user, press, moves: [[right, '0.5 cm/s'], [left, '0.0 cm/s'], [up, '1410 CPI'], [down, '1400 CPI']] })
+    },
+    'Move a point ten steps': async ({ user, keys: [left, up, down, right], press }) => {
+      await movesBasePoint({ user, press, moves: [[right, '5.0 cm/s'], [left, '0.0 cm/s'], [up, '1500 CPI'], [down, '1400 CPI']] })
+    },
     'Previous, next option in a row of choices': async ({ user, keys: [previous, next], press }) => {
       await user.click(screen.getByRole('tab', { name: 'Trackball' }))
       await user.click(await screen.findByRole('button', { name: /^Scroll/ }))
@@ -292,6 +298,19 @@ const CHECKS: Record<string, Record<string, Check>> = {
       expect(field.getAttribute('aria-valuenow')).toBe('41')
     },
   },
+}
+
+/** Presses each key on the first point of the base pointer curve, and waits for the place it names. */
+async function movesBasePoint({ user, press, moves }: { user: ReturnType<typeof userEvent.setup>; press: (key: string) => Promise<void>; moves: [string, string][] }) {
+  await user.click(screen.getByRole('tab', { name: 'Trackball' }))
+  await user.click(await screen.findByRole('button', { name: /^Base speed/ }))
+  const point = () => within(screen.getByRole('main', { name: 'Base speed' })).getByRole('slider', { name: 'Point 1' })
+  ;(await within(screen.getByRole('main', { name: 'Base speed' })).findByRole('slider', { name: 'Point 1' })).focus()
+  for (const [key, place] of moves) {
+    await press(key)
+    await waitFor(() => expect(point().getAttribute('aria-valuetext')).toContain(place))
+    point().focus()
+  }
 }
 
 /** Lines whose claim holds on every screen. */

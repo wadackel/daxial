@@ -235,19 +235,20 @@ describe('a panel laid over a narrow window is a drawer', () => {
     expect(document.activeElement).toBe(listButton())
   })
 
-  it('gives the focus back to the list button of a view that is still reading what it shows', async () => {
+  it('gives the focus back to the list button of a view without an inspector that a row of the list opens', async () => {
     const user = await connect('Trackball')
     const trackballRail = () => within(screen.getByRole('navigation', { name: 'Trackball' }))
     await user.click(await screen.findByRole('button', { name: 'Show the list' }))
-    await user.click(trackballRail().getByRole('button', { name: /^Mouse layer/ }))
+    await user.click(trackballRail().getByRole('button', { name: /^Base speed/ }))
+    await user.click(screen.getByRole('button', { name: 'Close the inspector' }))
     await user.click(listButton())
     expect(drawer()).toBe('rail')
     trackballRail()
-      .getByRole('button', { name: /^Sensor/ })
+      .getByRole('button', { name: /^Mouse layer/ })
       .focus()
     await user.keyboard('{Enter}')
     expect(railOpen()).toBe(false)
-    await within(screen.getByRole('main', { name: 'Sensor' })).findByRole('spinbutton', { name: 'Resolution' })
+    await screen.findByRole('main', { name: 'Mouse layer' })
     expect(document.activeElement).toBe(listButton())
   })
 

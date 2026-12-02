@@ -7,6 +7,7 @@ import { createFakeDaxMacro } from './dax-macro-fake'
 import { DaxSettingKind } from './dax-settings'
 import { createFakeDaxSettings, type FakeSettingDefinition, type FakeSettingsOwner } from './dax-settings-fake'
 import { DAX_POINTER_IDENTIFIER, MODE_NAME_BYTES, POINTER_NAME_KEY } from './dax-pointer'
+import { createFakeDaxPointer, curveSettingRules } from './dax-pointer-fake'
 import { createFakeDaxSystem } from './dax-system-fake'
 import type { FakeSubsystem } from './fake'
 import { createFakeRuntimeCombo } from './runtime-combo-fake'
@@ -18,7 +19,7 @@ export type { FakeSubsystem } from './fake'
  * and the defaults come from the snapshot.
  */
 const settingRules = (seed: KeyboardSeed, owner: SettingsOwnerDeclaration): Record<string, Pick<FakeSettingDefinition, 'size' | 'accepts'>> => {
-  if (owner.owner === DAX_POINTER_IDENTIFIER) return { [POINTER_NAME_KEY]: modeNameRules(owner) }
+  if (owner.owner === DAX_POINTER_IDENTIFIER) return { ...curveSettingRules(), [POINTER_NAME_KEY]: modeNameRules(owner) }
   if (owner.owner !== DAX_GESTURE_IDENTIFIER) return {}
   const profiles = owner.settings.find((setting) => setting.key === 'profile_name')?.defaults.length ?? 0
   return { gesture: gestureSlotRules(seed.behaviors, profiles) }
@@ -125,9 +126,17 @@ export function defaultFakeSubsystems(seed: KeyboardSeed): FakeSubsystem[] {
     ? [encoderSettings({ sensors: seed.encoders.map((encoder) => encoder.sensor.name), layerCount, seed: seed.encoders, playable: (id) => presses.has(id) })]
     : []
   const owners = [...settingsOwnersOf(seed), ...encoders]
-  // The settings owners answer no request of their own.
-  subsystems.push(...owners.filter(({ owner }) => owner !== DAX_GESTURE_IDENTIFIER).map(({ owner }) => ({ identifier: owner, handle: () => new Uint8Array() })))
-  if (owners.some(({ owner }) => owner === DAX_GESTURE_IDENTIFIER)) subsystems.push(createFakeDaxGesture())
-  if (owners.length > 0) subsystems.push(createFakeDaxSettings(owners))
+  if (owners.length === 0) return subsystems
+  const settings = createFakeDaxSettings(owners)
+  const ownRequests: Record<string, () => FakeSubsystem> = {
+    [DAX_GESTURE_IDENTIFIER]: () => createFakeDaxGesture(),
+    [DAX_POINTER_IDENTIFIER]: () => {
+      const slots = owners.find(({ owner }) => owner === DAX_POINTER_IDENTIFIER)?.settings.find((setting) => setting.key === POINTER_NAME_KEY)?.slots ?? 0
+      return createFakeDaxPointer((key, slot) => settings.shown(DAX_POINTER_IDENTIFIER, key, slot), slots)
+    },
+  }
+  // The other settings owners answer no request of their own.
+  subsystems.push(...owners.map(({ owner }) => ownRequests[owner]?.() ?? { identifier: owner, handle: () => new Uint8Array() }))
+  subsystems.push(settings)
   return subsystems
 }
