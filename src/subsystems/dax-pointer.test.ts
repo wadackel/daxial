@@ -1,15 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import type { SubsystemChannel } from './channel'
-import { DAX_POINTER_IDENTIFIER, listPointerModes, MissingSettingError, nameMode, nameProblem, POINTER_KEYS, resetMode, writeMode, writeMouseLayer } from './dax-pointer'
+import { ACCELERATION_KEYS, accelerates, DAX_POINTER_IDENTIFIER, listPointerModes, MissingSettingError, nameMode, nameProblem, POINTER_KEYS, resetMode, writeAcceleration, writeMode, writeMouseLayer } from './dax-pointer'
 import { DaxSettingsApi, DaxSettingsError, DaxSettingsErrorCode, DaxSettingKind, encodeBool } from './dax-settings'
 import { createFakeDaxSettings, type FakeSettingsOwner } from './dax-settings-fake'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { settingsOwnersOf } from './fakes'
+import { withAcceleration } from '../../test/seeds'
 
 /** The pointer owner dax6 records: Pointer, Scroll and six free slots, in a keymap of ten layers. */
 const pointerOwner = () => settingsOwnersOf(fromSnapshot(snapshot as DeviceSnapshot)).find(({ owner }) => owner === DAX_POINTER_IDENTIFIER)!
 const FREE_MODE_SLOTS = 6
+/** The same, on a firmware whose modes accelerate. */
+const acceleratingOwner = () => settingsOwnersOf(withAcceleration(fromSnapshot(snapshot as DeviceSnapshot))).find(({ owner }) => owner === DAX_POINTER_IDENTIFIER)!
 
 function connect(owner: FakeSettingsOwner = pointerOwner()) {
   const fake = createFakeDaxSettings([owner])
@@ -111,5 +114,34 @@ describe('the pointer modes', () => {
     const error = await listPointerModes(connect({ ...old, settings })).catch((caught: unknown) => caught)
     expect(error).toBeInstanceOf(MissingSettingError)
     expect((error as Error).message).toMatch(/called_only/)
+  })
+
+  it('have no acceleration on a firmware that lists none of its keys', async () => {
+    const { modes } = await listPointerModes(connect())
+    expect(modes.map((mode) => mode.acceleration)).toEqual([null, null])
+  })
+
+  it('read the acceleration of each mode, off until written, and write it in its own slot', async () => {
+    const api = connect(acceleratingOwner())
+    const before = await listPointerModes(api)
+    expect(before.modes[0].acceleration).toMatchObject({ slowPercent: 100, fastPercent: 100, fastSpeed: 5000, curve: 'smooth', ranges: { fastPercent: { min: 1, max: 1000 }, fastSpeed: { min: 0, max: 1000000 } } })
+    expect(accelerates(before.modes[0].acceleration!)).toBe(false)
+    await writeAcceleration(api, 1, 'fastPercent', 300)
+    await writeAcceleration(api, 1, 'curve', 'linear')
+    const { modes } = await listPointerModes(api)
+    expect(modes[1]).toMatchObject({ written: true, acceleration: { fastPercent: 300, curve: 'linear' } })
+    expect(accelerates(modes[1].acceleration!)).toBe(true)
+    expect(modes[0]).toMatchObject({ written: false, acceleration: { fastPercent: 100 } })
+    expect(await code(writeAcceleration(api, 1, 'fastPercent', 1001))).toBe(DaxSettingsErrorCode.INVALID)
+    // A reset forgets the acceleration with the rest of the mode.
+    await resetMode(api, 1)
+    expect((await listPointerModes(api)).modes[1]).toMatchObject({ written: false, acceleration: { fastPercent: 100, curve: 'smooth' } })
+  })
+
+  it('says the firmware does not match when it lists only some of the acceleration keys', async () => {
+    const owner = acceleratingOwner()
+    const error = await listPointerModes(connect({ ...owner, settings: owner.settings.filter((setting) => setting.key !== ACCELERATION_KEYS.fastSpeed) })).catch((caught: unknown) => caught)
+    expect(error).toBeInstanceOf(MissingSettingError)
+    expect((error as Error).message).toMatch(/accel_speed/)
   })
 })

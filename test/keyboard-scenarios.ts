@@ -8,7 +8,7 @@ import { applyImport, planImport } from '../src/app/settings-import'
 import { StudioRequestError } from '../src/rpc/studio'
 import type { Transport } from '../src/rpc/transport'
 import { DAX_GESTURE_IDENTIFIER, encodeGesture, type Gesture, type GestureDirection } from '../src/subsystems/dax-gesture'
-import { DAX_POINTER_IDENTIFIER, listPointerModes, nameMode, POINTER_KEYS, resetMode, resetMouseLayer, writeMode, writeMouseLayer } from '../src/subsystems/dax-pointer'
+import { ACCELERATION_KEYS, DAX_POINTER_IDENTIFIER, listPointerModes, nameMode, POINTER_KEYS, resetMode, resetMouseLayer, writeAcceleration, writeMode, writeMouseLayer } from '../src/subsystems/dax-pointer'
 import {
   DAX_SETTINGS_IDENTIFIER,
   type DaxSetting,
@@ -181,6 +181,10 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     /** The first pointer mode's speed as listed, so a scenario can put it back as it found it. */
     const pointerSpeed = async () =>
       (await settingsApi().list(DAX_POINTER_IDENTIFIER)).find((setting) => setting.key === POINTER_KEYS.scaleMultiplier && setting.slot === 0)!
+
+    /** A pointer mode's fast factor as listed, which says whether it is unsaved. */
+    const accelerationSetting = async (slot: number) =>
+      (await settingsApi().list(DAX_POINTER_IDENTIFIER)).find((setting) => setting.key === ACCELERATION_KEYS.fastPercent && setting.slot === slot)!
 
     /** Drops what a scenario left unsaved, puts the speed back as found, and saves that. */
     const restorePointerSpeed = async (found: DaxSetting) => {
@@ -478,6 +482,31 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       }
       expect(await pointerModes()).toEqual(modes)
       expect(await pointerSpeed()).toMatchObject({ unsaved: false })
+    })
+
+    it('applies a pointer mode acceleration at once, refuses one out of range, and reverts it on discard', async ({ skip }) => {
+      need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+      const api = trackballApi(session)
+      const modes = await pointerModes()
+      const [first] = modes
+      // A firmware from before acceleration lists none of its keys.
+      if (!first?.acceleration) return skip()
+      const { ranges } = first.acceleration
+      try {
+        const fast = first.acceleration.fastPercent === ranges.fastPercent.max ? ranges.fastPercent.max - 1 : first.acceleration.fastPercent + 1
+        await writeAcceleration(api, first.slot, 'fastPercent', fast)
+        await writeAcceleration(api, first.slot, 'fastSpeed', ranges.fastSpeed.max)
+        const curve = first.acceleration.curve === 'linear' ? 'smooth' : 'linear'
+        await writeAcceleration(api, first.slot, 'curve', curve)
+        expect((await pointerModes())[0]).toMatchObject({ written: true, acceleration: { fastPercent: fast, fastSpeed: ranges.fastSpeed.max, curve } })
+        expect(await accelerationSetting(first.slot)).toMatchObject({ unsaved: true })
+        expect(await refusal(writeAcceleration(api, first.slot, 'slowPercent', ranges.slowPercent.min - 1))).toBe(DaxSettingsErrorCode.INVALID)
+        expect(await refusal(writeAcceleration(api, first.slot, 'fastSpeed', ranges.fastSpeed.max + 1))).toBe(DaxSettingsErrorCode.INVALID)
+      } finally {
+        await api.discard(DAX_POINTER_IDENTIFIER)
+      }
+      expect(await pointerModes()).toEqual(modes)
+      expect(await accelerationSetting(first.slot)).toMatchObject({ unsaved: false })
     })
 
     it('keeps making, renaming and deleting a pointer mode in RAM, and takes each back on discard', async ({ skip }) => {
