@@ -19,9 +19,9 @@ import { App } from './App'
 /**
  * A connected app, and how many requests the settings subsystem has had so far. Reading the gestures
  * is a few pages of its list, so their number says how often the gestures were read. The trackball
- * screen is left alone here: the sensor's resolution is read from the same subsystem. The encoder
- * bindings and the pointer mode names are too, by the store rather than a screen, so their requests
- * are not counted.
+ * screen is left alone here: its pointer modes and speed curves are read from the same subsystem.
+ * The encoder bindings and the pointer mode names are too, by the store rather than a screen, so
+ * their requests are not counted.
  */
 async function connect() {
   const model = fromSnapshot(snapshot as DeviceSnapshot)
