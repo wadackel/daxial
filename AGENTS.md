@@ -39,9 +39,11 @@ names it. Firmware, sensor, devicetree and hardware work is about that keyboard 
   the next answer replaces it. Only `useDeviceData` calls `store.read` (lint:
   `no-restricted-properties`); a copy a component reads for itself goes stale after a write, Save or
   Discard made elsewhere. A read that keeps no copy, such as listening for gesture events, says so
-  in the comment that turns the rule off for its line. So does a request a screen sends by itself
-  as it opens or closes, such as the Trackball screen turning the speed reports on and off: a `use`
-  would clear what the error banner says each time the screen opens.
+  in the comment that turns the rule off for its line. So does a request a screen sends every time
+  it opens, without being asked, and the one that undoes it as the screen closes: the Trackball
+  screen turning the speed reports on and off. A `use` there would clear what the error banner says
+  each time the screen opens. A request the person asked for, and the one that undoes it as the
+  screen closes (the Gestures screen's live view, a capture left waiting), stays a `use`.
 - **Every write to the keyboard is RAM until saved**: the keymap, and every feature screen. No
   screen holds an edit back to write it later.
 - **The pointer modes, the speed curves, the mouse layer, the encoder bindings and the gesture
@@ -155,7 +157,7 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   data again after the write, refused or not, so a screen cannot forget to. For a `sharedRead` it
   shows the store's copy, which every other screen shows too. Only a request that
   changes nothing a screen reads, such as turning gesture events on, goes to `store.use` directly;
-  one the screen sends without being asked goes to `store.read`, as above.
+  one the screen sends every time it opens goes to `store.read`, as above.
 - **A write carries the change, not the record the screen showed.** The binding editor hands out
   an edit (`BindingEdit`), and a gesture, a combo, a key or an encoder turn is changed from what the
   keyboard holds when the write runs: the data `write` hands its operation, `store.editKeyBindings`,
