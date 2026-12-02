@@ -470,6 +470,26 @@ describe('driving the keymap from the keyboard', () => {
     expect(within(dialog).getByRole('button', { name: 'Download .txt' })).toHaveProperty('disabled', false)
   })
 
+  it('shows the settings file with every binding by its behavior name, says it holds unsaved changes, and leaves the serial number out', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('z')
+    await screen.findByText('Unsaved changes')
+
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'export settings{Enter}')
+    const dialog = screen.getByRole('dialog', { name: 'Export settings' })
+    const text = () => dialog.querySelector('pre')?.textContent ?? ''
+    await vi.waitFor(() => expect(text()).toMatch(/^\{\n {2}"format": "daxial-settings",\n/))
+    const file = JSON.parse(text()) as { keyboard: string; layers: { id: number; bindings: { behavior: string; param1: number }[] }[] }
+    expect(file.keyboard).toBe('dax6')
+    expect(file.layers[0].bindings[1]).toEqual({ behavior: 'Key Press', param1: 0x0007001d, param2: 0 })
+    expect(text()).toContain('"key": "scale_div"')
+    expect(text()).not.toContain((snapshot as DeviceSnapshot).identity.serialNumber)
+    expect(within(dialog).getByText(/The keyboard has unsaved changes/)).toBeDefined()
+    expect(within(dialog).getByRole('button', { name: 'Download .json' })).toHaveProperty('disabled', false)
+  })
+
   it('opens another screen from the commands and lists the shortcuts on ?', async () => {
     const user = await connect()
     await user.click(screen.getByRole('button', { name: 'Commands' }))
