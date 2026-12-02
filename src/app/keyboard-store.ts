@@ -1,7 +1,7 @@
 import { clone, create } from '@bufbuild/protobuf'
 import { encoderSettingsApi, type KeyboardModel, loadEncoders, loadKeyboard } from '../device/model'
 import { DeviceSession } from '../device/session'
-import { BehaviorBindingSchema, type Keymap, KeymapSchema } from '../gen/keymap_pb.js'
+import { BehaviorBindingSchema, type Keymap, KeymapSchema, type Layer } from '../gen/keymap_pb.js'
 import { layerLabelsOf } from '../keymap/names'
 import { type BindingEdit, type BindingValue, sameBinding } from '../keymap/params'
 import { ClosedError } from '../rpc/client'
@@ -325,6 +325,112 @@ export class KeyboardStore {
   }
 
   /**
+   * Adds a layer at the end, named, with every key falling through and its encoder turns back to
+   * the keymap's. Resolves to its id, or undefined when the keyboard refused. The firmware gives
+   * the lowest free id and leaves what that id held, so a layer removed before would bring back its
+   * keys, its encoder bindings and its name: all three are set here. Applies at once, until Discard.
+   */
+  addLayer(name: string): Promise<number | undefined> {
+    return this.changeLayers((session, keyboard) => this.makeLayer(session, keyboard, name, null))
+  }
+
+  /**
+   * A copy of a layer's keys and encoder bindings, named, placed right below it. Settings limited
+   * to the source layer (combos, pointer modes, gestures, the mouse layer) are not extended to it.
+   */
+  duplicateLayer(sourceId: number, name: string): Promise<number | undefined> {
+    return this.changeLayers(async (session, keyboard) => {
+      const from = keyboard.keymap.layers.findIndex((layer) => layer.id === sourceId)
+      if (from < 0) throw new Error('The keyboard has no such layer.')
+      const id = await this.makeLayer(session, keyboard, name, keyboard.keymap.layers[from]!)
+      const count = keyboard.keymap.layers.length + 1
+      await session.studio.moveLayer(count - 1, from + 1, count)
+      return id
+    })
+  }
+
+  /** To another position in keymap order. The first layer stays first. */
+  moveLayer(layerId: number, to: number): Promise<void> {
+    return this.changeLayers(async (session, keyboard) => {
+      const count = keyboard.keymap.layers.length
+      const from = keyboard.keymap.layers.findIndex((layer) => layer.id === layerId)
+      // ZMK's default layer is id 0, and a key press looks no lower than it: nothing goes above it.
+      if (from <= 0 || to <= 0) throw new Error('The first layer stays first.')
+      if (from !== to) await session.studio.moveLayer(from, to, count)
+    }).then(() => undefined)
+  }
+
+  /**
+   * Out of the keymap, until Discard. Whatever still switches to it would switch to the next layer
+   * added, which takes its id: the screen offers this only once nothing does.
+   */
+  removeLayer(layerId: number): Promise<void> {
+    return this.changeLayers(async (session, keyboard) => {
+      const index = keyboard.keymap.layers.findIndex((layer) => layer.id === layerId)
+      if (index <= 0) throw new Error('The first layer cannot be deleted.')
+      await session.studio.removeLayer(index)
+    }).then(() => undefined)
+  }
+
+  /** Adds a layer and gives it its name, its keys and its encoder turns: those of `source`, or none. */
+  private async makeLayer(session: DeviceSession, keyboard: ConnectedKeyboard, name: string, source: Layer | null): Promise<number> {
+    const transparent = keyboard.behaviors.find((behavior) => behavior.displayName === 'Transparent')
+    if (!source && !transparent) throw new Error('The keyboard has no Transparent behavior to fill a new layer with.')
+    const { layer } = await session.studio.addLayer()
+    await session.studio.setLayerName(layer.id, name, keyboard.keymap.maxLayerNameLength)
+    for (const [keyPosition, held] of layer.bindings.entries()) {
+      const wanted = source?.bindings[keyPosition] ?? { behaviorId: transparent!.id, param1: 0, param2: 0 }
+      if (sameBinding(held, wanted)) continue
+      await session.studio.setLayerBinding({ layerId: layer.id, keyPosition, binding: { behaviorId: wanted.behaviorId, param1: wanted.param1, param2: wanted.param2 } })
+    }
+    const api = encoderSettingsApi(session)
+    const encoders = keyboard.encoders ?? []
+    if (!api || encoders.length === 0) return layer.id
+    let wrote = false
+    for (const encoder of encoders) {
+      const target = encoder.layers.find((each) => each.layer === layer.id)
+      const from = source && encoder.layers.find((each) => each.layer === source.id)
+      for (const direction of ['cw', 'ccw'] as const) {
+        const turn = { sensorIndex: encoder.sensor.index, layer: layer.id, direction }
+        const held = direction === 'cw' ? target?.cwBinding : target?.ccwBinding
+        // A layer that binds the sensor to something this app cannot edit takes no write.
+        if (!held) continue
+        const wanted = from && (direction === 'cw' ? from.cwBinding : from.ccwBinding)
+        if (wanted) {
+          if (sameBinding(held, wanted) && held.tapMs === wanted.tapMs) continue
+          await writeEncoderBinding(api, turn, encoders.length, wanted)
+          wrote = true
+        } else if (encoder.states?.[layer.id]?.[direction].written) {
+          await resetEncoderBinding(api, turn, encoders.length)
+          wrote = true
+        }
+      }
+    }
+    if (wrote) this.markPending(DAX_ENCODER_IDENTIFIER)
+    return layer.id
+  }
+
+  /**
+   * A change to the layers, then the keymap and the encoders read back, whether it went through or
+   * not: an add that was refused halfway has still added the layer. Resolves to what `change` did.
+   */
+  private changeLayers<T>(change: (session: DeviceSession, keyboard: ConnectedKeyboard) => Promise<T>): Promise<T | undefined> {
+    let result: T | undefined
+    return this.run(async (session, keyboard) => {
+      const unread = await readingBack(
+        async () => void (result = await change(session, keyboard)),
+        async () => {
+          const read = await settle(session.studio.getKeymap())
+          if (!read.ok) return read.error
+          await this.patchKeymap(session, read.value)
+          return this.rereadEncoders(session)
+        },
+      )
+      if (unread !== null) throw new ReadBackError(`Applied, but ${notReadBack(unread)}`)
+    }).then(() => result)
+  }
+
+  /**
    * Runs a feature screen's request in the same queue as everything else, so it shares `busy`,
    * the error banner, and the one-request-at-a-time ordering. Resolves to undefined on failure.
    */
@@ -428,33 +534,33 @@ export class KeyboardStore {
    * keyboard holds it when the write runs, and a change that leaves it as it is writes nothing.
    */
   editEncoderBinding(turn: EncoderTurn, edit: (binding: EncoderBinding) => EncoderBinding): Promise<void> {
-    return this.changeEncoders(async (api, layerCount, keyboard) => {
+    return this.changeEncoders(async (api, sensorCount, keyboard) => {
       const layer = keyboard.encoders?.find((encoder) => encoder.sensor.index === turn.sensorIndex)?.layers.find((each) => each.layer === turn.layer)
       const before = turn.direction === 'cw' ? layer?.cwBinding : layer?.ccwBinding
       if (!before) throw new Error('The keyboard has no such encoder turn.')
       const binding = edit(before)
       if (sameBinding(before, binding) && before.tapMs === binding.tapMs) return false
-      await writeEncoderBinding(api, turn, layerCount, binding)
+      await writeEncoderBinding(api, turn, sensorCount, binding)
       return true
     })
   }
 
   /** Back to the keymap's binding for the turn, until Discard. */
   resetEncoderBinding(turn: EncoderTurn): Promise<void> {
-    return this.changeEncoders((api, layerCount) => resetEncoderBinding(api, turn, layerCount).then(() => true))
+    return this.changeEncoders((api, sensorCount) => resetEncoderBinding(api, turn, sensorCount).then(() => true))
   }
 
   /** `change` resolves to whether it wrote anything. */
-  private changeEncoders(change: (api: DaxSettingsApi, layerCount: number, keyboard: ConnectedKeyboard) => Promise<boolean>): Promise<void> {
+  private changeEncoders(change: (api: DaxSettingsApi, sensorCount: number, keyboard: ConnectedKeyboard) => Promise<boolean>): Promise<void> {
     return this.run(async (session, keyboard) => {
       const api = encoderSettingsApi(session)
-      const layerCount = keyboard.encoders?.[0]?.layers.length
-      if (!api || !layerCount) throw new Error('This keyboard has no runtime encoder bindings.')
+      const sensorCount = keyboard.encoders?.length
+      if (!api || !sensorCount) throw new Error('This keyboard has no runtime encoder bindings.')
       // Refused or not: the screen shows what the keyboard holds.
       let wrote = false
       const unread = await readingBack(
         async () => {
-          wrote = await change(api, layerCount, keyboard)
+          wrote = await change(api, sensorCount, keyboard)
           if (wrote) this.markPending(DAX_ENCODER_IDENTIFIER)
         },
         () => this.rereadEncoders(session),

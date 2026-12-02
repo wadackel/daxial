@@ -32,22 +32,43 @@ export function createFakeKeyboard(seed: KeyboardSeed, subsystems: FakeSubsystem
 
 /** The keyboard behind `createFakeKeyboard`, kept so that it can be connected to again after a restart. */
 export function createFakeDevice(seed: KeyboardSeed, subsystems: FakeSubsystem[] = defaultFakeSubsystems(seed)): FakeDevice {
-  const saved = clone(keymap.KeymapSchema, seed.keymap)
-  let working = clone(keymap.KeymapSchema, seed.keymap)
+  // Every layer the firmware has, by id: those the keymap lists, in its order, and the reserved ones
+  // it could add. The snapshot does not record what a reserved layer holds; the dax keymaps give it
+  // &trans on every key.
+  const total = seed.keymap.layers.length + seed.keymap.availableLayers
+  const transparent = seed.behaviors.find((behavior) => behavior.displayName === 'Transparent')?.id ?? 0
+  const keyCount = seed.keymap.layers[0]?.bindings.length ?? 0
+  const reserved = (id: number) =>
+    create(keymap.LayerSchema, { id, name: '', bindings: Array.from({ length: keyCount }, () => create(keymap.BehaviorBindingSchema, { behaviorId: transparent })) })
+  const listed = new Map(seed.keymap.layers.map((layer) => [layer.id, clone(keymap.LayerSchema, layer)]))
+  const seeded = new Map(Array.from({ length: total }, (_, index) => [index, listed.get(index) ?? reserved(index)]))
+  const copyOf = (layers: ReadonlyMap<number, keymap.Layer>) => new Map([...layers].map(([id, layer]) => [id, clone(keymap.LayerSchema, layer)]))
+  let saved = { layers: copyOf(seeded), order: seed.keymap.layers.map((layer) => layer.id) }
+  let working = { layers: copyOf(seeded), order: [...saved.order] }
   // Layer names follow the firmware's separate bookkeeping: they never count as unsaved, and a discard
   // restores only names that were saved at some point, leaving a never-saved rename in place.
   const savedNames = new Map<number, string>()
   const renamed = new Set<number>()
   const behaviorIds = new Set(seed.behaviors.map((behavior) => behavior.id))
 
+  const keymapOf = (state: typeof working) =>
+    create(keymap.KeymapSchema, {
+      layers: state.order.map((id) => clone(keymap.LayerSchema, state.layers.get(id)!)),
+      availableLayers: total - state.order.length,
+      maxLayerNameLength: seed.keymap.maxLayerNameLength,
+    })
+
   // The connection opened last; an earlier one is closed by then, as a real port is before it opens again.
   let output!: ReadableStreamDefaultController<Uint8Array>
   const send = (type: studio.Response['type']) =>
     output.enqueue(encodeFrame(toBinary(studio.ResponseSchema, create(studio.ResponseSchema, { type }))))
 
-  const bindingsOf = (map: keymap.Keymap) =>
-    create(keymap.KeymapSchema, { layers: map.layers.map(({ id, bindings }) => ({ id, bindings })) })
-  const isUnsaved = () => !equals(keymap.KeymapSchema, bindingsOf(saved), bindingsOf(working))
+  // As the firmware tells: a key that differs on any layer, listed or not, or the order.
+  const isUnsaved = () =>
+    saved.order.join() !== working.order.join() ||
+    [...working.layers].some(([id, layer]) =>
+      layer.bindings.some((binding, position) => !equals(keymap.BehaviorBindingSchema, binding, saved.layers.get(id)!.bindings[position]!)),
+    )
 
   const mutateKeymap = (mutate: () => void) => {
     const before = isUnsaved()
@@ -99,7 +120,7 @@ export function createFakeDevice(seed: KeyboardSeed, subsystems: FakeSubsystem[]
   }
 
   const setLayerBinding = (request: keymap.SetLayerBindingRequest): keymap.SetLayerBindingResponse => {
-    const layer = working.layers.find((candidate) => candidate.id === request.layerId)
+    const layer = working.layers.get(request.layerId)
     if (!layer || request.keyPosition < 0 || request.keyPosition >= layer.bindings.length) {
       return keymap.SetLayerBindingResponse.SET_LAYER_BINDING_RESP_INVALID_LOCATION
     }
@@ -120,9 +141,9 @@ export function createFakeDevice(seed: KeyboardSeed, subsystems: FakeSubsystem[]
 
   const setLayerProps = (request: keymap.SetLayerPropsRequest): keymap.SetLayerPropsResponse => {
     if (request.name === '') return keymap.SetLayerPropsResponse.SET_LAYER_PROPS_RESP_OK
-    const layer = working.layers.find((candidate) => candidate.id === request.layerId)
+    const layer = working.layers.get(request.layerId)
     if (!layer) return keymap.SetLayerPropsResponse.SET_LAYER_PROPS_RESP_ERR_INVALID_ID
-    if (new TextEncoder().encode(request.name).length >= working.maxLayerNameLength) {
+    if (new TextEncoder().encode(request.name).length >= seed.keymap.maxLayerNameLength) {
       return keymap.SetLayerPropsResponse.SET_LAYER_PROPS_RESP_ERR_GENERIC
     }
     layer.name = request.name
@@ -132,21 +153,51 @@ export function createFakeDevice(seed: KeyboardSeed, subsystems: FakeSubsystem[]
   }
 
   const saveNames = () => {
-    for (const id of renamed) savedNames.set(id, working.layers.find((layer) => layer.id === id)?.name ?? '')
+    for (const id of renamed) savedNames.set(id, working.layers.get(id)?.name ?? '')
     renamed.clear()
   }
 
   const discardKeymap = () => {
-    const names = new Map(working.layers.map((layer) => [layer.id, layer.name]))
-    working = clone(keymap.KeymapSchema, saved)
-    for (const layer of working.layers) layer.name = savedNames.get(layer.id) ?? names.get(layer.id) ?? layer.name
+    const names = new Map([...working.layers].map(([id, layer]) => [id, layer.name]))
+    working = { layers: copyOf(saved.layers), order: [...saved.order] }
+    for (const [id, layer] of working.layers) layer.name = savedNames.get(id) ?? names.get(id) ?? layer.name
     renamed.clear()
+  }
+
+  const addLayer = (): keymap.AddLayerResponse => {
+    const id = [...Array(total).keys()].find((candidate) => !working.order.includes(candidate))
+    if (id === undefined) return create(keymap.AddLayerResponseSchema, { result: { case: 'err', value: keymap.AddLayerErrorCode.ADD_LAYER_ERR_NO_SPACE } })
+    working.order.push(id)
+    notifyUnsaved()
+    const layer = clone(keymap.LayerSchema, working.layers.get(id)!)
+    return create(keymap.AddLayerResponseSchema, { result: { case: 'ok', value: { index: working.order.length - 1, layer } } })
+  }
+
+  const removeLayer = ({ layerIndex }: keymap.RemoveLayerRequest): keymap.RemoveLayerResponse => {
+    if (layerIndex >= working.order.length) {
+      return create(keymap.RemoveLayerResponseSchema, { result: { case: 'err', value: keymap.RemoveLayerErrorCode.REMOVE_LAYER_ERR_INVALID_INDEX } })
+    }
+    working.order.splice(layerIndex, 1)
+    notifyUnsaved()
+    return create(keymap.RemoveLayerResponseSchema, { result: { case: 'ok', value: {} } })
+  }
+
+  // The firmware checks both positions against every layer it has, so a move into the reserved ones
+  // goes through there and leaves a gap in the order; the app never asks for one, and the fake refuses.
+  const moveLayer = ({ startIndex, destIndex }: keymap.MoveLayerRequest): keymap.MoveLayerResponse => {
+    if (startIndex >= working.order.length || destIndex >= working.order.length) {
+      return create(keymap.MoveLayerResponseSchema, { result: { case: 'err', value: keymap.MoveLayerErrorCode.MOVE_LAYER_ERR_GENERIC } })
+    }
+    const [id] = working.order.splice(startIndex, 1)
+    working.order.splice(destIndex, 0, id!)
+    notifyUnsaved()
+    return create(keymap.MoveLayerResponseSchema, { result: { case: 'ok', value: keymapOf(working) } })
   }
 
   const handleKeymap = (request: keymap.Request): keymap.Response['responseType'] | null => {
     switch (request.requestType.case) {
       case 'getKeymap':
-        return { case: 'getKeymap', value: clone(keymap.KeymapSchema, working) }
+        return { case: 'getKeymap', value: keymapOf(working) }
       case 'getPhysicalLayouts':
         return { case: 'getPhysicalLayouts', value: seed.layouts }
       case 'setLayerBinding':
@@ -156,7 +207,7 @@ export function createFakeDevice(seed: KeyboardSeed, subsystems: FakeSubsystem[]
       case 'setLayerProps':
         return { case: 'setLayerProps', value: setLayerProps(request.requestType.value) }
       case 'saveChanges':
-        mutateKeymap(() => void (saved.layers = clone(keymap.KeymapSchema, working).layers))
+        mutateKeymap(() => void (saved = { layers: copyOf(working.layers), order: [...working.order] }))
         saveNames()
         return {
           case: 'saveChanges',
@@ -166,9 +217,12 @@ export function createFakeDevice(seed: KeyboardSeed, subsystems: FakeSubsystem[]
         mutateKeymap(discardKeymap)
         return { case: 'discardChanges', value: true }
       case 'addLayer':
+        return { case: 'addLayer', value: addLayer() }
       case 'removeLayer':
-      case 'restoreLayer':
+        return { case: 'removeLayer', value: removeLayer(request.requestType.value) }
       case 'moveLayer':
+        return { case: 'moveLayer', value: moveLayer(request.requestType.value) }
+      case 'restoreLayer':
       case 'setActivePhysicalLayout':
       case undefined:
         return null
@@ -265,7 +319,7 @@ export function createFakeDevice(seed: KeyboardSeed, subsystems: FakeSubsystem[]
   }
 
   const restart = () => {
-    working = clone(keymap.KeymapSchema, saved)
+    working = { layers: copyOf(saved.layers), order: [...saved.order] }
     renamed.clear()
     for (const subsystem of subsystems) subsystem.restart?.()
   }

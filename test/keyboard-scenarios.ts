@@ -162,8 +162,11 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     const lastTurn = (encoders: EncoderModel[]): EncoderTurn => ({ sensorIndex: encoders[0].sensor.index, layer: model.keymap.layers.at(-1)!.id, direction: 'cw' })
 
     /** A turn's slot as listed, so a scenario can put it back as it found it. */
-    const encoderSlotListed = async (turn: EncoderTurn) =>
-      (await settingsApi().list(DAX_ENCODER_IDENTIFIER)).find((setting) => setting.key === ENCODER_BINDING_KEY && setting.slot === encoderSlot(turn, layerCount()))!
+    const encoderSlotListed = async (turn: EncoderTurn) => {
+      const listed = await settingsApi().list(DAX_ENCODER_IDENTIFIER)
+      const sensorCount = listed.filter((setting) => setting.key === ENCODER_SENSOR_NAME_KEY).length
+      return listed.find((setting) => setting.key === ENCODER_BINDING_KEY && setting.slot === encoderSlot(turn, sensorCount))!
+    }
 
     /** Drops what a scenario left unsaved, puts the slot back as found, and saves that. */
     const restoreEncoderSlot = async (found: DaxSetting) => {
@@ -251,6 +254,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     it('refuses a key position outside the layout', async () => {
       const { layerId, replacement } = pickKey()
       const keyCount = model.layouts.layouts[model.layouts.activeLayoutIndex].keys.length
+      await expect(session.studio.setLayerBinding({ layerId: 256 + layerId, keyPosition: 0, binding: replacement })).rejects.toMatchObject({ code: 'INVALID_LOCATION' })
       for (const keyPosition of [keyCount, 256, -1]) {
         const attempt = session.studio.setLayerBinding({ layerId, keyPosition, binding: replacement })
         await expect(attempt).rejects.toBeInstanceOf(StudioRequestError)
@@ -264,8 +268,9 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       const index = layers.length - 1
       const { id } = layers[index]
       const max = model.keymap.maxLayerNameLength
-      // The name the app shows for an unnamed layer anyway, so hardware is left looking the same.
-      const name = `Layer ${index}`
+      // The name it has, or the one the app shows for an unnamed layer anyway, so hardware is left
+      // looking the same: a save in a later scenario keeps whatever name the layer has then.
+      const name = layers[index].name || `Layer ${index}`
       const nameOf = async () => (await session.studio.getKeymap()).layers.find((layer) => layer.id === id)!.name
 
       await session.studio.setLayerName(id, name, max)
@@ -277,8 +282,111 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       for (const invalid of ['', 'x'.repeat(max), 'x'.repeat(max + 1)]) {
         await expect(session.studio.setLayerName(id, invalid, max)).rejects.toMatchObject({ code: 'INVALID_NAME' })
       }
-      await expect(session.studio.setLayerName(9999, 'x', max)).rejects.toMatchObject({ code: 'INVALID_ID' })
+      // An id past every layer the firmware has, and one it would narrow to a layer it has.
+      const total = model.keymap.layers.length + model.keymap.availableLayers
+      await expect(session.studio.setLayerName(total, 'x', max)).rejects.toMatchObject({ code: 'INVALID_ID' })
+      await expect(session.studio.setLayerName(256 + id, 'x', max)).rejects.toMatchObject({ code: 'INVALID_ID' })
       expect(await nameOf()).toBe(name)
+    })
+
+    /** Skips a scenario on a keyboard with no reserved layer: it cannot add one. */
+    const needReserved = (skip: () => never) => {
+      if (model.keymap.availableLayers === 0) skip()
+    }
+    const idsOf = async () => (await session.studio.getKeymap()).layers.map((layer) => layer.id)
+
+    it('adds a reserved layer at the end, with the lowest free id, in RAM until a discard takes it away', async ({ skip }) => {
+      needReserved(skip)
+      const before = await session.studio.getKeymap()
+      const listed = before.layers.map((layer) => layer.id)
+      const lowest = [...Array(listed.length + before.availableLayers).keys()].find((id) => !listed.includes(id))
+      unsavedNotifications.length = 0
+
+      const added = await session.studio.addLayer()
+      expect(added.index).toBe(listed.length)
+      expect(added.layer.id).toBe(lowest)
+      expect(added.layer.bindings).toHaveLength(before.layers[0].bindings.length)
+      const after = await session.studio.getKeymap()
+      expect(after.layers.map((layer) => layer.id)).toEqual([...listed, lowest])
+      expect(after.availableLayers).toBe(before.availableLayers - 1)
+      expect(await session.studio.checkUnsavedChanges()).toBe(true)
+      await until(() => unsavedNotifications.includes(true))
+
+      await session.studio.discardChanges()
+      expect(await idsOf()).toEqual(listed)
+      expect((await session.studio.getKeymap()).availableLayers).toBe(before.availableLayers)
+      expect(await session.studio.checkUnsavedChanges()).toBe(false)
+    })
+
+    it('moves a layer and removes one by position, keeping every id, and a discard puts back the saved order', async () => {
+      const listed = await idsOf()
+      const count = listed.length
+      unsavedNotifications.length = 0
+
+      await session.studio.moveLayer(count - 1, count - 2, count)
+      expect(await idsOf()).toEqual([...listed.slice(0, -2), listed.at(-1), listed.at(-2)])
+      expect(await session.studio.checkUnsavedChanges()).toBe(true)
+      await until(() => unsavedNotifications.includes(true))
+      await expect(session.studio.moveLayer(0, count, count)).rejects.toMatchObject({ code: 'INVALID_INDEX' })
+
+      await session.studio.removeLayer(count - 2)
+      expect(await idsOf()).toEqual([...listed.slice(0, -2), listed.at(-2)])
+      expect((await session.studio.getKeymap()).availableLayers).toBe(model.keymap.availableLayers + 1)
+
+      await session.studio.discardChanges()
+      expect(await idsOf()).toEqual(listed)
+      expect(await session.studio.checkUnsavedChanges()).toBe(false)
+    })
+
+    it('gives a removed layer\'s id to the next layer added, with the keys it held', async ({ skip }) => {
+      const listed = await idsOf()
+      const last = (await session.studio.getKeymap()).layers.at(-1)!
+      // Its id is the lowest free one once it is removed, unless a reserved layer has a lower id.
+      const free = [...Array(listed.length + model.keymap.availableLayers).keys()].filter((id) => !listed.includes(id))
+      if (free.some((id) => id < last.id)) skip()
+      try {
+        await session.studio.removeLayer(listed.length - 1)
+        const added = await session.studio.addLayer()
+        expect(added.layer.id).toBe(last.id)
+        expect(added.layer.bindings.map(({ behaviorId, param1, param2 }) => ({ behaviorId, param1, param2 }))).toEqual(
+          last.bindings.map(({ behaviorId, param1, param2 }) => ({ behaviorId, param1, param2 })),
+        )
+        expect(await idsOf()).toEqual(listed)
+      } finally {
+        await session.studio.discardChanges()
+      }
+      expect(await idsOf()).toEqual(listed)
+    })
+
+    it.runIf(flashWrites)('keeps an added layer, a key on it and the order across a restart, and drops what was not saved', async ({ skip }) => {
+      needReserved(skip)
+      if (!restart) return skip()
+      const listed = await idsOf()
+      const { layer } = await session.studio.addLayer()
+      const original = layer.bindings[0]
+      // What the first layer's first key plays, which no fresh reserved layer has there.
+      const { behaviorId, param1, param2 } = pickKey().original
+      const replacement = { behaviorId, param1, param2 }
+      try {
+        await session.studio.setLayerBinding({ layerId: layer.id, keyPosition: 0, binding: replacement })
+        await session.studio.moveLayer(listed.length, 1, listed.length + 1)
+        await session.studio.saveChanges()
+        // Left unsaved, so the restart is seen to happen: it must be gone afterwards.
+        await session.studio.moveLayer(1, listed.length, listed.length + 1)
+        await restartKeyboard()
+        expect(await idsOf()).toEqual([listed[0], layer.id, ...listed.slice(1)])
+        expect(await bindingAt(layer.id, 0)).toEqual(replacement)
+        expect(await session.studio.checkUnsavedChanges()).toBe(false)
+      } finally {
+        // The layer goes back to reserved with what it held at first. Its name, had it been given
+        // one, would stay: the firmware cannot clear a name once set.
+        await session.studio.discardChanges()
+        await session.studio.setLayerBinding({ layerId: layer.id, keyPosition: 0, binding: original })
+        const at = (await idsOf()).indexOf(layer.id)
+        if (at >= 0) await session.studio.removeLayer(at)
+        await session.studio.saveChanges()
+      }
+      expect(await idsOf()).toEqual(listed)
     })
 
     it.runIf(flashWrites)('keeps a saved key edit across a discard', async () => {
@@ -316,7 +424,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       const original = before[0].layers[turn.layer].cwBinding!
       const changed = { ...original, param1: original.param1 + 1 }
       try {
-        await writeEncoderBinding(api, turn, layerCount(), changed)
+        await writeEncoderBinding(api, turn, before.length, changed)
         const after = await loadEncoders(api)
         expect(after[0].layers[turn.layer].cwBinding).toEqual(changed)
         expect(after[0].layers[turn.layer].ccwBinding).toEqual(before[0].layers[turn.layer].ccwBinding)
@@ -336,10 +444,10 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       const original = before[0].layers[turn.layer]
       const changed = { ...original.cwBinding!, param1: original.cwBinding!.param1 + 1 }
       try {
-        await writeEncoderBinding(encoderApi(session), turn, layerCount(), changed)
+        await writeEncoderBinding(encoderApi(session), turn, before.length, changed)
         await encoderApi(session).save(DAX_ENCODER_IDENTIFIER)
         // Left unsaved, so the restart is seen to happen: it must be gone afterwards.
-        await writeEncoderBinding(encoderApi(session), { ...turn, direction: 'ccw' }, layerCount(), { ...original.ccwBinding!, tapMs: original.ccwBinding!.tapMs + 1 })
+        await writeEncoderBinding(encoderApi(session), { ...turn, direction: 'ccw' }, before.length, { ...original.ccwBinding!, tapMs: original.ccwBinding!.tapMs + 1 })
         await restartKeyboard()
         const restarted = await loadEncoders(encoderApi(session))
         expect(restarted[0].layers[turn.layer]).toEqual({ ...original, cwBinding: changed })

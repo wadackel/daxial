@@ -18,6 +18,7 @@ import { useFocusKeeper } from './focus-keeper'
 import { GesturesTab } from './GesturesTab'
 import { CheckIcon, ComboIcon, EncoderIcon, GestureIcon, HelpIcon, KeymapIcon, MacroIcon, SearchIcon, TrackballIcon, UndoIcon, UnplugIcon } from './icons'
 import { KeymapTab } from './KeymapTab'
+import type { UsePlace } from './layer-uses'
 import { reveal, takesText } from './drawer-focus'
 import { Kbd } from './kit'
 import { MacrosTab } from './MacrosTab'
@@ -25,7 +26,7 @@ import { DebugTextDialog } from './DebugTextDialog'
 import { ExportDialog } from './ExportDialog'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { cleanName } from './text'
-import { TrackballTab } from './TrackballTab'
+import { MOUSE_LAYER_JUMP, TrackballTab } from './TrackballTab'
 
 interface Props {
   keyboard: ConnectedKeyboard
@@ -65,6 +66,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   const [keyClipboard, setKeyClipboard] = useState<Map<number, BindingValue> | null>(null)
   const [encoderTurn, setEncoderTurn] = useState<EncoderTurn | null>(null)
   const [jump, setJump] = useState<(Jump & { tab: Tab }) | null>(null)
+  const [deletingLayer, setDeletingLayer] = useState<number | null>(null)
   // Counted apart from `jump`, which a tab click clears: a screen left on show still remembers the last number it saw.
   const jumps = useRef(0)
   // A Reset is counted here rather than as a new store revision, which would also make every screen
@@ -85,6 +87,14 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     setJump({ tab: to, id, nonce: ++jumps.current })
   }
   const jumpTo = (to: Tab) => (jump?.tab === to ? jump : undefined)
+  const openUse = (place: Exclude<UsePlace, { screen: 'Keymap' }>) => {
+    if (place.screen === 'Encoders') {
+      setEncoderTurn(place.turn)
+      return setTab('Encoders')
+    }
+    if (place.screen === 'Trackball') return show('Trackball', 'mode' in place ? place.mode : MOUSE_LAYER_JUMP)
+    show(place.screen, place.screen === 'Gestures' ? place.set : place.slot)
+  }
   const screens = SCREENS.filter((screen) => screen.subsystem === null || keyboard.subsystems.includes(screen.subsystem))
   const tabs = screens.map((screen) => screen.name)
   const unsaved = keyboard.unsaved || pendingFeatures
@@ -354,7 +364,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       )}
 
       {tab === 'Keymap' && (
-        <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} clipboard={keyClipboard} onCopy={setKeyClipboard} onExport={() => openOverlay('export')} jump={jumpTo('Keymap')} />
+        <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} clipboard={keyClipboard} onCopy={setKeyClipboard} onExport={() => openOverlay('export')} jump={jumpTo('Keymap')} revision={revision} deleting={deletingLayer} onDeletingChange={setDeletingLayer} onOpen={openUse} />
       )}
       {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} selection={encoderTurn} onSelect={setEncoderTurn} />}
       {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Trackball')} />}

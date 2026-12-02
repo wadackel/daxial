@@ -51,10 +51,10 @@ names it. Firmware, sensor, devicetree and hardware work is about that keyboard 
   (`settingsOwnersOf`; the encoder bindings from `encoderSettings`, with the counts the keyboard
   gives: daxs has one encoder, dax6 two); only what the firmware does with a value is code. A
   refusal carries a code (`DaxSettingsError.code`), never read from its sentence.
-- **An encoder binding is a slot per sensor, layer id and direction**, not per layer position:
-  the firmware plays a sensor by layer id. The number of layers in that count is the firmware's
-  (`layers.length + availableLayers` of the keymap, or the listing), which the keymap lists fewer of
-  once a layer is removed in ZMK Studio. The encoders are part of the keyboard the store keeps
+- **An encoder binding is a slot per layer id, sensor and direction**, not per layer position:
+  the firmware plays a sensor by layer id. The slot is `(layer id × sensors + sensor) × 2 +
+  direction` (`encoderSlot`), so added layers move no slot. The encoders list a turn for every layer
+  id the firmware has, reserved ones included. The encoders are part of the keyboard the store keeps
   (`keyboard.encoders`), so the store reads them again after every write, reset, save and discard.
 - **Combos are RAM until saved, a reset and a delete included.** Each slot is
   one record (keys, binding and name), and a save writes only the records that
@@ -78,8 +78,15 @@ names it. Firmware, sensor, devicetree and hardware work is about that keyboard 
   answered a problem) is the macros' exception: `keyboard.modes` is null, the connect says why in
   the error banner, and a mode shows its number until the names arrive. An encoder turn or a gesture
   is offered only the toggle (`tapOnly` on `BindingEditor`).
-- **A combo's layer mask counts layers by position in the keymap, not by
-  layer id.** The two differ once layers have been reordered in ZMK Studio.
+- **Every layer setting names layers by id**: a combo's layer mask, a pointer mode's layers, a
+  gesture set's layers, the mouse layer. A setting then stays with its layer when layers move, are
+  deleted or are added.
+- **Layers are added, deleted, moved and duplicated in RAM until saved** (`KeyboardStore.addLayer`,
+  `duplicateLayer`, `moveLayer`, `removeLayer`). The layer with id 0 is ZMK's default layer and stays
+  first: a key press looks no lower than it. The firmware adds the reserved layer with the lowest
+  free id and leaves what that id held, so a layer is named, its keys set to fall through and its
+  encoder turns reset as it is added. A layer is deleted only while nothing uses it (`layerUses`):
+  the next layer added takes its id, and whatever still named the id would name that one.
 - **No per-keyboard branches in `src/`.** Name, serial, layout, behaviors and
   custom subsystems all come from the connected keyboard. A custom subsystem
   is addressed by identifier; its index differs per build and is resolved in
@@ -88,9 +95,9 @@ names it. Firmware, sensor, devicetree and hardware work is about that keyboard 
   adds the hardware bridge, and it is not a build entry.
 - **Do not copy code from `cormoran/dya-studio`** (AGPL-3.0). Its protocol
   libraries and the `.proto` files are MIT; the app is not.
-- `key_position` is narrowed to `uint8` by the firmware before its bounds
-  check, so a position of 256 + n edits key n. `StudioApi.setLayerBinding`
-  rejects such values; keep that guard.
+- `key_position` and a layer id are narrowed to `uint8` by the firmware before its bounds
+  check, so a position of 256 + n edits key n and a layer id of 256 + n names layer n.
+  `StudioApi.setLayerBinding` and `setLayerName` reject such values; keep that guard.
 - ZMK publishes no metadata for parameterless behaviors (`&trans`, `&none`,
   ...) nor for pointer behaviors (`&mmv`, `&msc`). `src/keymap/params.ts` and
   `two-axis.ts` recognize them by the names ZMK gives them.
@@ -105,8 +112,7 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   screen's root is `<Body>` from `src/ui/kit.tsx`. Settings that apply to everything on a screen are
   an item in the rail, never a form under the list.
 - **A narrow window lays the side panels over the main area** instead of squeezing it: below
-  1100 px the inspector comes in from the right, and below 720 px (600 px for the keymap's layers)
-  the rail from the left. Once both are laid over, only one shows: the open rail hides the
+  1100 px the inspector comes in from the right, and below 720 px the rail from the left. Once both are laid over, only one shows: the open rail hides the
   inspector until it closes. Closing one only hides it; what is selected stays selected. The buttons
   that bring them back are in `ScreenHead`; a main area without one places `PanelToggle` itself, or
   a narrow window leaves no way to its rail. A field that takes the heading's place, such as a
@@ -157,8 +163,8 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   interface, and use the accent outside that rule.
 - **Nothing the firmware spelled for itself is shown raw.** `humanize` turns `encoder_left` into
   words; key positions are shown as their legends; a number's unit sits inside its control.
-- **Layers are picked with `LayerPicker`**, by name. It works in layer positions, which is what
-  every bitmask in the firmware uses. A layer is shown by its label (`layerLabels` on a screen,
+- **Layers are picked with `LayerPicker`**, by name, in keymap order. Bit n of its mask is the layer
+  with id n, as in every bitmask in the firmware. A layer is shown by its label (`layerLabels` on a screen,
   `layerLabelsOf` elsewhere), never its raw name: two layers can share a name (a rename here or in ZMK Studio allows it), and the label
   then adds the position, "Dup (1)".
 - **Keyboard use**: screen shortcuts are window listeners that stand down while a text box has
@@ -314,8 +320,6 @@ Found on hardware; each has a guard or a test, so check here before "simplifying
 
 - A renamed layer is not counted as unsaved and is not undone by discard; an over-long name gets
   no answer at all (`StudioApi.setLayerName`, `KeyboardStore`).
-- Layer bitmasks in the pointer modes, the combos and the gesture profiles count layer positions in
-  keymap order, not layer ids. So does the mouse layer (`MouseLayerSettings.layer`).
 - Studio notifications raised while no program holds the serial port open pile up in the firmware's
   256-byte transmit buffer, and the firmware waits forever once it is full, which stops the whole
   keyboard. So the app must turn gesture events off before it lets go of the port, and a firmware

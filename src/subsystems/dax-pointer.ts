@@ -16,7 +16,7 @@ export interface ModeSettings {
   yInvert: boolean
   xySwapEnabled: boolean
   xyToScrollEnabled: boolean
-  /** Bit n is the nth layer in keymap order; 0 means every layer. Passed over while `calledOnly`. */
+  /** Bit n is the layer with id n; 0 means every layer. Passed over while `calledOnly`. */
   activeLayers: number
   /** Off unless a key calls it. */
   calledOnly: boolean
@@ -44,7 +44,7 @@ export const MODE_NAME_BYTES = 24
 /** The layer held while the ball moves, as the app edits it. */
 export interface MouseLayerSettings {
   enabled: boolean
-  /** A layer position in keymap order, not a layer id. */
+  /** A layer id. */
   layer: number
   activationDelayMs: number
   deactivationDelayMs: number

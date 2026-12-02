@@ -59,11 +59,11 @@ export interface EncoderTurn {
 export const isEncoderOnlyBehavior = (displayName: string) => /^(dax_enc|rsr)_/.test(displayName)
 
 /**
- * The slot of a turn. The number of layers is the firmware's (ZMK_KEYMAP_LAYERS_LEN), which a
- * keymap lists fewer of once a layer was removed in ZMK Studio, so it comes from the listing.
+ * The slot of a turn: the layer id is the outer count, so a keyboard that gains layers keeps every
+ * slot it had. The number of sensors is the board's, the slots of `sensor_name`.
  */
-export const encoderSlot = ({ sensorIndex, layer, direction }: EncoderTurn, layerCount: number) =>
-  (sensorIndex * layerCount + layer) * 2 + (direction === 'cw' ? 0 : 1)
+export const encoderSlot = ({ sensorIndex, layer, direction }: EncoderTurn, sensorCount: number) =>
+  (layer * sensorCount + sensorIndex) * 2 + (direction === 'cw' ? 0 : 1)
 
 export function encodeEncoderBinding({ behaviorId, param1, param2, tapMs }: EncoderBinding): Uint8Array {
   const bytes = new Uint8Array(RECORD_SIZE)
@@ -90,14 +90,15 @@ export async function loadEncoders(api: DaxSettingsApi): Promise<EncoderModel[]>
   const names = listed.filter((setting) => setting.key === ENCODER_SENSOR_NAME_KEY).toSorted((a, b) => a.slot - b.slot)
   const bindings = new Map(listed.filter((setting) => setting.key === ENCODER_BINDING_KEY).map((setting) => [setting.slot, setting]))
   if (names.length === 0) return []
-  const layerCount = bindings.size / (2 * names.length)
+  const sensorCount = names.length
+  const layerCount = bindings.size / (2 * sensorCount)
   if (!Number.isInteger(layerCount)) throw new Error('The keyboard lists encoder bindings for a part of a layer.')
   return names.map(({ slot: index, value }) => {
     const layers: EncoderLayer[] = []
     const states: { cw: TurnState; ccw: TurnState }[] = []
     for (let layer = 0; layer < layerCount; layer++) {
-      const cw = bindings.get(encoderSlot({ sensorIndex: index, layer, direction: 'cw' }, layerCount))
-      const ccw = bindings.get(encoderSlot({ sensorIndex: index, layer, direction: 'ccw' }, layerCount))
+      const cw = bindings.get(encoderSlot({ sensorIndex: index, layer, direction: 'cw' }, sensorCount))
+      const ccw = bindings.get(encoderSlot({ sensorIndex: index, layer, direction: 'ccw' }, sensorCount))
       layers.push({ layer, cwBinding: cw && decodeEncoderBinding(cw.value), ccwBinding: ccw && decodeEncoderBinding(ccw.value) })
       states.push({ cw: stateOf(cw), ccw: stateOf(ccw) })
     }
@@ -105,9 +106,9 @@ export async function loadEncoders(api: DaxSettingsApi): Promise<EncoderModel[]>
   })
 }
 
-export const writeEncoderBinding = (api: DaxSettingsApi, turn: EncoderTurn, layerCount: number, binding: EncoderBinding) =>
-  api.write(DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, encoderSlot(turn, layerCount), encodeEncoderBinding(binding))
+export const writeEncoderBinding = (api: DaxSettingsApi, turn: EncoderTurn, sensorCount: number, binding: EncoderBinding) =>
+  api.write(DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, encoderSlot(turn, sensorCount), encodeEncoderBinding(binding))
 
 /** Forgets what was written to the turn, so the keymap's binding plays again until Discard. */
-export const resetEncoderBinding = (api: DaxSettingsApi, turn: EncoderTurn, layerCount: number) =>
-  api.reset(DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, encoderSlot(turn, layerCount))
+export const resetEncoderBinding = (api: DaxSettingsApi, turn: EncoderTurn, sensorCount: number) =>
+  api.reset(DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, encoderSlot(turn, sensorCount))
