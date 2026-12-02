@@ -490,6 +490,69 @@ describe('driving the keymap from the keyboard', () => {
     expect(within(dialog).getByRole('button', { name: 'Download .json' })).toHaveProperty('disabled', false)
   })
 
+  it('loads an exported file back after asking, since it replaces unsaved changes, and refuses one for another keyboard', async () => {
+    const user = await connect()
+    const command = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: 'Commands' }))
+      await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), `${name}{Enter}`)
+    }
+    await command('export settings')
+    const exported = screen.getByRole('dialog', { name: 'Export settings' })
+    await vi.waitFor(() => expect(exported.querySelector('pre')?.textContent).toMatch(/^\{/))
+    const text = exported.querySelector('pre')!.textContent
+    await user.keyboard('{Escape}')
+
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('z{Escape}')
+    await screen.findByText('Unsaved changes')
+    expect(keys().getByRole('button', { name: 'Key 1: Z' })).toBeDefined()
+
+    await command('import settings')
+    const dialog = screen.getByRole('dialog', { name: 'Import settings' })
+    await user.upload(within(dialog).getByLabelText('Settings file'), new File([text.replace('"keyboard": "dax6"', '"keyboard": "daxs"')], 'other.json', { type: 'application/json' }))
+    expect(await within(dialog).findByText('The file is for a daxs, and this keyboard is a dax6.')).toBeDefined()
+    expect(keys().getByRole('button', { name: 'Key 1: Z' })).toBeDefined()
+
+    await user.upload(within(dialog).getByLabelText('Settings file'), new File([text], 'dax6.json', { type: 'application/json' }))
+    expect(await within(dialog).findByText(/The keyboard has unsaved changes\. Loading dax6\.json replaces them/)).toBeDefined()
+    expect(keys().getByRole('button', { name: 'Key 1: Z' })).toBeDefined()
+    await user.click(within(dialog).getByRole('button', { name: 'Replace and load' }))
+    expect(await within(dialog).findByText('Loaded dax6.json.')).toBeDefined()
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+    expect(keys().getByRole('button', { name: 'Key 1: Q' })).toBeDefined()
+  })
+
+  it('loads nothing once the import dialog is closed while the file is being checked', async () => {
+    let release = () => {}
+    const store = new KeyboardStore()
+    const user = userEvent.setup()
+    render(<App store={store} connectors={[fake]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await screen.findByRole('heading', { name: 'dax6' })
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'export settings{Enter}')
+    const exported = screen.getByRole('dialog', { name: 'Export settings' })
+    await vi.waitFor(() => expect(exported.querySelector('pre')?.textContent).toMatch(/^\{/))
+    const text = exported.querySelector('pre')!.textContent.replace(/"param1": 458772/, '"param1": 458781')
+    await user.keyboard('{Escape}')
+
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'import settings{Enter}')
+    // The keyboard is kept busy, so the check waits until the dialog is gone.
+    void store.use(() => new Promise<void>((resolve) => (release = resolve)))
+    await user.upload(within(screen.getByRole('dialog', { name: 'Import settings' })).getByLabelText('Settings file'), new File([text], 'dax6.json', { type: 'application/json' }))
+    await screen.findByText('Checking the file against the keyboard…')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    release()
+    await store.settled()
+    // A load the dialog started would be queued only once the check answered.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await store.settled()
+    expect(keys().getByRole('button', { name: 'Key 1: Q' })).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+  })
+
   it('opens another screen from the commands and lists the shortcuts on ?', async () => {
     const user = await connect()
     await user.click(screen.getByRole('button', { name: 'Commands' }))

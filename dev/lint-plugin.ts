@@ -36,8 +36,8 @@ const insideFunction = (node: AstNode, name: string) => [...enclosingFunctions(n
 const attribute = (element: AstNode, name: string) =>
   (element.attributes as AstNode[]).find((each) => each.type === 'JSXAttribute' && child(each, 'name')?.name === name)
 
-/** The browser reports these as typed, so a field sees what it shows. */
-const TYPES_KEPT_AS_TYPED = new Set(['text', 'search', 'checkbox', 'radio', 'range'])
+/** The browser reports these as typed, so a field sees what it shows. A file input holds no text, only the files chosen. */
+const TYPES_KEPT_AS_TYPED = new Set(['text', 'search', 'checkbox', 'radio', 'range', 'file'])
 
 const inputTypeKeptAsTyped = {
   create: (context: RuleContext) => ({
