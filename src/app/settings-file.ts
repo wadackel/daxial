@@ -7,7 +7,6 @@ import { DAX_GESTURE_IDENTIFIER, decodeGesture, type GestureDirection } from '..
 import { DAX_MACRO_IDENTIFIER, DaxMacroApi, type MacroDetail, type MacroGlobalSettings, type MacroList, MacroSource, type MacroStep, unpackKeyTaps } from '../subsystems/dax-macro'
 import { DAX_POINTER_IDENTIFIER } from '../subsystems/dax-pointer'
 import { DAX_SETTINGS_IDENTIFIER, type DaxSetting, DaxSettingKind, DaxSettingsApi, decodeBool, decodeInt32 } from '../subsystems/dax-settings'
-import { DAX_TRACKBALL_IDENTIFIER } from '../subsystems/dax-trackball'
 import { type Combo, ComboSource, type ComboSlots, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER, RuntimeComboApi, SlowReleaseOverride } from '../subsystems/runtime-combo'
 
 export const SETTINGS_FILE_FORMAT = 'daxial-settings'
@@ -17,7 +16,7 @@ export const SETTINGS_FILE_VERSION = 1
  * The dax settings owners a settings file holds: every one the app edits and saves. Another owner's
  * settings would be written by an import and never saved.
  */
-export const FILE_SETTINGS_OWNERS = [DAX_TRACKBALL_IDENTIFIER, DAX_POINTER_IDENTIFIER, DAX_ENCODER_IDENTIFIER, DAX_GESTURE_IDENTIFIER] as const
+export const FILE_SETTINGS_OWNERS = [DAX_POINTER_IDENTIFIER, DAX_ENCODER_IDENTIFIER, DAX_GESTURE_IDENTIFIER] as const
 
 /** A binding by its behavior's name: a local id means another behavior on another build, or after a settings reset. */
 export interface FileBinding {

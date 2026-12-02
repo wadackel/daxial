@@ -115,15 +115,20 @@ interface NumberFieldProps {
    * even when it equals `value`. Leaving the field with nothing typed still commits nothing.
    */
   borrowed?: boolean
+  /**
+   * 10 for a value the keyboard stores in tenths: `value`, `min`, `max` and what is committed stay
+   * in tenths, and the field shows and takes them with one decimal.
+   */
+  scale?: 1 | 10
   onCommit: (value: number) => void
 }
 
 /**
  * While being edited the field shows what was typed; otherwise it shows the real value. A number
  * out of range stays with its reason; one the keyboard normalizes is replaced by the real value.
- * Up or Down steps by one, with Shift by ten; Escape puts the real value back.
+ * Up or Down steps by one (one tenth with `scale`), with Shift by ten; Escape puts the real value back.
  */
-export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, borrowed, onCommit }: NumberFieldProps) {
+export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, borrowed, scale = 1, onCommit }: NumberFieldProps) {
   const id = useId()
   const [typed, setTyped] = useState<string | null>(null)
   const [focused, setFocused] = useState(false)
@@ -134,11 +139,12 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
     setShown({ value, epoch })
     if (!focused) setTyped(null)
   }
+  const shownAs = (stored: number) => (scale === 1 ? String(stored) : (stored / scale).toFixed(1))
   const parse = (text: string) => {
     // Full-width digits and minus, as an input method types them, read as the plain ones.
     const digits = text.normalize('NFKC').trim()
-    if (!/^-?\d+$/.test(digits)) return null
-    const next = Number(digits)
+    if (!(scale === 1 ? /^-?\d+$/ : /^-?\d+(\.\d?)?$/).test(digits)) return null
+    const next = Math.round(Number(digits) * scale)
     return (min === undefined || next >= min) && (max === undefined || next <= max) ? next : null
   }
   const commit = (text: string) => {
@@ -146,14 +152,15 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
     if (next !== null && (next !== value || (borrowed && typed !== null))) onCommit(next)
   }
   const step = (by: number) => {
-    const from = parse(typed ?? String(value ?? '')) ?? value ?? 0
+    const from = parse(typed ?? (value === null ? '' : shownAs(value))) ?? value ?? 0
     const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, from + by))
-    setTyped(String(next))
+    setTyped(shownAs(next))
   }
   const changed = defaultValue !== undefined && defaultValue !== null && value !== null && defaultValue !== value
   const invalid = typed !== null && parse(typed) === null
-  const text = typed ?? (value === null ? '' : String(value))
+  const text = typed ?? (value === null ? '' : shownAs(value))
   const current = typed === null ? value : parse(typed)
+  const bound = (stored: number | undefined) => (stored === undefined ? undefined : stored / scale)
   return (
     <div className="field">
       <label htmlFor={id} className="label">
@@ -165,11 +172,11 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
         <input
           id={id}
           type="text"
-          inputMode="numeric"
+          inputMode={scale === 1 ? 'numeric' : 'decimal'}
           role="spinbutton"
-          aria-valuemin={min}
-          aria-valuemax={max}
-          aria-valuenow={current ?? undefined}
+          aria-valuemin={bound(min)}
+          aria-valuemax={bound(max)}
+          aria-valuenow={bound(current ?? undefined)}
           // Read out as typed: without it, text that is no number yet would be read as 0.
           aria-valuetext={text || undefined}
           value={text}
@@ -206,11 +213,19 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
         {unit && <span>{unit}</span>}
       </div>
       {invalid ? (
-        <span className="err">{min !== undefined && max !== undefined ? `A whole number between ${min} and ${max}` : 'A whole number'}</span>
+        <span className="err">
+          {scale === 1
+            ? min !== undefined && max !== undefined
+              ? `A whole number between ${min} and ${max}`
+              : 'A whole number'
+            : min !== undefined && max !== undefined
+              ? `A number between ${shownAs(min)} and ${shownAs(max)}, to one decimal`
+              : 'A number, to one decimal'}
+        </span>
       ) : (
         (hint || changed) && (
           <span className="help">
-            {changed ? `Default ${defaultValue}` : null}
+            {changed ? `Default ${shownAs(defaultValue)}` : null}
             {changed && hint ? ' · ' : null}
             {hint}
           </span>

@@ -3428,21 +3428,6 @@
  ],
  "settings": [
   {
-   "owner": "dax_trackball",
-   "settings": [
-    {
-     "key": "cpi",
-     "kind": "int32",
-     "readOnly": false,
-     "min": 608,
-     "max": 4826,
-     "defaults": [
-      1400
-     ]
-    }
-   ]
-  },
-  {
    "owner": "dax_pointer",
    "settings": [
     {
@@ -3481,6 +3466,22 @@
      "readOnly": false,
      "defaults": [
       false
+     ]
+    },
+    {
+     "key": "base_pointer_curve",
+     "kind": "bytes",
+     "readOnly": false,
+     "defaults": [
+      "00007805"
+     ]
+    },
+    {
+     "key": "base_scroll_curve",
+     "kind": "bytes",
+     "readOnly": false,
+     "defaults": [
+      "0000db00"
      ]
     },
     {
@@ -3531,6 +3532,21 @@
      ]
     },
     {
+     "key": "pointer_curve",
+     "kind": "bytes",
+     "readOnly": false,
+     "defaults": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+     ]
+    },
+    {
      "key": "rotation",
      "kind": "int32",
      "readOnly": false,
@@ -3548,37 +3564,18 @@
      ]
     },
     {
-     "key": "scale_div",
-     "kind": "int32",
+     "key": "scroll_curve",
+     "kind": "bytes",
      "readOnly": false,
-     "min": 1,
-     "max": 32767,
      "defaults": [
-      1,
-      64,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1
-     ]
-    },
-    {
-     "key": "scale_mul",
-     "kind": "int32",
-     "readOnly": false,
-     "min": 1,
-     "max": 65535,
-     "defaults": [
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1,
-      1
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
      ]
     },
     {
