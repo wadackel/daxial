@@ -98,7 +98,8 @@ export function slotUses(params: {
       macroSlot !== params.exceptMacro && steps.some(({ step }) => (step.case === 'down' || step.case === 'up' || step.case === 'tap') && names(step.value)) ? [`the macro ${name}`] : [],
     ),
     ...(keyboard.encoders ?? []).flatMap((encoder) =>
-      encoder.layers.flatMap((turn) =>
+      // A turn on a layer the keymap does not list, reserved or deleted, plays nowhere.
+      encoder.layers.filter((turn) => keyboard.keymap.layers.some((layer) => layer.id === turn.layer)).flatMap((turn) =>
         ([['clockwise', turn.cwBinding], ['counterclockwise', turn.ccwBinding]] as const).flatMap(([direction, binding]) =>
           names(binding) ? [`the ${sensorLabel(encoder.sensor.name).toLowerCase()} turned ${direction} on ${layerName(turn.layer)}`] : [],
         ),

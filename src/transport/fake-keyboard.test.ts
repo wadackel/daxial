@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { firmwareDeclarations } from '../../test/declarations'
 import { describeKeyboard, FEATURE_SUBSYSTEMS } from '../../test/keyboard-scenarios'
-import { withoutMacros } from '../../test/seeds'
+import { withoutMacros, withReservedLayers } from '../../test/seeds'
 import { loadKeyboard } from '../device/model'
 import { DeviceSession } from '../device/session'
 import { type DeviceSnapshot, fromSnapshot, type KeyboardSeed, readFeatures, toSnapshot, writtenOnTheKeyboard } from '../device/snapshot'
@@ -39,6 +39,13 @@ const fakeKeyboard = (keyboard: KeyboardSeed, subsystems: (keyboard: KeyboardSee
 }
 
 describeKeyboard('fake keyboard seeded from the dax6 snapshot', fakeKeyboard(seed()))
+
+// The dax keymaps reserve layers for a settings app to add; this checks adding against the fake
+// whether or not the snapshot was taken from a keyboard that has them. Renamed, as it is no snapshot.
+describeKeyboard(
+  'fake keyboard with reserved layers',
+  fakeKeyboard({ ...withReservedLayers(seed(), 6), identity: { ...seed().identity, name: 'dax6 reserved' } }),
+)
 
 // Reversed, so every subsystem sits at another index: the app must find each one by its identifier.
 // Renamed, so the contract checks it as a keyboard with no snapshot of its own.

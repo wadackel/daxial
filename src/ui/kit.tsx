@@ -383,8 +383,8 @@ export function Segmented<T extends string>(props: {
 }
 
 /**
- * Layers chosen as a bitmask. Bits are layer positions in keymap order, not layer ids: that is how
- * the trackball processors, the combos and the gesture sets all store them.
+ * Layers chosen as a bitmask, shown in keymap order. Bit n is the layer with id n, as the pointer
+ * modes, the combos and the gesture sets store them, so a choice follows its layer when layers move.
  */
 export function LayerPicker(props: {
   label: string
@@ -398,8 +398,8 @@ export function LayerPicker(props: {
     <fieldset className="field">
       <legend className="label pb-[7px]">{props.label}</legend>
       <div className="chips">
-        {props.layers.map((layer, position) => {
-          const bit = 2 ** position
+        {props.layers.map((layer) => {
+          const bit = 2 ** layer.id
           const on = Math.floor(props.mask / bit) % 2 === 1
           return (
             <button
@@ -687,14 +687,14 @@ export function PanelToggle({ side }: { side: 'rail' | 'inspector' }) {
 }
 
 /** The list on the left: what the screen lets you choose among. */
-export function Rail(props: { label: string; wide?: boolean; slim?: boolean; children: ReactNode }) {
+export function Rail(props: { label: string; wide?: boolean; children: ReactNode }) {
   const panels = useContext(PanelsContext)
   // A row the arrows walk to is clicked too, and that click must leave a laid-over list open.
   const walking = useRef(false)
   return (
     <nav
       aria-label={props.label}
-      className={`panel rail ${props.wide ? 'wide' : ''} ${props.slim ? 'slim' : ''}`}
+      className={`panel rail ${props.wide ? 'wide' : ''}`}
       onClick={(event) => {
         if (walking.current || !(event.target instanceof Element)) return
         const row = event.target.closest('button.row')

@@ -2,15 +2,20 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { Layer } from '../gen/keymap_pb.js'
 import { isModifierCode, keyParameterFromEvent } from '../keys/from-event'
-import { describeBinding, layersOf } from '../keymap/describe'
+import { bindingPhrase, describeBinding, layersOf } from '../keymap/describe'
 import { type BindingValue, paramEditors } from '../keymap/params'
 import { BindingEditor, BindingsEditor } from './BindingEditor'
 import { describeContext, type Jump, layerLabels } from './context'
+import { reveal } from './drawer-focus'
 import { neighborKey, placeBlock } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { KeymapIcon } from './icons'
-import { Body, EmptyNote, Inspector, Kbd, Rail, RailGroup, RailItem, Section, SelectField, TextField, ScreenHead } from './kit'
+import { Body, EmptyNote, Inspector, Kbd, Section, Segmented, SelectField, TextField, ScreenHead } from './kit'
+import { LayerRail } from './LayerRail'
+import { layerUses, loadLayerUsers, type UsePlace } from './layer-uses'
+import { rowAfterDelete, useFocusRailRow } from './rail-focus'
 import { cleanName, tooLongFor } from './text'
+import { useDeviceData } from './use-device-data'
 
 interface Props {
   keyboard: ConnectedKeyboard
@@ -27,6 +32,26 @@ interface Props {
   onExport: () => void
   /** A key of the layer on show to select, asked for by a command. */
   jump?: Jump
+  revision: number
+  /**
+   * The layer whose delete waits on what uses it. Kept above the screen, so it outlasts a visit to
+   * the screen where one of those uses is changed.
+   */
+  deleting: number | null
+  onDeletingChange: (layerId: number | null) => void
+  /** Goes to where a use of a layer on another screen is changed. */
+  onOpen: (place: Exclude<UsePlace, { screen: 'Keymap' }>) => void
+}
+
+/** How a key leads to a layer: while held, held with its tap kept, or switched on and off. */
+type Leads = 'hold' | 'hold-tap' | 'toggle'
+
+/** Choosing a key on `source` to lead to `target`, a layer no key leads to yet. */
+interface Pick {
+  target: number
+  source: number
+  key: number | null
+  leads: Leads
 }
 
 const ARROWS = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down' } as const
@@ -43,12 +68,19 @@ export function KeymapTab(props: Props) {
   return <KeymapScreen {...props} layer={layer} />
 }
 
-function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, clipboard, onCopy, onExport, jump }: Props & { layer: Layer }) {
+function KeymapScreen(props: Props & { layer: Layer }) {
+  const { keyboard, store, busy, layer, onLayerChange, suspended, clipboard, onCopy, onExport, jump, revision, deleting, onDeletingChange, onOpen } = props
   const layers = layerLabels(keyboard)
+  // What else than keys and encoders may use a layer, for the check before a delete.
+  const { data: users } = useDeviceData(store, revision, loadLayerUsers)
+  const focusRow = useFocusRailRow()
+  const [pick, setPick] = useState<Pick | null>(null)
   const [selected, setSelected] = useState<number[]>([])
   /** Waiting for the key to assign: since a click on a key, or since Enter. */
   const [listening, setListening] = useState<false | 'click' | 'enter'>(false)
   const [renaming, setRenaming] = useState(false)
+  /** A layer asked to be renamed before it was shown: its field opens once it is. */
+  const [renameNext, setRenameNext] = useState<number | null>(null)
   /** The last key pressed while waiting had no code the app can assign. */
   const [unknownKey, setUnknownKey] = useState(false)
   /** What the last paste could not do, with the layer and keys it was said about. */
@@ -68,13 +100,18 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
   const keyPress = behaviorNamed('Key Press')
   const transparent = behaviorNamed('Transparent')
   const none = behaviorNamed('None')
+  const momentary = behaviorNamed('Momentary Layer')
+  const layerTap = behaviorNamed('Layer-Tap')
+  const toggle = behaviorNamed('Toggle Layer')
 
   // The layer can also change from outside, through a command.
   const [shownLayer, setShownLayer] = useState(layer.id)
   if (shownLayer !== layer.id) {
     setShownLayer(layer.id)
     setListening(false)
-    setRenaming(false)
+    setRenaming(renameNext === layer.id)
+    setRenameNext(null)
+    setPick(null)
   }
   // Selected as after Esc, not as after a click: nobody is about to press the key to assign.
   const [jumped, setJumped] = useState(0)
@@ -98,6 +135,10 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     })
     return changed
   }
+  // A layer the saved keymap does not have was added since: all of it is unsaved. A change of order
+  // marks none, since a move or a delete shifts layers nobody touched.
+  const layerUnsaved = (layerId: number) =>
+    keyboard.savedKeymap !== null && (!keyboard.savedKeymap.layers.some((each) => each.id === layerId) || changedKeys(layerId).size > 0)
   const select = (positions: number[]) => {
     setSelected(positions)
     setPasteNote(null)
@@ -190,6 +231,11 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     setListening(false)
     setRenaming(true)
   }
+  const renameLayer = (layerId: number) => {
+    if (layerId === layer.id) return startRenaming()
+    setRenameNext(layerId)
+    onLayerChange(layerId)
+  }
   /** Shows a layer with one key selected, or with none: the layer as a whole. */
   const goToLayer = (layerId: number, position: number | null) => {
     setSelected(position === null ? [] : [position])
@@ -214,10 +260,93 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
     )
   }
 
+  const usesOf = (layerId: number) => layerUses({ keyboard, context, users, layerId })
+  /** Deletes the layer when nothing uses it; otherwise shows it with what does, under its heading. */
+  const deleteLayer = (layerId: number) => {
+    const found = usesOf(layerId)
+    if (found.uses.length > 0 || found.unknown.length > 0) {
+      setPick(null)
+      onDeletingChange(layerId)
+      goToLayer(layerId, null)
+      // Where to go first is the list of what uses it, under the heading a laid-over rail covers.
+      requestAnimationFrame(() => {
+        const first = screen.current?.querySelector<HTMLElement>('.blocked button')
+        if (first) reveal(first)
+      })
+      return
+    }
+    const next = rowAfterDelete(layers, layers.findIndex((each) => each.id === layerId))
+    onDeletingChange(null)
+    void store.removeLayer(layerId).then(() => {
+      if (store.getState().keyboard?.keymap.layers.some((each) => each.id === layerId) || !next) return
+      onLayerChange(next.id)
+      focusRow()
+    })
+  }
+
+  const startPick = () => {
+    const source = layers.find((each) => each.id !== layer.id)
+    if (!source) return
+    setSelected([])
+    setListening(false)
+    setPick({ target: layer.id, source: source.id, key: null, leads: momentary ? 'hold' : layerTap ? 'hold-tap' : 'toggle' })
+  }
+  const pickSource = pick && keyboard.keymap.layers.find((each) => each.id === pick.source)
+  const pickedBinding = pick?.key == null ? undefined : pickSource?.bindings[pick.key]
+  // Hold for the layer and keep the tap only where there is a tap to keep: a plain key press.
+  const canHoldTap = !!layerTap && !!pickedBinding && pickedBinding.behaviorId === keyPress?.id
+  const leadsOptions = [
+    ...(momentary ? [{ value: 'hold' as const, label: 'While held' }] : []),
+    ...(canHoldTap ? [{ value: 'hold-tap' as const, label: 'Held, keeps its tap' }] : []),
+    ...(toggle ? [{ value: 'toggle' as const, label: 'Toggle' }] : []),
+  ]
+  const leads = pick && leadsOptions.some((option) => option.value === pick.leads) ? pick.leads : leadsOptions[0]?.value
+  const leadingBinding = (target: number, binding: BindingValue | undefined): BindingValue | null => {
+    if (leads === 'hold' && momentary) return { behaviorId: momentary.id, param1: target, param2: 0 }
+    if (leads === 'hold-tap' && layerTap && binding) return { behaviorId: layerTap.id, param1: target, param2: binding.param1 }
+    if (leads === 'toggle' && toggle) return { behaviorId: toggle.id, param1: target, param2: 0 }
+    return null
+  }
+  const putPickedKey = async () => {
+    if (!pick || pick.key === null) return
+    const binding = leadingBinding(pick.target, pickedBinding)
+    if (!binding) return
+    const { source, key } = pick
+    await store.setKeyBinding(source, key, binding)
+    // A refusal is on show, and the choice stays for another try.
+    if (store.getState().error !== null) return
+    setPick(null)
+    // The key just placed now leads here: the focus goes to it in "Reached from".
+    requestAnimationFrame(() => screen.current?.querySelector<HTMLElement>(`[data-reached="${source}:${key}"]`)?.focus())
+  }
+  const movePick = (direction: (typeof ARROWS)[keyof typeof ARROWS]) => {
+    if (!pick) return
+    const next = pick.key === null ? 0 : neighborKey(keys, pick.key, direction)
+    setPick({ ...pick, key: next })
+    screen.current?.querySelector<HTMLElement>(`[data-key="${next}"]`)?.focus({ preventScroll: true })
+  }
+
   // Shortcuts belong to the screen, not to whichever control has focus: after a click on empty
   // space nothing has focus, and the arrows must still move across the keys.
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
     if (suspended) return
+    // Choosing a key for a layer: the arrows move across the keys, Enter goes on to how it leads
+    // there, and Esc stops. Nothing else on the screen acts meanwhile.
+    if (pick) {
+      if (event.target === null || isTyping(event.target)) return
+      if (event.key === 'Escape') {
+        if (screen.current?.dataset.drawer !== undefined) return
+        event.preventDefault()
+        setPick(null)
+      } else if (event.key in ARROWS && !(event.target instanceof Element && event.target.closest('.rail, [role=tablist], [role=radiogroup]'))) {
+        event.preventDefault()
+        movePick(ARROWS[event.key as keyof typeof ARROWS])
+      } else if (event.key === 'Enter' && pick.key !== null && onKeyboard(event.target)) {
+        event.preventDefault()
+        screen.current?.querySelector<HTMLElement>('[data-pick-put]')?.focus()
+      }
+      return
+    }
     // A wait that a click started gives way to typing in a field and to the app's and the browser's own
     // shortcuts: nobody asked for it. To assign such a combination, start the wait with Enter.
     const yields = listening === 'click' && ((event.target !== null && isTyping(event.target)) || ((event.metaKey || event.ctrlKey) && !isModifierCode(event.code)))
@@ -372,6 +501,13 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
         }),
   )
   const isBase = keyboard.keymap.layers[0]?.id === layer.id
+  const deletingLayer = deleting === null ? undefined : layers.find((each) => each.id === deleting)
+  const deletingUses = deletingLayer ? usesOf(deletingLayer.id) : { uses: [], unknown: [] }
+  // A layer gone by a discard or from another screen leaves nothing to wait on.
+  useEffect(() => {
+    if (deleting !== null && !keyboard.keymap.layers.some((each) => each.id === deleting)) onDeletingChange(null)
+  }, [deleting, keyboard.keymap, onDeletingChange])
+  const openUse = (place: UsePlace) => (place.screen === 'Keymap' ? goToLayer(place.layerId, place.position) : onOpen(place))
   const quickButton = (label: string, hint: string, glyph: string, shortcut: string, onClick: () => void, disabled = false) => (
     <button type="button" className="act" disabled={busy || disabled} onClick={onClick}>
       <span className="glyph" aria-hidden="true">
@@ -405,22 +541,17 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
 
   return (
     <Body ref={screen}>
-      <Rail label="Layers" slim>
-        <RailGroup title="Layers">
-          {layers.map((each, position) => (
-            <RailItem
-              key={each.id}
-              selected={each.id === layer.id}
-              onSelect={() => selectLayer(each.id)}
-              onDoubleClick={startRenaming}
-              trailing={position < 10 ? <Kbd>{position}</Kbd> : undefined}
-              unsaved={changedKeys(each.id).size > 0}
-            >
-              <span className="lbl" title={each.label}>{each.label}</span>
-            </RailItem>
-          ))}
-        </RailGroup>
-      </Rail>
+      <LayerRail
+        keyboard={keyboard}
+        store={store}
+        busy={busy}
+        layers={layers}
+        layerId={layer.id}
+        unsaved={layerUnsaved}
+        onSelect={selectLayer}
+        onRename={renameLayer}
+        onDelete={deleteLayer}
+      />
 
       {/* The keyboard's own area carries the padding, so a drag can start at the panel's very edge. */}
       <main className="panel main !gap-0 !p-0">
@@ -460,36 +591,111 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
           >
             Click a key and press the one you want, or drag across several to change them together.
           </ScreenHead>
-          {/* Always a line high, so the keyboard stays where it is from one layer to the next. */}
-          {!renaming && (
-            <p className="help mt-0.5 min-h-[1lh] leading-[1.5]">
-              {reachedFrom.length > 0 ? (
-                <>
-                  Reached from:{' '}
-                  {reachedFrom.map((from, index) => (
-                    <span key={`${from.layerId}:${from.position}`}>
-                      {index > 0 && ', '}
-                      <button type="button" className="jump" onClick={() => goToLayer(from.layerId, from.position)}>
-                        <span className="mono">{from.legend}</span> on {from.label}
-                      </button>
-                    </span>
-                  ))}
-                </>
-              ) : (
-                !isBase && 'No key leads here.'
-              )}
+          {!renaming && deletingLayer && deletingLayer.id !== layer.id && (
+            <p className="help mt-0.5">
+              {deletingUses.uses.length > 0 ? `Deleting ${deletingLayer.label} waits on ${deletingUses.uses.length === 1 ? '1 use' : `${deletingUses.uses.length} uses`}.` : `Nothing uses ${deletingLayer.label} now.`}{' '}
+              <button type="button" className="jump" onClick={() => goToLayer(deletingLayer.id, null)}>
+                Back to {deletingLayer.label}
+              </button>
             </p>
+          )}
+          {!renaming && deletingLayer?.id === layer.id && (
+            <div className="blocked" role="group" aria-label={`Deleting ${layerLabel}`}>
+              {deletingUses.uses.length > 0 ? (
+                <>
+                  <p>
+                    <strong>{layerLabel} can't be deleted yet.</strong> These still lead to it or work only on it, and would move to the next layer added. Change them first.
+                  </p>
+                  <ul>
+                    {deletingUses.uses.map((use) => (
+                      <li key={use.text}>
+                        <button type="button" className="jump" onClick={() => openUse(use.place)}>
+                          {use.text}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                </>
+              ) : users === undefined ? (
+                <p>Reading what else uses {layerLabel}…</p>
+              ) : deletingUses.unknown.length > 0 ? (
+                <p>The keyboard would not list its {deletingUses.unknown.join(' and ')}, so whether they use {layerLabel} is not known. Open the screen again to retry.</p>
+              ) : (
+                <p>Nothing uses {layerLabel} now.</p>
+              )}
+              <span className="hstack flex-wrap">
+                {deletingUses.uses.length === 0 && deletingUses.unknown.length === 0 && (
+                  <button type="button" className="btn sm danger" disabled={busy} onClick={() => deleteLayer(layer.id)}>
+                    Delete {layerLabel}
+                  </button>
+                )}
+                <button type="button" className="btn sm ghost" onClick={() => onDeletingChange(null)}>
+                  Keep it
+                </button>
+              </span>
+            </div>
+          )}
+          {/* Always a line high, so the keyboard stays where it is from one layer to the next. */}
+          {!renaming && deletingLayer?.id !== layer.id && (
+            pick ? (
+              <div className="pick-banner" role="group" aria-label="Choosing a key">
+                <span>Click a key on</span>
+                <select
+                  className="pick-select"
+                  aria-label="Layer to put the key on"
+                  value={pick.source}
+                  onChange={(event) => setPick({ ...pick, source: Number(event.target.value), key: null })}
+                >
+                  {layers
+                    .filter((each) => each.id !== pick.target)
+                    .map((each) => (
+                      <option key={each.id} value={each.id}>
+                        {each.label}
+                      </option>
+                    ))}
+                </select>
+                <span>to lead to {layerLabel}</span>
+                <button type="button" className="btn sm ghost" onClick={() => setPick(null)}>
+                  Cancel <Kbd spoken="Escape">Esc</Kbd>
+                </button>
+              </div>
+            ) : (
+              <p className="help mt-0.5 min-h-[1lh] leading-[1.5]">
+                {reachedFrom.length > 0 ? (
+                  <>
+                    Reached from:{' '}
+                    {reachedFrom.map((from, index) => (
+                      <span key={`${from.layerId}:${from.position}`}>
+                        {index > 0 && ', '}
+                        <button type="button" className="jump" data-reached={`${from.layerId}:${from.position}`} onClick={() => goToLayer(from.layerId, from.position)}>
+                          <span className="mono">{from.legend}</span> on {from.label}
+                        </button>
+                      </span>
+                    ))}
+                  </>
+                ) : (
+                  !isBase && (
+                    <>
+                      No key leads here.{' '}
+                      <button type="button" className="jump" data-pick-start disabled={busy} onClick={startPick}>
+                        Choose a key that leads here
+                      </button>
+                    </>
+                  )
+                )}
+              </p>
+            )
           )}
         </div>
         <KeyboardView
           keys={keys}
-          layer={layer}
+          layer={pick && pickSource ? pickSource : layer}
           context={context}
-          selected={selected}
-          changed={changedKeys(layer.id)}
+          selected={pick ? (pick.key === null ? [] : [pick.key]) : selected}
+          changed={changedKeys(pick ? pick.source : layer.id)}
           listening={listening ? selected : undefined}
-          multiple
-          onSelect={select}
+          multiple={!pick}
+          onSelect={pick ? (positions) => setPick({ ...pick, key: positions.at(-1) ?? null }) : select}
         >
           {/* A live region inserted with its text is not reliably announced, so the region stays and the note
               inside it changes. It takes no box of its own, or the gap of this column would show around it. */}
@@ -516,7 +722,22 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
               Falls through to the layer below
             </span>
           </div>
-          {listening ? (
+          {pick ? (
+            <div className="hints">
+              <span>
+                <Kbd>←</Kbd>
+                <Kbd>↑</Kbd>
+                <Kbd>↓</Kbd>
+                <Kbd>→</Kbd>Choose a key
+              </span>
+              <span>
+                <Kbd>Enter</Kbd>Go on to how it leads there
+              </span>
+              <span>
+                <Kbd spoken="Escape">Esc</Kbd>Stop choosing
+              </span>
+            </div>
+          ) : listening ? (
             <div className="hints">
               <span>Press the key to assign</span>
               <span>
@@ -546,7 +767,56 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
         </KeyboardView>
       </main>
 
-      {selected.length === 0 && (
+      {pick && (pick.key === null || !pickedBinding) && (
+        <Inspector
+          label="Key that leads here"
+          empty={
+            <EmptyNote icon={<KeymapIcon size={20} />} title={`Choose a key on ${labelOf(pick.source)}`}>
+              <span>Click it on the keyboard, or move to it with the arrow keys.</span>
+            </EmptyNote>
+          }
+        />
+      )}
+
+      {pick && pick.key !== null && pickedBinding && (
+        <Inspector
+          label="Key that leads here"
+          selection={`pick:${pick.source}:${pick.key}`}
+          title={`Lead to ${layerLabel}`}
+          subtitle={`${labelOf(pick.source)} · Key ${pick.key}`}
+          footer="Applies at once. Save keeps it after a restart."
+        >
+          <Section title="Now">
+            <p className="help">
+              {describeBinding(pickedBinding, context).tone === 'transparent' ? (
+                `It falls through to the layer below ${labelOf(pick.source)}.`
+              ) : (
+                <>
+                  It plays <span className="mono text-fg">{bindingPhrase(pickedBinding, context)}</span>.{' '}
+                  {leads === 'hold-tap' ? 'A tap still does, and holding it leads here.' : 'That is replaced.'}
+                </>
+              )}
+            </p>
+          </Section>
+          {leads && (
+            <>
+              <Segmented label="How it leads here" value={leads} options={leadsOptions} disabled={busy} onChange={(value) => setPick({ ...pick, leads: value })} />
+              <p className="help">
+                {leads === 'hold'
+                  ? `${layerLabel} is on while the key is held.`
+                  : leads === 'hold-tap'
+                    ? `${layerLabel} is on while the key is held; a tap types what it types now.`
+                    : `Each press turns ${layerLabel} on or off.`}
+              </p>
+              <button type="button" className="btn primary" data-pick-put disabled={busy} onClick={() => void putPickedKey()}>
+                Put it on this key
+              </button>
+            </>
+          )}
+        </Inspector>
+      )}
+
+      {!pick && selected.length === 0 && (
         <Inspector
           label="Key binding"
           empty={
@@ -558,7 +828,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
         />
       )}
 
-      {single !== null && binding && description && (
+      {!pick && single !== null && binding && description && (
         <Inspector
           label="Key binding"
           selection={selected.join(',')}
@@ -630,7 +900,7 @@ function KeymapScreen({ keyboard, store, busy, layer, onLayerChange, suspended, 
         </Inspector>
       )}
 
-      {selected.length > 1 && (
+      {!pick && selected.length > 1 && (
         <Inspector
           label="Key binding"
           selection={selected.join(',')}

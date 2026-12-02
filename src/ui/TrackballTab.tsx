@@ -52,7 +52,7 @@ const ratio = (mode: ModeSettings) => {
   return `×${value >= 1000 ? Math.round(value) : Number(value.toPrecision(3))}`
 }
 
-const layerNames = (mask: number, layers: LayerLabel[]) => layers.filter((_, position) => Math.floor(mask / 2 ** position) % 2 === 1).map((layer) => layer.label)
+const layerNames = (mask: number, layers: LayerLabel[]) => layers.filter((layer) => Math.floor(mask / 2 ** layer.id) % 2 === 1).map((layer) => layer.label)
 
 /** When the mode is on by itself, in a few words. */
 function conditionWords(mode: Mode, layers: LayerLabel[]): string {
@@ -190,6 +190,9 @@ function NewMode(props: { modes: PointerModes; full: boolean; busy: boolean; onC
 
 type View = { kind: 'mode'; slot: number } | { kind: 'mouse-layer' } | { kind: 'sensor' }
 
+/** What a jump to this screen asks for to show the mouse layer rather than a mode: no slot is negative. */
+export const MOUSE_LAYER_JUMP = -1
+
 export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data, write } = useDeviceData(store, revision, pointerModeList)
   const { data: callers } = useDeviceData(store, revision, loadCallers)
@@ -200,7 +203,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
   const [jumped, setJumped] = useState(0)
   if (jump && jump.nonce !== jumped) {
     setJumped(jump.nonce)
-    setView({ kind: 'mode', slot: jump.id })
+    setView(jump.id === MOUSE_LAYER_JUMP ? { kind: 'mouse-layer' } : { kind: 'mode', slot: jump.id })
     setChoosingLayers(null)
   }
   const focusRail = useFocusRailRow()
@@ -328,7 +331,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
           />
         </RailGroup>
         <RailGroup title="All modes">
-          <RailItem selected={current.kind === 'mouse-layer'} onSelect={() => select({ kind: 'mouse-layer' })} detail={mouseLayer.enabled ? `${layers[mouseLayer.layer]?.label ?? `Layer ${mouseLayer.layer}`} while the ball moves` : 'Off'}>
+          <RailItem selected={current.kind === 'mouse-layer'} onSelect={() => select({ kind: 'mouse-layer' })} detail={mouseLayer.enabled ? `${layers.find((layer) => layer.id === mouseLayer.layer)?.label ?? `Layer ${mouseLayer.layer}`} while the ball moves` : 'Off'}>
             Mouse layer
           </RailItem>
           {sensor && (
@@ -351,7 +354,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
                 <SelectField
                   label="Layer"
                   value={mouseLayer.layer}
-                  options={layers.map((layer, position) => ({ value: position, label: layer.label }))}
+                  options={layers.map((layer) => ({ value: layer.id, label: layer.label }))}
                   hint={mouseLayer.layer === 0 ? 'The first layer is always active, so switching to it changes nothing. Choose the layer for the mouse.' : undefined}
                   disabled={busy}
                   onChange={(value) => changeMouseLayer('layer', value)}

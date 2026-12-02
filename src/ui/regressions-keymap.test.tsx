@@ -371,7 +371,9 @@ describe('layers that share a name', () => {
       await user.type(field, 'Dup{Enter}')
       await screen.findByRole('heading', { level: 1, name: heading })
     }
-    expect(rail().getAllByRole('button').map((button) => button.textContent?.replace(/\s*\d$/, '')).slice(0, 4)).toEqual(told)
+    // The rows, not their menu buttons.
+    const rows = rail().getAllByRole('button').filter((button) => !button.hasAttribute('aria-haspopup'))
+    expect(rows.map((button) => button.textContent?.replace(/\s*\d$/, '')).slice(0, 4)).toEqual(told)
 
     await user.click(rail().getByRole('button', { name: 'Layer 0' }))
     await user.click(key('Key 22: ;, Layer 5'))

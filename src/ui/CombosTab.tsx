@@ -39,7 +39,7 @@ const SOURCE_TEXT: Record<ComboSource, string> = {
   [ComboSource.RUNTIME]: 'Added by you',
 }
 
-/** The combo's layer mask counts layers by their place in the keymap, not by layer id. */
+/** The combo's layer mask: bit n is the layer with id n. */
 const MASK_BITS = 32
 
 const bindingText = bindingPhrase
@@ -506,7 +506,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
               label="Works on layers"
               hint="A combo looks only at the highest active layer. None chosen means every layer."
               mask={config.layerMask}
-              layers={layers.slice(0, MASK_BITS)}
+              layers={layers.filter((layer) => layer.id < MASK_BITS)}
               disabled={busy}
               onChange={(layerMask) => apply({ layerMask })}
             />

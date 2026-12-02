@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
-import { withoutMacros } from '../../test/seeds'
+import { withoutMacros, withReservedLayers } from '../../test/seeds'
 import type { BindingValue } from '../keymap/params'
 import { StudioApi } from '../rpc/studio'
 import { ConnectCancelled } from '../rpc/transport'
@@ -597,5 +597,95 @@ describe('a shared read a screen adds', () => {
     expect(answer()).toBe(2)
     await store.discardChanges()
     expect(answer()).toBe(3)
+  })
+})
+
+describe('KeyboardStore layers', () => {
+  async function withRoom() {
+    const store = new KeyboardStore()
+    await store.connect(async () => createFakeKeyboard(withReservedLayers(seed(), 6)))
+    const keyboard = () => store.getState().keyboard!
+    const transparent = keyboard().behaviors.find((behavior) => behavior.displayName === 'Transparent')!.id
+    const ids = () => keyboard().keymap.layers.map((layer) => layer.id)
+    const layer = (id: number) => keyboard().keymap.layers.find((each) => each.id === id)!
+    const turn = (sensorIndex: number, id: number) => keyboard().encoders![sensorIndex]!.layers.find((each) => each.layer === id)!
+    return { store, keyboard, transparent, ids, layer, turn }
+  }
+
+  it('adds a named layer at the end, every key falling through, and Discard takes it away', async () => {
+    const { store, keyboard, transparent, ids, layer } = await withRoom()
+    const before = ids()
+    const id = await store.addLayer('Arrows')
+    expect(id).toBe(10)
+    expect(ids()).toEqual([...before, 10])
+    expect(layer(10).name).toBe('Arrows')
+    expect(layer(10).bindings.every((binding) => binding.behaviorId === transparent)).toBe(true)
+    expect(keyboard()).toMatchObject({ unsaved: true })
+    expect(keyboard().keymap.availableLayers).toBe(5)
+    await store.discardChanges()
+    expect(ids()).toEqual(before)
+  })
+
+  it('cleans a layer on the id a removed one had: its keys, its encoder turns and its name', async () => {
+    const { store, keyboard, transparent, ids, layer, turn } = await withRoom()
+    const last = ids().at(-1)!
+    const { behaviorId, param1, param2 } = layer(ids()[0]!).bindings[0]!
+    await store.setKeyBinding(last, 0, { behaviorId, param1, param2 })
+    const keymapTurn = turn(0, last).cwBinding
+    await store.editEncoderBinding({ sensorIndex: 0, layer: last, direction: 'cw' }, (binding) => ({ ...binding, param1: binding.param1 + 1 }))
+    expect(turn(0, last).cwBinding).not.toEqual(keymapTurn)
+    await store.removeLayer(last)
+    expect(ids()).not.toContain(last)
+
+    // The removed layer's id is the lowest free one, so the next layer takes it.
+    expect(await store.addLayer('Fresh')).toBe(last)
+    expect(layer(last).name).toBe('Fresh')
+    expect(layer(last).bindings.every((binding) => binding.behaviorId === transparent)).toBe(true)
+    expect(keyboard().encoders![0]!.states![last]!.cw.written).toBe(false)
+    expect(turn(0, last).cwBinding).toEqual(keymapTurn)
+    expect(store.getState().pending.has(DAX_ENCODER_IDENTIFIER)).toBe(true)
+  })
+
+  it('duplicates a layer right below it, with its keys and encoder bindings, and not its name', async () => {
+    const { store, ids, layer, turn } = await withRoom()
+    const source = ids()[2]!
+    const id = (await store.duplicateLayer(source, 'Copy'))!
+    expect(ids().indexOf(id)).toBe(3)
+    expect(layer(id).name).toBe('Copy')
+    expect(layer(id).bindings.map(({ behaviorId, param1, param2 }) => [behaviorId, param1, param2])).toEqual(
+      layer(source).bindings.map(({ behaviorId, param1, param2 }) => [behaviorId, param1, param2]),
+    )
+    for (const sensor of [0, 1]) {
+      expect(turn(sensor, id).cwBinding).toEqual(turn(sensor, source).cwBinding)
+      expect(turn(sensor, id).ccwBinding).toEqual(turn(sensor, source).ccwBinding)
+    }
+  })
+
+  it('moves a layer anywhere below the first, and keeps the first where it is', async () => {
+    const { store, ids } = await withRoom()
+    const before = ids()
+    await store.moveLayer(before[3]!, 1)
+    expect(ids()).toEqual([before[0], before[3], before[1], before[2], ...before.slice(4)])
+    await store.moveLayer(before[0]!, 2)
+    expect(store.getState().error).toBe('The first layer stays first.')
+    await store.moveLayer(before[3]!, 0)
+    expect(ids()[0]).toBe(before[0])
+  })
+
+  it('removes a layer, and never the first', async () => {
+    const { store, ids } = await withRoom()
+    const before = ids()
+    await store.removeLayer(before[0]!)
+    expect(store.getState().error).toBe('The first layer cannot be deleted.')
+    expect(ids()).toEqual(before)
+    await store.removeLayer(before[4]!)
+    expect(ids()).toEqual(before.filter((id) => id !== before[4]))
+  })
+
+  it('says no room is left when every layer is in use', async () => {
+    const store = new KeyboardStore()
+    await store.connect(async () => createFakeKeyboard(seed()))
+    expect(await store.addLayer('More')).toBeUndefined()
+    expect(store.getState().error).toBe('add_layer failed: NO_SPACE')
   })
 })

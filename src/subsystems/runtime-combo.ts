@@ -28,7 +28,7 @@ export const COMBO_LIMITS = {
 export interface ComboConfig {
   keyPositions: number[]
   binding: BindingValue
-  /** Bit n is the nth layer in keymap order; 0 means every layer. */
+  /** Bit n is the layer with id n; 0 means every layer. */
   layerMask: number
   enabled: boolean
   /** 0 follows the global timeout. */
