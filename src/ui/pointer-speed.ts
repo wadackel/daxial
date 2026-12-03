@@ -21,12 +21,17 @@ export interface SpeedValues {
   curve: AccelerationCurve
 }
 
-/** A mode's speed as the screen sets it: the value at rest, the value from `fastCm` on, and the curve between. */
+/**
+ * A mode's speed as the screen sets it: the value at rest, the value from `fastCm` on, and the curve
+ * between. With `off`, the mode's own acceleration is off: it gives `slow` times what the modes under
+ * it give, and `fast`, `fastCm` and `curve` are only what the keyboard still holds.
+ */
 export interface SpeedTarget {
   slow: number
   fast: number
   fastCm: number
   curve: AccelerationCurve
+  off: boolean
 }
 
 const SCALE_MUL_MAX = 65535
@@ -49,6 +54,15 @@ export function factorAt(acceleration: AccelerationSettings, countsPerSecond: nu
 }
 
 const accelerating = (mode: Mode) => !!mode.acceleration && (mode.acceleration.slowPercent !== ACCELERATION_OFF || mode.acceleration.fastPercent !== ACCELERATION_OFF)
+
+/** Factors this close (relative) do not differ to a hand, such as 999 and 1000: the screen shows them as Off. */
+const UNFELT = 0.005
+
+/**
+ * Whether the screen shows the mode's own acceleration as Off: its factors are equal, or too close for
+ * a hand to feel. The speed is still worked out from the factors as they are.
+ */
+export const readsOff = (mode: Mode) => !mode.acceleration || Math.abs(mode.acceleration.fastPercent - mode.acceleration.slowPercent) <= UNFELT * Math.max(mode.acceleration.fastPercent, mode.acceleration.slowPercent)
 
 export const scrolls = (stack: Mode[]) => stack.some((mode) => mode.xyToScrollEnabled)
 
@@ -108,7 +122,7 @@ export function targetOf(mode: Mode, modes: Mode[], cpi: number): SpeedTarget {
   const stack = stackOf(mode, modes)
   const acceleration = factorApplies(mode, stack) ? mode.acceleration : null
   const fastCm = acceleration ? cmAt(stack, mode.slot, cpi, acceleration.fastSpeed) : mode.acceleration ? cmAt(stack, mode.slot, cpi, mode.acceleration.fastSpeed) : 0
-  return { slow: speedAt(stack, cpi, 0), fast: speedAt(stack, cpi, fastCm), fastCm, curve: mode.acceleration?.curve ?? 'smooth' }
+  return { slow: speedAt(stack, cpi, 0), fast: speedAt(stack, cpi, fastCm), fastCm, curve: mode.acceleration?.curve ?? 'smooth', off: readsOff(mode) }
 }
 
 const valuesOf = (mode: Mode): SpeedValues => ({
@@ -169,12 +183,15 @@ export function percentsOf(ratio: number): { slow: number; fast: number } {
     if (error < best.error - 1e-9) best = { larger, smaller, error }
     if (error < 1e-9) break
   }
+  // Equal factors only scale, which the scale does: 100 and 100 is what the firmware means by none.
+  if (best.smaller === best.larger) return { slow: ACCELERATION_OFF, fast: ACCELERATION_OFF }
   return ratio > 1 ? { slow: best.smaller, fast: best.larger } : { slow: best.larger, fast: best.smaller }
 }
 
 /**
  * The values that make `mode` give `target` with the rest of its stack as it is. A mode without
- * acceleration, or one that waits for another that scrolls, gives `target.slow` at any speed.
+ * acceleration, or one that waits for another that scrolls, gives `target.slow` at any speed. A
+ * target with acceleration off writes both factors as 100 and keeps the fast speed and the curve.
  * `typed` takes the shortest fraction that shows the same speed, which reads better in the settings;
  * a speed kept for another mode takes the closest, or each edit of Pointer would move it a little more.
  */
@@ -187,6 +204,10 @@ export function solve(mode: Mode, modes: Mode[], cpi: number, target: SpeedTarge
   if (!mode.acceleration || !factorApplies(withValues(mode, { ...kept, slowPercent: 100, fastPercent: 101 }), stack)) {
     const { mul, div } = fractionOf(target.slow / others(kept, 0), tolerance)
     return { ...kept, scaleMultiplier: mul, scaleDivisor: div }
+  }
+  if (target.off) {
+    const { mul, div } = fractionOf(target.slow / others(kept, 0), tolerance)
+    return { ...kept, scaleMultiplier: mul, scaleDivisor: div, slowPercent: ACCELERATION_OFF, fastPercent: ACCELERATION_OFF }
   }
   // At rest every factor is its slowest, whatever the mode scales by.
   const atRest = target.slow / others(kept, 0)
@@ -216,20 +237,29 @@ export interface Sensor {
 
 /**
  * The sensor's resolution for the base mode's `target`: the higher of its two speeds, so the base
- * mode only scales counts down. Scaled up, the pointer would move in steps.
+ * mode only scales counts down. Scaled up, the pointer would move in steps. Without its acceleration
+ * the base mode scales the same at any speed, so its speed at rest is the one.
  */
 export function sensorFor(base: Mode, modes: Mode[], sensor: Sensor, target: SpeedTarget): number {
   const stack = stackOf(base, modes)
   const neutral = replace(stack, withValues(base, { ...valuesOf(base), scaleMultiplier: 1, scaleDivisor: 1, slowPercent: 100, fastPercent: 100 }))
   const othersAt = (cm: number) => speedAt(neutral, sensor.value, cm) / sensor.value
-  return clamp(Math.round(Math.max(target.slow / othersAt(0), target.fast / othersAt(target.fastCm))), sensor.min, sensor.max)
+  const highest = target.off ? target.slow / othersAt(0) : Math.max(target.slow / othersAt(0), target.fast / othersAt(target.fastCm))
+  return clamp(Math.round(highest), sensor.min, sensor.max)
 }
 
 /** A write the app makes for a speed: a setting of a mode, or the sensor's resolution. */
 export type SpeedWrite = { slot: number; values: Partial<SpeedValues> } | { sensor: number }
 
-/** Two speeds a hand cannot tell apart. */
-const same = (a: SpeedTarget, b: SpeedTarget) => Math.abs(a.slow / b.slow - 1) < 1e-4 && Math.abs(a.fast / b.fast - 1) < 1e-4 && Math.abs(a.fastCm - b.fastCm) < 0.01 && a.curve === b.curve
+/** Two speeds a hand cannot tell apart. With acceleration off, the mode sets only its speed at rest. */
+const same = (a: SpeedTarget, b: SpeedTarget) =>
+  a.off === b.off && Math.abs(a.slow / b.slow - 1) < 1e-4 && (a.off || (Math.abs(a.fast / b.fast - 1) < 1e-4 && Math.abs(a.fastCm - b.fastCm) < 0.01 && a.curve === b.curve))
+
+/** What another mode keeps when one under it changes: its speed, with acceleration on where the screen holds it on. */
+const keptOf = (mode: Mode, modes: Mode[], cpi: number, heldOn: ReadonlySet<number>): SpeedTarget => {
+  const target = targetOf(mode, modes, cpi)
+  return heldOn.has(mode.slot) ? { ...target, off: false } : target
+}
 
 const changed = (before: SpeedValues, after: SpeedValues): Partial<SpeedValues> =>
   Object.fromEntries(Object.entries(after).filter(([key, value]) => before[key as keyof SpeedValues] !== value)) as Partial<SpeedValues>
@@ -237,11 +267,13 @@ const changed = (before: SpeedValues, after: SpeedValues): Partial<SpeedValues> 
 /**
  * What to write so that `mode` gives `target`. The base mode sets the sensor with it. Every other mode
  * whose stack holds `mode` (when `mode` is always on) keeps the speed it gave, so a change to one mode
- * moves no other.
+ * moves no other. One whose own acceleration is off keeps it off: it keeps its speed at rest and takes
+ * on the acceleration of the modes under it, as Off means. A mode in `heldOn` is one the screen shows
+ * with acceleration on though its factors read as Off (Fast set equal to Slow): it keeps its flat curve.
  */
-export function plan(mode: Mode, modes: Mode[], sensor: Sensor, target: SpeedTarget): SpeedWrite[] {
+export function plan(mode: Mode, modes: Mode[], sensor: Sensor, target: SpeedTarget, heldOn: ReadonlySet<number> = new Set()): SpeedWrite[] {
   const writes: SpeedWrite[] = []
-  const keep = conditionOf(mode) === 'always' ? modes.filter((other) => other.slot !== mode.slot).map((other) => ({ other, target: targetOf(other, modes, sensor.value) })) : []
+  const keep = conditionOf(mode) === 'always' ? modes.filter((other) => other.slot !== mode.slot).map((other) => ({ other, target: keptOf(other, modes, sensor.value, heldOn) })) : []
   let nextCpi = sensor.value
   if (baseOf(modes)?.slot === mode.slot) {
     nextCpi = sensorFor(mode, modes, sensor, target)
@@ -262,13 +294,13 @@ export function plan(mode: Mode, modes: Mode[], sensor: Sensor, target: SpeedTar
   return writes
 }
 
-/** The other modes' writes that keep their speeds after `modes` became `after` (a reset of the base, say). */
-export function keepOthers(slot: number, modes: Mode[], cpi: number, after: Mode[], afterCpi: number): SpeedWrite[] {
+/** The other modes' writes that keep their speeds after `modes` became `after` (a reset of the base, say), as `plan` keeps them. */
+export function keepOthers(slot: number, modes: Mode[], cpi: number, after: Mode[], afterCpi: number, heldOn: ReadonlySet<number> = new Set()): SpeedWrite[] {
   const writes: SpeedWrite[] = []
   let now = after
   for (const other of modes) {
     if (other.slot === slot) continue
-    const kept = targetOf(other, modes, cpi)
+    const kept = keptOf(other, modes, cpi, heldOn)
     const before = now.find((each) => each.slot === other.slot)
     if (!before || same(targetOf(before, now, afterCpi), kept)) continue
     const next = solve(before, now, afterCpi, kept)
@@ -319,11 +351,17 @@ export const canAccelerate = (mode: Mode, modes: Mode[]) => !!mode.acceleration 
 /** A ball speed in cm/s to a tenth. */
 export const roundCm = (cm: number) => Math.round(cm * 10) / 10
 
-/** The speed a mode gives, at rest and when fast, as the rail sums it up. */
-export function rangeText(mode: Mode, modes: Mode[], cpi: number): string {
-  const stack = stackOf(mode, modes)
+/**
+ * The speed a mode gives, at rest and when fast, as the rail sums it up. Every mode that reads as Off
+ * counts without what is left of its own factors, as the inspector shows it: one speed, unless a
+ * mode under it accelerates. A mode in `heldOn` is shown with acceleration on, so it counts as it is.
+ */
+export function rangeText(mode: Mode, modes: Mode[], cpi: number, heldOn: ReadonlySet<number> = new Set()): string {
+  const shown = modes.map((each) => (readsOff(each) && each.acceleration && !heldOn.has(each.slot) ? { ...each, acceleration: { ...each.acceleration, fastPercent: each.acceleration.slowPercent } } : each))
+  const flat = shown.find((each) => each.slot === mode.slot) ?? mode
+  const stack = stackOf(flat, shown)
   const unit = unitOf(stack)
-  const { slow, fast } = targetOf(mode, modes, cpi)
+  const { slow, fast } = targetOf(flat, shown, cpi)
   const [low, high] = [shownIn(unit, slow), shownIn(unit, fast)]
   return `${low === high ? low : `${low}–${high}`} ${unit.unit}`
 }

@@ -22,6 +22,7 @@ import type { UsePlace } from './layer-uses'
 import { reveal, takesText } from './drawer-focus'
 import { Kbd } from './kit'
 import { MacrosTab } from './MacrosTab'
+import type { FastBeforeOff } from './ModeSpeed'
 import { DebugTextDialog } from './DebugTextDialog'
 import { ExportDialog } from './ExportDialog'
 import { SettingsExportDialog } from './SettingsExportDialog'
@@ -29,6 +30,7 @@ import { SettingsImportDialog } from './SettingsImportDialog'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { cleanName } from './text'
 import { MOUSE_LAYER_JUMP, TrackballTab } from './TrackballTab'
+import { useUntilSettled } from './until-settled'
 
 interface Props {
   keyboard: ConnectedKeyboard
@@ -67,6 +69,8 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   const [keymapLayer, setKeymapLayer] = useState(layers[0]?.id ?? 0)
   const [keyClipboard, setKeyClipboard] = useState<Map<number, BindingValue> | null>(null)
   const [encoderTurn, setEncoderTurn] = useState<EncoderTurn | null>(null)
+  // The Trackball screen's, kept here so it outlives leaving the screen.
+  const [fastBeforeOff, setFastBeforeOff] = useUntilSettled<ReadonlyMap<number, FastBeforeOff>>(revision)
   const [jump, setJump] = useState<(Jump & { tab: Tab }) | null>(null)
   const [deletingLayer, setDeletingLayer] = useState<number | null>(null)
   // Counted apart from `jump`, which a tab click clears: a screen left on show still remembers the last number it saw.
@@ -371,7 +375,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
         <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} clipboard={keyClipboard} onCopy={setKeyClipboard} onExport={() => openOverlay('export')} jump={jumpTo('Keymap')} revision={revision} deleting={deletingLayer} onDeletingChange={setDeletingLayer} onOpen={openUse} />
       )}
       {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} selection={encoderTurn} onSelect={setEncoderTurn} />}
-      {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Trackball')} />}
+      {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Trackball')} fastBeforeOff={fastBeforeOff} onFastBeforeOff={setFastBeforeOff} />}
       {tab === 'Gestures' && <GesturesTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Gestures')} />}
       {tab === 'Combos' && <CombosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Combos')} />}
       {tab === 'Macros' && <MacrosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Macros')} />}

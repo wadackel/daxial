@@ -263,8 +263,6 @@
   .chart-chip{position:absolute;padding:1px 5px;border-radius:3px;background:#1b1d27;color:#fff;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;font-weight:600;white-space:nowrap;pointer-events:none;transform:translateY(-50%)}
   .chart-chip.x{transform:translateX(-50%)}
   .chart-chip.on,.chart-point:focus-visible ~ .chart-chip{background:#5b5bd6}
-  .speed-row{display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px}
-  .speed-row > :first-child{flex:1 1 auto}
   .link-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
   .link-card{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;padding:14px 16px;border:0;border-radius:6px;background:#fff;box-shadow:0 0 0 1px rgba(27,29,39,.12);font:inherit;color:inherit;text-align:left;cursor:pointer;transition:background-color .12s,box-shadow .12s}
   .link-card:hover{background:#f7f8fa;box-shadow:0 0 0 1px rgba(27,29,39,.24)}

@@ -62,6 +62,8 @@ describe('fractionOf and percentsOf', () => {
     expect(percentsOf(1600 / 1300)).toEqual({ slow: 806, fast: 992 })
     expect(percentsOf(0.5)).toEqual({ slow: 1000, fast: 500 })
     expect(percentsOf(1)).toEqual({ slow: 100, fast: 100 })
+    // Too close to tell apart in whole percents: equal factors would only scale, so none.
+    expect(percentsOf(1.0002)).toEqual({ slow: 100, fast: 100 })
     expect(percentsOf(5000)).toEqual({ slow: 1, fast: 1000 })
   })
 })
@@ -83,6 +85,20 @@ describe('targetOf', () => {
     expect(targetOf(modes[0], modes, 1400).fastCm).toBeCloseTo((5000 / 1400) * 2.54, 3)
   })
 
+  it('reads a mode’s acceleration as Off when its factors are equal or too close for a hand to feel', () => {
+    const offOf = (slow: number, fast: number) => {
+      const modes = [mode(0, 'Pointer', { acceleration: acceleration(slow, fast) })]
+      return targetOf(modes[0], modes, 1400).off
+    }
+    expect(offOf(100, 100)).toBe(true)
+    expect(offOf(1000, 1000)).toBe(true)
+    expect(offOf(999, 1000)).toBe(true)
+    expect(offOf(1000, 999)).toBe(true)
+    expect(offOf(990, 1000)).toBe(false)
+    expect(offOf(667, 1000)).toBe(false)
+    expect(targetOf(mode(0, 'Pointer', { acceleration: null }), [], 1400).off).toBe(true)
+  })
+
   it('measures a later mode on what the earlier ones gave it', () => {
     const modes = [mode(0, 'Pointer', { scaleDivisor: 2 }), mode(2, 'Precision', { calledOnly: true, acceleration: acceleration(100, 200, 5000) })]
     // Precision takes half the sensor's counts, so it reaches 5000 counts/s at twice the ball speed.
@@ -99,7 +115,7 @@ describe('targetOf', () => {
 describe('solve', () => {
   it('gives the typed speeds within a CPI, slow and fast', () => {
     const modes = dax6()
-    const target: SpeedTarget = { slow: 300, fast: 600, fastCm: 12, curve: 'linear' }
+    const target: SpeedTarget = { slow: 300, fast: 600, fastCm: 12, curve: 'linear', off: false }
     const values = solve(modes[2], modes, 1400, target)
     const solved = modes.map((each) => (each.slot === 2 ? withValues(each, values) : each))
     expect(targetOf(solved[2], solved, 1400).slow).toBeCloseTo(300, 0)
@@ -110,19 +126,19 @@ describe('solve', () => {
 
   it('gives only a scale to a mode on a firmware without acceleration', () => {
     const modes = dax6().map((each) => ({ ...each, acceleration: null }))
-    const values = solve(modes[2], modes, 1400, { slow: 350, fast: 350, fastCm: 0, curve: 'smooth' })
+    const values = solve(modes[2], modes, 1400, { slow: 350, fast: 350, fastCm: 0, curve: 'smooth', off: false })
     expect(values).toMatchObject({ scaleMultiplier: 1, scaleDivisor: 4 })
   })
 
   it('writes the shortest fraction that shows the typed speed, and no acceleration for one speed', () => {
     const modes = dax6()
     // 17.2 steps/cm at 1400 CPI is 1/32 to the shown digit, though 639/20477 is closer.
-    expect(solve(modes[1], modes, 1400, { slow: 17.2 * 2.54, fast: 17.2 * 2.54, fastCm: 9, curve: 'smooth' }, true)).toMatchObject({ scaleMultiplier: 1, scaleDivisor: 32, slowPercent: 100, fastPercent: 100 })
+    expect(solve(modes[1], modes, 1400, { slow: 17.2 * 2.54, fast: 17.2 * 2.54, fastCm: 9, curve: 'smooth', off: false }, true)).toMatchObject({ scaleMultiplier: 1, scaleDivisor: 32, slowPercent: 100, fastPercent: 100 })
   })
 
   it('settles a mode followed by one that accelerates on what it gives', () => {
     const modes = [mode(0, 'Pointer'), mode(1, 'After', { acceleration: acceleration(100, 300, 3000) })]
-    const values = solve(modes[0], modes, 1400, { slow: 1400, fast: 5000, fastCm: 10, curve: 'smooth' })
+    const values = solve(modes[0], modes, 1400, { slow: 1400, fast: 5000, fastCm: 10, curve: 'smooth', off: false })
     const solved = [withValues(modes[0], values), modes[1]]
     expect(speedAt(solved, 1400, 0)).toBeCloseTo(1400, -1)
     expect(speedAt(solved, 1400, 10)).toBeCloseTo(5000, -1)
@@ -132,7 +148,7 @@ describe('solve', () => {
 describe('plan', () => {
   it('sets the sensor from Pointer’s faster speed and scales Pointer down from it', () => {
     const modes = dax6()
-    const writes = plan(modes[0], modes, sensor, { slow: 1120, fast: 2800, fastCm: 9, curve: 'smooth' })
+    const writes = plan(modes[0], modes, sensor, { slow: 1120, fast: 2800, fastCm: 9, curve: 'smooth', off: false })
     expect(writes[0]).toEqual({ sensor: 2800 })
     const after = apply(modes, 1400, writes)
     const pointer = targetOf(after.modes[0], after.modes, after.cpi)
@@ -148,7 +164,7 @@ describe('plan', () => {
       [1400, 1500],
       [2000, 900],
     ]) {
-      const after = apply(modes, 1400, plan(modes[0], modes, sensor, { slow, fast, fastCm: 9, curve: 'smooth' }))
+      const after = apply(modes, 1400, plan(modes[0], modes, sensor, { slow, fast, fastCm: 9, curve: 'smooth', off: false }))
       const pointer = targetOf(after.modes[0], after.modes, after.cpi)
       expect(Math.round(pointer.slow)).toBe(slow)
       expect(Math.round(pointer.fast)).toBe(fast)
@@ -158,15 +174,50 @@ describe('plan', () => {
     }
   })
 
-  it('keeps the other modes’ speeds when Pointer changes', () => {
+  it('keeps the other modes’ speeds when Pointer changes, and an Off mode Off, under Pointer’s acceleration', () => {
     const modes = dax6()
+    modes[2] = mode(2, 'Precision', { calledOnly: true, scaleDivisor: 3, acceleration: acceleration(100, 150, 5000) })
+    modes.push(mode(3, 'Snipe', { calledOnly: true, scaleDivisor: 4 }))
     const before = modes.map((each) => targetOf(each, modes, 1400))
-    const after = apply(modes, 1400, plan(modes[0], modes, sensor, { slow: 1120, fast: 2800, fastCm: 9, curve: 'smooth' }))
-    for (const [index, each] of after.modes.entries()) {
-      if (index === 0) continue
-      const now = targetOf(each, after.modes, after.cpi)
-      expect(now.slow / before[index].slow).toBeCloseTo(1, 2)
-      expect(now.fast / before[index].fast).toBeCloseTo(1, 2)
+    const after = apply(modes, 1400, plan(modes[0], modes, sensor, { slow: 1120, fast: 2800, fastCm: 9, curve: 'smooth', off: false }))
+    const now = after.modes.map((each) => targetOf(each, after.modes, after.cpi))
+    for (const index of [1, 2, 3]) expect(now[index].slow / before[index].slow).toBeCloseTo(1, 2)
+    // Scroll waits for nothing of Pointer's, and Precision accelerates of its own: both keep their fast speeds.
+    for (const index of [1, 2]) expect(now[index].fast / before[index].fast).toBeCloseTo(1, 2)
+    // Snipe's own acceleration is off: it stays off and rises as Pointer does.
+    expect(after.modes[3].acceleration).toMatchObject({ slowPercent: 100, fastPercent: 100 })
+    expect(now[3]).toMatchObject({ off: true })
+    const pointer = [after.modes[0]]
+    for (const cm of [0, 4, 9, 20]) expect(speedAt(stackOf(after.modes[3], after.modes), after.cpi, cm) / speedAt(pointer, after.cpi, cm)).toBeCloseTo(now[3].slow / now[0].slow, 2)
+  })
+
+  it('keeps the flat curve of a mode the screen holds on, though its factors read as Off', () => {
+    const modes = dax6()
+    const after = apply(modes, 1400, plan(modes[0], modes, sensor, { slow: 1120, fast: 2800, fastCm: 9, curve: 'smooth', off: false }, new Set([2])))
+    const precision = targetOf(after.modes[2], after.modes, after.cpi)
+    expect(precision.slow).toBeCloseTo(1400 / 3, 0)
+    expect(precision.fast).toBeCloseTo(1400 / 3, 0)
+  })
+
+  it('switches a mode’s acceleration off: both factors 100, Slow as the speed, and the sensor at it', () => {
+    const modes = [mode(0, 'Pointer', { acceleration: acceleration(50, 100, 5000) })]
+    const writes = plan(modes[0], modes, sensor, { ...targetOf(modes[0], modes, 1400), off: true })
+    expect(writes[0]).toEqual({ sensor: 700 })
+    const after = apply(modes, 1400, writes)
+    expect(after.modes[0]).toMatchObject({ scaleMultiplier: 1, scaleDivisor: 1, acceleration: { slowPercent: 100, fastPercent: 100, fastSpeed: 5000, curve: 'smooth' } })
+    expect(targetOf(after.modes[0], after.modes, after.cpi)).toMatchObject({ slow: 700, fast: 700, off: true })
+  })
+
+  it('writes no acceleration for equal speeds, after a slow speed that left factors apart', () => {
+    for (const speed of [1200, 1137]) {
+      let now = { modes: [mode(0, 'Pointer'), mode(2, 'Precision', { calledOnly: true, scaleDivisor: 3 })], cpi: 1800 }
+      const set = (change: Partial<SpeedTarget>) => {
+        now = apply(now.modes, now.cpi, plan(now.modes[0], now.modes, { ...sensor, value: now.cpi, max: 12000 }, { ...targetOf(now.modes[0], now.modes, now.cpi), ...change }))
+      }
+      set({ slow: speed })
+      set({ fast: speed })
+      expect(now.modes[0].acceleration).toMatchObject({ slowPercent: 100, fastPercent: 100 })
+      expect(targetOf(now.modes[0], now.modes, now.cpi)).toMatchObject({ slow: speed, fast: speed, off: true })
     }
   })
 
@@ -174,14 +225,14 @@ describe('plan', () => {
     let now = { modes: dax6(), cpi: 1400 }
     const before = targetOf(now.modes[1], now.modes, now.cpi).slow
     for (const fast of [1500, 1600, 1700, 1800, 1900, 2000]) {
-      now = apply(now.modes, now.cpi, plan(now.modes[0], now.modes, { ...sensor, value: now.cpi }, { slow: 1300, fast, fastCm: 9, curve: 'smooth' }))
+      now = apply(now.modes, now.cpi, plan(now.modes[0], now.modes, { ...sensor, value: now.cpi }, { slow: 1300, fast, fastCm: 9, curve: 'smooth', off: false }))
     }
     expect(targetOf(now.modes[1], now.modes, now.cpi).slow / before).toBeCloseTo(1, 3)
   })
 
   it('leaves the sensor and the other modes to a mode a key calls', () => {
     const modes = dax6()
-    const writes = plan(modes[2], modes, sensor, { slow: 200, fast: 200, fastCm: 9, curve: 'smooth' })
+    const writes = plan(modes[2], modes, sensor, { slow: 200, fast: 200, fastCm: 9, curve: 'smooth', off: false })
     expect(writes.map((write) => ('sensor' in write ? 'sensor' : write.slot))).toEqual([2])
   })
 
@@ -194,7 +245,7 @@ describe('plan', () => {
 describe('keepOthers', () => {
   it('rewrites the other modes after Pointer and the sensor went back to their defaults', () => {
     const modes = dax6()
-    const changed = apply(modes, 1400, plan(modes[0], modes, sensor, { slow: 2000, fast: 2000, fastCm: 9, curve: 'smooth' }))
+    const changed = apply(modes, 1400, plan(modes[0], modes, sensor, { slow: 2000, fast: 2000, fastCm: 9, curve: 'smooth', off: false }))
     const reset = changed.modes.map((each) => (each.slot === 0 ? modes[0] : each))
     const kept = apply(reset, 1400, keepOthers(0, changed.modes, changed.cpi, reset, 1400))
     expect(targetOf(kept.modes[2], kept.modes, 1400).slow).toBeCloseTo(targetOf(changed.modes[2], changed.modes, changed.cpi).slow, 0)
@@ -208,5 +259,18 @@ describe('rangeText', () => {
     expect(rangeText(modes[1], modes, 1400)).toBe('8.6 steps/cm')
     const accelerated = [mode(0, 'Pointer', { acceleration: acceleration(50, 100) })]
     expect(rangeText(accelerated[0], accelerated, 1400)).toBe('700–1400 CPI')
+    // Factors too close to feel read as Off: one speed, as the inspector shows it.
+    const unfelt = [mode(0, 'Pointer', { scaleDivisor: 10, acceleration: acceleration(999, 1000) })]
+    expect(rangeText(unfelt[0], unfelt, 1400)).toBe('1399 CPI')
+    // An Off mode under Pointer's acceleration still rises with it.
+    const under = [mode(0, 'Pointer', { acceleration: acceleration(50, 100) }), mode(2, 'Precision', { calledOnly: true, scaleDivisor: 2 })]
+    expect(rangeText(under[1], under, 1400)).toBe('350–700 CPI')
+    // Nor does a mode under it that reads as Off make it rise.
+    const unfeltUnder = [unfelt[0], mode(2, 'Precision', { calledOnly: true, scaleDivisor: 2 })]
+    expect(rangeText(unfeltUnder[1], unfeltUnder, 1400)).toBe('699 CPI')
+    // A mode the screen holds on counts as it is, as its fields show it.
+    const close = [mode(0, 'Pointer', { scaleDivisor: 10, acceleration: acceleration(990, 994) })]
+    expect(rangeText(close[0], close, 1400)).toBe('1386 CPI')
+    expect(rangeText(close[0], close, 1400, new Set([0]))).toBe('1386–1392 CPI')
   })
 })
