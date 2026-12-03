@@ -1,8 +1,7 @@
 import { type CSSProperties, useContext, useEffect, useEffectEvent, useRef, useState } from 'react'
-import { sensorSettings as connect } from '../app/features'
+import { sensorResolution, sensorSettings as connect } from '../app/features'
 import type { KeyboardStore } from '../app/keyboard-store'
-import type { DeviceSession } from '../device/session'
-import { DAX_TRACKBALL_IDENTIFIER, readResolution, resetResolution, type SensorResolution, writeResolution } from '../subsystems/dax-trackball'
+import { DAX_TRACKBALL_IDENTIFIER, resetResolution, type SensorResolution, writeResolution } from '../subsystems/dax-trackball'
 import { FieldEpoch } from './field-epoch'
 import { NumberField, ResetButton, ScreenHead } from './kit'
 import { useDeviceData } from './use-device-data'
@@ -12,8 +11,6 @@ interface Props {
   busy: boolean
   revision: number
 }
-
-const loadCpi = (session: DeviceSession) => readResolution(connect(session))
 
 /**
  * The resolution as a slider. It moves freely while dragged and writes once, on release (or once per
@@ -74,7 +71,7 @@ function SensorSlider({ cpi, min, max, busy, onCommit }: { cpi: SensorResolution
 
 /** The trackball sensor's own resolution, as opposed to the scaling applied to its reports. */
 export function SensorSettings({ store, busy, revision }: Props) {
-  const { data: cpi, write } = useDeviceData(store, revision, loadCpi)
+  const { data: cpi, write } = useDeviceData(store, revision, sensorResolution)
   const change = (value: number) =>
     write(async (session) => {
       await writeResolution(connect(session), value)

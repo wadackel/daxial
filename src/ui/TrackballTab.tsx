@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
-import { pointerModeList, trackballApi as api } from '../app/features'
+import { pointerModeList, sensorResolution, trackballApi as api } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { isModeSlot } from '../keymap/params'
 import {
+  ACCELERATION_OFF,
+  accelerates,
+  type AccelerationSetting,
+  type AccelerationSettings,
   conditionOf,
   DAX_POINTER_IDENTIFIER,
   type Mode,
@@ -18,12 +22,15 @@ import {
   type PointerModes,
   resetMode,
   resetMouseLayer,
+  writeAcceleration,
   writeMode,
   writeMouseLayer,
 } from '../subsystems/dax-pointer'
 import { type DaxSettingsApi, DaxSettingsError, DaxSettingsErrorCode } from '../subsystems/dax-settings'
 import { hasSensorSettings } from '../subsystems/dax-trackball'
 import { type Jump, type LayerLabel, layerLabels } from './context'
+import { accelerationWords, type SpeedUnit, speedUnit, times } from './acceleration'
+import { AccelerationPreview } from './AccelerationPreview'
 import { ArrowIcon, TrackballIcon } from './icons'
 import { Body, EmptyNote, Inspector, LayerPicker, NumberField, PanelToggle, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, Segmented, SelectField, Switch, TextField } from './kit'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
@@ -46,11 +53,10 @@ const APPLIES = 'Applies at once. Save keeps it after a restart.'
 
 const loadCallers = (session: DeviceSession) => loadOtherBindings(session, { macros: true })
 
-/** Three significant digits below a thousand, so a small ratio still reads as a number: 1/3000 is ×0.000333. */
-const ratio = (mode: ModeSettings) => {
-  const value = mode.scaleMultiplier / mode.scaleDivisor
-  return `×${value >= 1000 ? Math.round(value) : Number(value.toPrecision(3))}`
-}
+const ratio = (mode: ModeSettings) => times(mode.scaleMultiplier / mode.scaleDivisor)
+
+/** The factor fast movement gets when acceleration is turned on from off. */
+const FAST_PERCENT_ON = 200
 
 const layerNames = (mask: number, layers: LayerLabel[]) => layers.filter((layer) => Math.floor(mask / 2 ** layer.id) % 2 === 1).map((layer) => layer.label)
 
@@ -196,7 +202,12 @@ export const MOUSE_LAYER_JUMP = -1
 export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data, write } = useDeviceData(store, revision, pointerModeList)
   const { data: callers } = useDeviceData(store, revision, loadCallers)
+  const { data: cpi } = useDeviceData(store, revision, sensorResolution)
   const [view, setView] = useState<View | null>(null)
+  // A mode whose acceleration was turned on or edited stays on while its factors are typed back to
+  // 100 %, which is the same as off, until it is turned off or reset, or a Save or a Discard brings a
+  // new revision.
+  const [keptOn, setKeptOn] = useState<{ slots: number[]; revision: number }>({ slots: [], revision })
   // "On layers" chosen for a mode without a layer writes nothing until one is ticked. A Save or a
   // Discard, which brings a new revision, ends it, so the control shows what the keyboard holds again.
   const [choosingLayers, setChoosingLayers] = useState<{ slot: number; revision: number } | null>(null)
@@ -256,6 +267,31 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
     })
   const heldMode = (held: PointerModes | undefined, target: Mode) => held?.modes.find((each) => each.slot === target.slot) ?? target
   const change = <K extends ModeSetting>(slot: number, setting: K, value: ModeSettings[K]) => void run((settings) => writeMode(settings, slot, setting, value))
+  const keepOn = (slot: number, on: boolean) =>
+    setKeptOn((kept) => {
+      const others = kept.revision === revision ? kept.slots.filter((each) => each !== slot) : []
+      return { slots: on ? [...others, slot] : others, revision }
+    })
+  const changeAcceleration = <K extends AccelerationSetting>(slot: number, setting: K, value: AccelerationSettings[K]) => {
+    keepOn(slot, true)
+    void run((settings) => writeAcceleration(settings, slot, setting, value))
+  }
+  const speed: SpeedUnit = speedUnit(cpi?.value ?? null)
+  const accelerationOn = (target: Mode) => !!target.acceleration && (accelerates(target.acceleration) || (keptOn.revision === revision && keptOn.slots.includes(target.slot)))
+  /** On from off speeds up fast movement; off puts both factors back at 100 %. */
+  const turnAcceleration = (target: Mode, on: boolean) => {
+    keepOn(target.slot, on)
+    void run(async (settings, held) => {
+      const now = heldMode(held, target).acceleration
+      if (!now) return
+      if (on) {
+        if (!accelerates(now)) await writeAcceleration(settings, target.slot, 'fastPercent', FAST_PERCENT_ON)
+        return
+      }
+      if (now.slowPercent !== ACCELERATION_OFF) await writeAcceleration(settings, target.slot, 'slowPercent', ACCELERATION_OFF)
+      if (now.fastPercent !== ACCELERATION_OFF) await writeAcceleration(settings, target.slot, 'fastPercent', ACCELERATION_OFF)
+    })
+  }
   const changeMouseLayer = <K extends MouseLayerSetting>(setting: K, value: MouseLayerSettings[K]) => void run((settings) => writeMouseLayer(settings, setting, value))
   const setCondition = (target: Mode, condition: ModeCondition) => {
     const opensPicker = condition === 'layers' && target.activeLayers === 0
@@ -415,6 +451,12 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
                 <div className="flex flex-wrap items-center gap-4">
                   <span className="mono text-[22px] font-semibold">{ratio(mode)}</span>
                   <DirectionPreview mode={mode} />
+                  {mode.acceleration && accelerationOn(mode) && (
+                    <>
+                      <AccelerationPreview settings={mode.acceleration} speed={speed} />
+                      <span className="sr-only">Acceleration: {accelerationWords(mode.acceleration, speed)}</span>
+                    </>
+                  )}
                 </div>
                 <p className="help">Every mode that is on applies, in this list's order: speeds multiply. {gestureOrder(data.modes)}</p>
               </Section>
@@ -427,6 +469,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
                       disabled={busy}
                       onReset={() => {
                         setChoosingLayers(null)
+                        keepOn(mode.slot, false)
                         return run((settings) => resetMode(settings, mode.slot)).then((done) => done && focusRail())
                       }}
                     />
@@ -441,6 +484,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
                     disabled={busy || stillCalled(mode.slot) !== ''}
                     onClick={() => {
                       const next = rowAfterDelete(data.modes, data.modes.indexOf(mode))
+                      keepOn(mode.slot, false)
                       void run((settings) => resetMode(settings, mode.slot)).then((done) => {
                         if (!done) return
                         select(next ? { kind: 'mode', slot: next.slot } : null)
@@ -455,7 +499,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
               )}
             </div>
           </main>
-          <Inspector label={mode.name} title={mode.name} subtitle="Speed, direction and when it is on" selection={mode.slot} footer={<span>{APPLIES}</span>}>
+          <Inspector label={mode.name} title={mode.name} subtitle="Speed, acceleration, direction and when it is on" selection={mode.slot} footer={<span>{APPLIES}</span>}>
             <Section title="Speed">
               <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
                 <NumberField label="Multiply by" value={mode.scaleMultiplier} {...mode.ranges.scaleMultiplier} disabled={busy} onCommit={(value) => change(mode.slot, 'scaleMultiplier', value)} />
@@ -464,6 +508,30 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
               </div>
               <span className="help">Applies to scrolling as well as to the pointer.</span>
             </Section>
+
+            {mode.acceleration && (
+              <Section title="Acceleration">
+                <Switch label="Accelerate" checked={accelerationOn(mode)} disabled={busy} onChange={(on) => turnAcceleration(mode, on)} />
+                {accelerationOn(mode) && (
+                  <>
+                    <div className="two">
+                      <NumberField label="Slow" unit="%" value={mode.acceleration.slowPercent} {...mode.acceleration.ranges.slowPercent} disabled={busy} onCommit={(value) => changeAcceleration(mode.slot, 'slowPercent', value)} />
+                      <NumberField label="Fast" unit="%" value={mode.acceleration.fastPercent} {...mode.acceleration.ranges.fastPercent} disabled={busy} onCommit={(value) => changeAcceleration(mode.slot, 'fastPercent', value)} />
+                    </div>
+                    <Segmented
+                      label="Curve"
+                      value={mode.acceleration.curve}
+                      options={[
+                        { value: 'smooth', label: 'Smooth' },
+                        { value: 'linear', label: 'Linear' },
+                      ]}
+                      disabled={busy}
+                      onChange={(curve) => changeAcceleration(mode.slot, 'curve', curve)}
+                    />
+                  </>
+                )}
+              </Section>
+            )}
 
             <Section title="Direction">
               <Switch label="Swap left-right with up-down" checked={mode.xySwapEnabled} disabled={busy} onChange={(value) => change(mode.slot, 'xySwapEnabled', value)} />

@@ -41,6 +41,42 @@ export const POINTER_NAME_KEY = 'name'
 /** The most bytes in a mode's name. */
 export const MODE_NAME_BYTES = 24
 
+/** How the factor rises from slow to fast, by the number the firmware gives it. */
+export const ACCELERATION_CURVES = ['smooth', 'linear'] as const
+export type AccelerationCurve = (typeof ACCELERATION_CURVES)[number]
+
+/**
+ * How a mode speeds up with the device, as the app edits it: its scale is multiplied by `slowPercent`
+ * at rest, rises along `curve` to `fastPercent` at `fastSpeed`, and stays there above it. "smooth" is
+ * S-shaped: slow movement stays near `slowPercent` and the factor levels off into `fastPercent`. The
+ * speed is counts per second as the mode takes them, so it follows the sensor's resolution.
+ */
+export interface AccelerationSettings {
+  slowPercent: number
+  fastPercent: number
+  fastSpeed: number
+  curve: AccelerationCurve
+}
+
+export type AccelerationSetting = keyof AccelerationSettings
+type AccelerationNumber = Exclude<AccelerationSetting, 'curve'>
+
+export const ACCELERATION_KEYS = {
+  slowPercent: 'accel_min',
+  fastPercent: 'accel_max',
+  fastSpeed: 'accel_speed',
+  curve: 'accel_curve',
+} as const satisfies Record<AccelerationSetting, string>
+
+/** Both factors at this turn acceleration off: the mode scales as it would without it. */
+export const ACCELERATION_OFF = 100
+
+export const accelerates = ({ slowPercent, fastPercent }: AccelerationSettings) => slowPercent !== ACCELERATION_OFF || fastPercent !== ACCELERATION_OFF
+
+export interface Acceleration extends AccelerationSettings {
+  ranges: Record<AccelerationNumber, { min: number; max: number }>
+}
+
 /** The layer held while the ball moves, as the app edits it. */
 export interface MouseLayerSettings {
   enabled: boolean
@@ -74,6 +110,8 @@ export interface Mode extends ModeSettings {
   ranges: Record<NumberSetting, { min: number; max: number }>
   /** A value was written to one of its settings, so a reset has something to forget. */
   written: boolean
+  /** Null on a keyboard whose firmware has no acceleration. */
+  acceleration: Acceleration | null
 }
 
 export interface MouseLayer extends MouseLayerSettings {
@@ -92,6 +130,7 @@ export interface PointerModes {
 }
 
 const SETTINGS = Object.keys(POINTER_KEYS) as ModeSetting[]
+const ACCELERATION_SETTINGS = Object.keys(ACCELERATION_KEYS) as AccelerationSetting[]
 const MOUSE_LAYER_SETTINGS = Object.keys(MOUSE_LAYER_KEYS) as MouseLayerSetting[]
 
 const isMouseLayerKey = (key: string) => (Object.values(MOUSE_LAYER_KEYS) as string[]).includes(key)
@@ -106,6 +145,24 @@ function valueOf(listed: DaxSetting | undefined, key: string, where: string): { 
   const value = listed?.kind === DaxSettingKind.BOOL ? decodeBool(listed.value) : decodeInt32(listed?.value ?? null)
   if (!listed || value === null) throw new MissingSettingError(`The keyboard lists no ${key} for ${where}. Its firmware does not match this version of daxial: update it.`)
   return { value, min: listed.min, max: listed.max }
+}
+
+/** A firmware older than acceleration lists none of its keys; one that lists some lists them all. */
+function accelerationOf(slot: number, byKey: Map<string, DaxSetting>): Acceleration | null {
+  if (ACCELERATION_SETTINGS.every((setting) => !byKey.has(ACCELERATION_KEYS[setting]))) return null
+  const where = `pointer mode ${slot}`
+  const read = (setting: AccelerationSetting) => valueOf(byKey.get(ACCELERATION_KEYS[setting]), ACCELERATION_KEYS[setting], where) as { value: number; min: number; max: number }
+  const [slow, fast, speed] = (['slowPercent', 'fastPercent', 'fastSpeed'] as const).map(read)
+  const curve = ACCELERATION_CURVES[read('curve').value]
+  if (!curve) throw new MissingSettingError(`The keyboard holds an acceleration curve this version of daxial does not know for ${where}: update daxial.`)
+  const range = ({ min, max }: { min: number; max: number }) => ({ min, max })
+  return {
+    slowPercent: slow.value,
+    fastPercent: fast.value,
+    fastSpeed: speed.value,
+    curve,
+    ranges: { slowPercent: range(slow), fastPercent: range(fast), fastSpeed: range(speed) },
+  }
 }
 
 function modeOf(slot: number, listed: DaxSetting[]): Mode {
@@ -125,6 +182,7 @@ function modeOf(slot: number, listed: DaxSetting[]): Mode {
     builtIn: (name?.defaultValue ?? null) !== null,
     ranges: ranges as Mode['ranges'],
     written: listed.some((setting) => setting.written && !setting.readOnly),
+    acceleration: accelerationOf(slot, byKey),
   }
 }
 
@@ -165,6 +223,9 @@ export async function listPointerModes(api: DaxSettingsApi): Promise<PointerMode
 
 export const writeMode = <K extends ModeSetting>(api: DaxSettingsApi, slot: number, setting: K, value: ModeSettings[K]) =>
   api.write(DAX_POINTER_IDENTIFIER, POINTER_KEYS[setting], slot, typeof value === 'boolean' ? encodeBool(value) : encodeInt32(value as number))
+
+export const writeAcceleration = <K extends AccelerationSetting>(api: DaxSettingsApi, slot: number, setting: K, value: AccelerationSettings[K]) =>
+  api.write(DAX_POINTER_IDENTIFIER, ACCELERATION_KEYS[setting], slot, encodeInt32(typeof value === 'number' ? value : ACCELERATION_CURVES.indexOf(value)))
 
 /** Creates a mode in a free slot, or renames one. The keyboard refuses a name another mode shows or the devicetree gives. */
 export const nameMode = (api: DaxSettingsApi, slot: number, name: string) => api.write(DAX_POINTER_IDENTIFIER, POINTER_NAME_KEY, slot, new TextEncoder().encode(name))

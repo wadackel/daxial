@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
-import { withoutMacros } from '../../test/seeds'
+import { withAcceleration, withoutMacros } from '../../test/seeds'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { ErrorCode, RequestSchema as SettingsRequestSchema, ResponseSchema as SettingsResponseSchema } from '../gen/dax/settings/settings_pb.js'
@@ -387,5 +387,65 @@ describe('pointer modes', () => {
     await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'pointer mode')
     // Only the key set above matches, by its behavior.
     expect(within(screen.getByRole('listbox', { name: 'Matching commands' })).queryAllByRole('option').map((option) => option.textContent)).toEqual(['0, Hold modeKey on Layer 0'])
+  })
+
+  it('hides acceleration on a firmware without it', async () => {
+    await connect('Trackball')
+    await rail().findByRole('button', { name: /^Pointer/ })
+    expect(within(screen.getByRole('region', { name: 'Pointer' })).queryByRole('spinbutton', { name: /^Fast/ })).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Pointer' })).queryByText('Acceleration')).toBeNull()
+  })
+
+  it('turns acceleration on at ×2 for fast movement, switches its curve, keeps it on at 100 %, and turns it off at 100 %', async () => {
+    const seed = withAcceleration(withoutMacros(fromSnapshot(snapshot as DeviceSnapshot)))
+    const user = userEvent.setup()
+    render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(seed) }]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await user.click(await screen.findByRole('tab', { name: 'Trackball' }))
+    const region = within(await screen.findByRole('region', { name: 'Pointer' }))
+    const main = within(screen.getByRole('main', { name: 'Mode Pointer' }))
+    const toggle = () => region.getByRole('checkbox', { name: 'Accelerate' }) as HTMLInputElement
+    const field = (name: RegExp) => region.getByRole('spinbutton', { name }) as HTMLInputElement
+    const enter = async (name: RegExp, value: string) => {
+      await user.clear(field(name))
+      await user.type(field(name), `${value}{Enter}`)
+    }
+    expect(toggle().checked).toBe(false)
+    expect(region.queryByRole('spinbutton', { name: /^Fast/ })).toBeNull()
+    expect(main.queryByText(/^Acceleration:/)).toBeNull()
+
+    await user.click(toggle())
+    await vi.waitFor(() => expect(field(/^Fast$/).value).toBe('200'))
+    // The speed is the ball's, by the sensor's 1400 CPI: 5000 counts/s.
+    expect(main.getByText('Acceleration: ×1 at rest, rising smoothly to ×2 at 91 mm/s.')).toBeDefined()
+    await screen.findByText('Unsaved changes')
+
+    await user.click(region.getByRole('radio', { name: 'Linear' }))
+    await main.findByText('Acceleration: ×1 at rest, rising linearly to ×2 at 91 mm/s.')
+    expect((region.getByRole('radio', { name: 'Linear' }) as HTMLButtonElement).getAttribute('aria-checked')).toBe('true')
+    // A factor past what the keyboard takes stays in the field with its reason.
+    await enter(/^Fast$/, '1001')
+    expect(field(/^Fast$/).getAttribute('aria-invalid')).toBe('true')
+    await user.keyboard('{Escape}')
+
+    // Both factors at 100 % is no acceleration, yet it stays on to be edited.
+    await enter(/^Fast$/, '100')
+    await main.findByText('Acceleration: ×1 at any speed.')
+    expect(toggle().checked).toBe(true)
+
+    // Off puts both at 100 %: on again speeds up fast movement, with the curve as it was left.
+    await enter(/^Slow$/, '50')
+    await user.click(toggle())
+    await vi.waitFor(() => expect(region.queryByRole('spinbutton', { name: /^Fast$/ })).toBeNull())
+    expect(main.queryByText(/^Acceleration:/)).toBeNull()
+    await user.click(toggle())
+    await main.findByText('Acceleration: ×1 at rest, rising linearly to ×2 at 91 mm/s.')
+
+    // A mode saved accelerating stays on too once its factors are typed back to 100 %.
+    await user.click(screen.getByRole('button', { name: 'Save' }))
+    await screen.findByText('All changes saved')
+    await enter(/^Fast$/, '100')
+    await main.findByText('Acceleration: ×1 at any speed.')
+    expect(toggle().checked).toBe(true)
   })
 })

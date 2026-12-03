@@ -29,3 +29,22 @@ export const withReservedLayers = (seed: KeyboardSeed, count: number): KeyboardS
     })),
   }
 }
+
+/**
+ * The keyboard of `seed` on a firmware whose pointer modes accelerate, for a test while no snapshot
+ * records one yet: each mode gets the acceleration keys, forms and defaults of zmk-dax-modules'
+ * `dax,input-processor-pointer`, off until written.
+ */
+export const withAcceleration = (seed: KeyboardSeed): KeyboardSeed => ({
+  ...seed,
+  settings:
+    seed.settings?.map((owner) => {
+      if (owner.owner !== 'dax_pointer') return owner
+      const slots = owner.settings.find(({ key }) => key === 'name')?.defaults.length ?? 0
+      const declare = (key: string, min: number, max: number, value: number) => ({ key, kind: 'int32' as const, readOnly: false, min, max, defaults: Array.from({ length: slots }, () => value) })
+      return {
+        ...owner,
+        settings: [...owner.settings, declare('accel_min', 1, 1000, 100), declare('accel_max', 1, 1000, 100), declare('accel_speed', 0, 1000000, 5000), declare('accel_curve', 0, 1, 0)],
+      }
+    }) ?? null,
+})
