@@ -9,9 +9,7 @@ import { bindingPhrase, type DescribeContext } from '../keymap/describe'
 import { type BindingValue, sameBinding } from '../keymap/params'
 import { DAX_ENCODER_IDENTIFIER, decodeEncoderBinding, ENCODER_BINDING_KEY } from '../subsystems/dax-encoder'
 import { DAX_GESTURE_IDENTIFIER, decodeGesture } from '../subsystems/dax-gesture'
-import { BASE_CURVE_KEYS, CURVE_KEYS, DAX_POINTER_IDENTIFIER } from '../subsystems/dax-pointer'
 import { type DaxSetting, DaxSettingKind, decodeBool, decodeInt32 } from '../subsystems/dax-settings'
-import { type CurveKind, curveText, decodeCurve } from '../subsystems/speed-curve'
 import { describeContext } from './context'
 
 /** What the app remembers beside what the keyboard holds; see `StoreState`. */
@@ -35,16 +33,7 @@ const bindingText = (binding: BindingValue, keyboard: ConnectedKeyboard, context
   return `${behavior?.displayName || '?'}#${binding.behaviorId} ${hex32(binding.param1)} ${hex32(binding.param2)} (${bindingPhrase(binding, context)})`
 }
 
-const curveDecoders = Object.fromEntries(
-  (['pointer', 'scroll'] as CurveKind[]).flatMap((kind) =>
-    [CURVE_KEYS[kind], BASE_CURVE_KEYS[kind]].map((key) => [`${DAX_POINTER_IDENTIFIER}.${key}`, (bytes: Uint8Array) => {
-      const curve = decodeCurve(bytes, kind)
-      return curve && curveText(curve, kind)
-    }]),
-  ),
-)
-
-/** A binding or a curve the firmware packs into a setting's bytes, shown as a key's binding is. */
+/** A binding the firmware packs into a setting's bytes, shown as a key's binding is. */
 const DECODED: Record<string, (bytes: Uint8Array, keyboard: ConnectedKeyboard, context: DescribeContext) => string | null> = {
   [`${DAX_ENCODER_IDENTIFIER}.${ENCODER_BINDING_KEY}`]: (bytes, keyboard, context) => {
     const binding = decodeEncoderBinding(bytes)
@@ -54,7 +43,6 @@ const DECODED: Record<string, (bytes: Uint8Array, keyboard: ConnectedKeyboard, c
     const gesture = decodeGesture(bytes)
     return gesture ? `profile ${gesture.profile}, ${gesture.pattern.join(' ') || 'no strokes'}, ${bindingText(gesture.binding, keyboard, context)}` : null
   },
-  ...curveDecoders,
 }
 
 const valueText = (kind: DaxSettingKind, bytes: Uint8Array): string => {

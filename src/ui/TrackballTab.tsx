@@ -1,5 +1,5 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { pointerApi, pointerModeList, trackballApi as api } from '../app/features'
+import { useEffect, useRef, useState } from 'react'
+import { pointerModeList, trackballApi as api } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { isModeSlot } from '../keymap/params'
@@ -16,24 +16,19 @@ import {
   nameMode,
   nameProblem,
   type PointerModes,
-  resetBaseSpeed,
   resetMode,
   resetMouseLayer,
-  type SpeedReport,
-  writeBaseCurve,
   writeMode,
-  writeModeCurve,
   writeMouseLayer,
 } from '../subsystems/dax-pointer'
 import { type DaxSettingsApi, DaxSettingsError, DaxSettingsErrorCode } from '../subsystems/dax-settings'
-import { CURVE_MAX_POINTS, type Curve, type CurveKind, type CurvePoint, curveSummary, flatten, formatScaled, X_SCALE, yScale, yUnit } from '../subsystems/speed-curve'
+import { hasSensorSettings } from '../subsystems/dax-trackball'
 import { type Jump, type LayerLabel, layerLabels } from './context'
 import { ArrowIcon, TrackballIcon } from './icons'
 import { Body, EmptyNote, Inspector, LayerPicker, NumberField, PanelToggle, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, Segmented, SelectField, Switch, TextField } from './kit'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
+import { SensorSettings } from './SensorSettings'
 import { loadOtherBindings, slotUses } from './slot-users'
-import { nudged, pointBounds, pointToAdd, stepOf } from './curve-edit'
-import { type Behind, CurveGraph } from './SpeedCurve'
 import { cleanName, tooLongFor } from './text'
 import { SENSOR_MOVE, sentAs } from './trackball-preview'
 import { useDeviceData } from './use-device-data'
@@ -51,6 +46,12 @@ const APPLIES = 'Applies at once. Save keeps it after a restart.'
 
 const loadCallers = (session: DeviceSession) => loadOtherBindings(session, { macros: true })
 
+/** Three significant digits below a thousand, so a small ratio still reads as a number: 1/3000 is ×0.000333. */
+const ratio = (mode: ModeSettings) => {
+  const value = mode.scaleMultiplier / mode.scaleDivisor
+  return `×${value >= 1000 ? Math.round(value) : Number(value.toPrecision(3))}`
+}
+
 const layerNames = (mask: number, layers: LayerLabel[]) => layers.filter((layer) => Math.floor(mask / 2 ** layer.id) % 2 === 1).map((layer) => layer.label)
 
 /** When the mode is on by itself, in a few words. */
@@ -65,16 +66,10 @@ function conditionWords(mode: Mode, layers: LayerLabel[]): string {
   }
 }
 
-/** The speed a mode sets, in a few words: the curve of the movement it gives, or none of its own. */
-function speedWords(mode: Mode): string {
-  const kind: CurveKind = mode.xyToScrollEnabled ? 'scroll' : 'pointer'
-  const own = mode.curves[kind]
-  return own ? curveSummary(own, kind) : 'base speed'
-}
-
-const KIND_WORDS: Record<CurveKind, { tab: string; noun: string }> = {
-  pointer: { tab: 'Pointer', noun: 'pointer speed' },
-  scroll: { tab: 'Scroll', noun: 'scroll speed' },
+/** A gesture is read after the mode in slot 0 only. A rename keeps the slot, so the mode is named as it is now, not as it comes. */
+function gestureOrder(modes: Mode[]): string {
+  const first = modes.find((mode) => mode.slot === 0)
+  return first ? `A gesture is read before any mode but ${first.name}, so it keeps its size.` : 'A gesture is read before any mode, so it keeps its size.'
 }
 
 /** An arrow from just behind the center to 18 units ahead of it, along a direction of any length. */
@@ -187,39 +182,13 @@ function NewMode(props: { modes: PointerModes; full: boolean; busy: boolean; onC
         </button>
       </div>
       <span id="new-mode-hint" className={problem ? 'err' : 'help'}>
-        {problem ?? 'It starts off unless something calls it, at the base speed, so making it changes nothing yet.'}
+        {problem ?? 'It starts off unless something calls it, at ×1, so making it changes nothing yet.'}
       </span>
     </form>
   )
 }
 
-type View = { kind: 'mode'; slot: number } | { kind: 'mouse-layer' } | { kind: 'base' }
-
-/** A curve the screen edits: a mode's, by slot, or the base one (slot null). */
-interface CurveTarget {
-  slot: number | null
-  kind: CurveKind
-}
-
-/** What a curve was before an edit, for Undo: null for a mode without one, or a base curve the firmware's default gave. */
-interface UndoStep {
-  target: CurveTarget
-  before: Curve | null
-}
-
-const sameCurve = (left: Curve | null, right: Curve | null) =>
-  left === right || (left !== null && right !== null && left.length === right.length && left.every((point, index) => point.x === right[index].x && point.y === right[index].y))
-
-/** The curve as the keyboard holds it, and whether one was written over the default. */
-function heldCurve(held: PointerModes, { slot, kind }: CurveTarget): { curve: Curve | null; written: boolean } | null {
-  if (slot === null) return { curve: held.base.curves[kind], written: held.base.written[kind] }
-  const mode = held.modes.find((each) => each.slot === slot)
-  return mode ? { curve: mode.curves[kind], written: mode.curves[kind] !== null } : null
-}
-
-const TRAIL = 5
-
-const CURVE_REFUSED = 'The keyboard refused that curve. Another edit may have moved its points meanwhile.'
+type View = { kind: 'mode'; slot: number } | { kind: 'mouse-layer' } | { kind: 'sensor' }
 
 /** What a jump to this screen asks for to show the mouse layer rather than a mode: no slot is negative. */
 export const MOUSE_LAYER_JUMP = -1
@@ -228,13 +197,6 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data, write } = useDeviceData(store, revision, pointerModeList)
   const { data: callers } = useDeviceData(store, revision, loadCallers)
   const [view, setView] = useState<View | null>(null)
-  const [curveKind, setCurveKind] = useState<CurveKind>('pointer')
-  /** The selected point of the curve shown, by the curve it belongs to. */
-  const [selectedPoint, setSelectedPoint] = useState<{ curve: string; index: number } | null>(null)
-  const [undo, setUndo] = useState<{ revision: number; steps: UndoStep[] }>({ revision, steps: [] })
-  // A Save or a Discard, which brings a new revision, leaves nothing to step back to.
-  const undoSteps = undo.revision === revision ? undo.steps : []
-  const [live, setLive] = useState<SpeedReport[]>([])
   // "On layers" chosen for a mode without a layer writes nothing until one is ticked. A Save or a
   // Discard, which brings a new revision, ends it, so the control shows what the keyboard holds again.
   const [choosingLayers, setChoosingLayers] = useState<{ slot: number; revision: number } | null>(null)
@@ -247,36 +209,6 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
   const focusRail = useFocusRailRow()
   const layers = layerLabels(keyboard)
 
-  const onReport = useEffectEvent((report: SpeedReport) => {
-    // A report at rest ends the roll: the dot and its trail go.
-    setLive((previous) => (report.speed === 0 ? [] : [...previous.filter((each) => each.kind === report.kind && each.slot === report.slot), report].slice(-TRAIL)))
-  })
-  useEffect(() => {
-    let stale = false
-    let unsubscribe: (() => void) | undefined
-    // oxlint-disable-next-line no-restricted-properties -- it keeps no copy: each report goes to onReport as it comes
-    void store
-      .read(async (session) => pointerApi(session).onSpeedReport((report) => onReport(report)))
-      .then((stop) => {
-        if (stale) stop?.()
-        else unsubscribe = stop
-      })
-    return () => {
-      stale = true
-      unsubscribe?.()
-    }
-  }, [store])
-  // The keyboard reports the ball's speed while the screen is open. Leaving it with the reports on
-  // would keep the keyboard reporting to nobody; the store also turns them off on every disconnect.
-  // Sent as reads: they change nothing a screen shows, and a write would clear what the error banner
-  // says each time the screen is opened.
-  useEffect(() => {
-    // oxlint-disable-next-line no-restricted-properties -- it keeps no copy: the request only starts the reports
-    void store.read((session) => pointerApi(session).setSpeedReports(true))
-    // oxlint-disable-next-line no-restricted-properties -- it keeps no copy: the request only stops the reports
-    return () => void store.read((session) => pointerApi(session).setSpeedReports(false))
-  }, [store])
-
   if (!data || !('modes' in data)) {
     return (
       <Body>
@@ -287,10 +219,11 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
     )
   }
 
+  const sensor = hasSensorSettings(keyboard.subsystems)
   const current: View =
     view?.kind === 'mode' && data.modes.some((mode) => mode.slot === view.slot)
       ? view
-      : view?.kind === 'mouse-layer' || view?.kind === 'base'
+      : view?.kind === 'mouse-layer' || (view?.kind === 'sensor' && sensor)
         ? view
         : data.modes[0]
           ? { kind: 'mode', slot: data.modes[0].slot }
@@ -306,15 +239,15 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
    * Every change, making, renaming and deleting a mode included, stays in RAM until the shared Save.
    * `change` is handed the modes as the keyboard holds them when it runs.
    */
-  const run = (change: (settings: DaxSettingsApi, held: PointerModes | undefined) => Promise<void>, refused = 'The keyboard refused that value. Another mode may have the name already.') =>
+  const run = (change: (settings: DaxSettingsApi, held: PointerModes | undefined) => Promise<void>) =>
     write(async (session, current) => {
       const settings = api(session)
       try {
         await change(settings, current && 'modes' in current ? current : undefined)
         return true
       } catch (error) {
-        // The keyboard checks a name and a curve as the app does; a refusal means something changed meanwhile.
-        if (error instanceof DaxSettingsError && error.code === DaxSettingsErrorCode.INVALID) throw new Error(refused)
+        // The keyboard checks a name as the app does; a refusal means another mode took it meanwhile.
+        if (error instanceof DaxSettingsError && error.code === DaxSettingsErrorCode.INVALID) throw new Error('The keyboard refused that value. Another mode may have the name already.')
         throw error
       } finally {
         // A change of several writes that failed partway left the first ones in RAM, for Save to keep.
@@ -345,38 +278,6 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
       if (mask !== 0 && heldMode(held, target).calledOnly) await writeMode(settings, target.slot, 'calledOnly', false)
     }).finally(() => setChoosingLayers(null))
 
-  /** Changes point `index` of the held curve, if it still has one there. */
-  const editPoint = (target: CurveTarget, index: number, change: (now: Curve) => CurvePoint) =>
-    editCurve(target, (now) => (now && index < now.length ? now.map((each, at) => (at === index ? change(now) : each)) : now))
-  const writeCurve = (settings: DaxSettingsApi, { slot, kind }: CurveTarget, curve: Curve | null) =>
-    slot === null ? writeBaseCurve(settings, kind, curve) : writeModeCurve(settings, slot, kind, curve)
-  /**
-   * Changes a curve from what the keyboard holds when the write runs, so edits queued behind each
-   * other all count, and remembers what it was for Undo. An edit that leaves it as it was writes nothing.
-   */
-  const editCurve = (target: CurveTarget, edit: (now: Curve | null, held: PointerModes) => Curve | null) =>
-    run(async (settings, held) => {
-      const now = held && heldCurve(held, target)
-      if (!held || !now) return
-      const next = edit(now.curve, held)
-      if (sameCurve(next, now.curve)) return
-      await writeCurve(settings, target, next)
-      const step = { target, before: now.written ? now.curve : null }
-      setUndo((previous) => ({ revision, steps: [...(previous.revision === revision ? previous.steps : []), step] }))
-    }, CURVE_REFUSED)
-  const sameTarget = (left: CurveTarget, right: CurveTarget) => left.slot === right.slot && left.kind === right.kind
-  /** Steps back the last edit of the curve shown, so Undo never changes one out of sight. */
-  const stepBack = (shown: CurveTarget) => {
-    const at = undoSteps.findLastIndex((each) => sameTarget(each.target, shown))
-    if (at === -1) return
-    const step = undoSteps[at]
-    setUndo({ revision, steps: undoSteps.toSpliced(at, 1) })
-    // A mode deleted since has nothing to step back to: a curve written to its free slot would go to the next mode made.
-    void run(async (settings, held) => {
-      if (held && heldCurve(held, step.target)) await writeCurve(settings, step.target, step.before)
-    }, CURVE_REFUSED)
-  }
-
   const uses = (slot: number) => slotUses({ keyboard, layers, others: callers, macros: callers?.macros, matches: isModeSlot, slot })
   /** What turns the mode on, as sentences. */
   const turnedOnBy = (target: Mode) => {
@@ -404,173 +305,14 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
   }
 
   const total = data.modes.length + data.free.length
-  const { mouseLayer, base } = data
-
-  /** The curve the screen shows: the selected mode's own (null when it has none) or the base one. */
-  const target: CurveTarget | null = current.kind === 'base' ? { slot: null, kind: curveKind } : mode ? { slot: mode.slot, kind: curveKind } : null
-  const curve = target && (target.slot === null ? base.curves[curveKind] : (mode?.curves[curveKind] ?? null))
-  const curveKey = target ? `${target.slot ?? 'base'}:${curveKind}` : ''
-  const pointIndex = curve && selectedPoint?.curve === curveKey && selectedPoint.index < curve.length ? selectedPoint.index : null
-  const selectPoint = (index: number | null) => setSelectedPoint(index === null ? null : { curve: curveKey, index })
-  const nameOf = (slot: number) => data.modes.find((each) => each.slot === slot)?.name ?? `mode ${slot}`
-  /** Drawn dashed: what the speed falls back to, then every other mode's own curve of this kind. */
-  const behind: Behind[] = [
-    ...(target?.slot === null ? [] : [{ label: 'Base speed', curve: base.curves[curveKind] }]),
-    ...data.modes.flatMap((each) => {
-      const own = each.curves[curveKind]
-      return own && each.slot !== target?.slot ? [{ label: each.name, curve: own }] : []
-    }),
-  ]
-  // The dot shows on the curve the keyboard uses: this one, or the base one a mode without its own falls back to.
-  const onShown = (report: SpeedReport) => !!target && report.kind === curveKind && (report.slot === target.slot || (curve === null && report.slot === null))
-  const latest = live.at(-1)
-  const trail: CurvePoint[] = latest && onShown(latest) ? live.map((report) => ({ x: report.speed, y: report.value })) : []
-  const unit = yUnit(curveKind)
-  const readout = !latest
-    ? 'Roll the ball: a dot shows where its speed falls on the curve.'
-    : `Ball at ${formatScaled(latest.speed, X_SCALE)} cm/s gives ${formatScaled(latest.value, yScale(latest.kind))} ${yUnit(latest.kind)}${
-        onShown(latest) ? '' : `, from ${latest.slot === null ? 'the base' : `${nameOf(latest.slot)}'s`} ${KIND_WORDS[latest.kind].noun}`
-      }.`
-
-  const curveEditor = target && (
-    <>
-      <div className="hstack flex-wrap justify-between">
-        <Segmented
-          label="Curve"
-          value={curveKind}
-          options={[
-            { value: 'pointer', label: KIND_WORDS.pointer.tab },
-            { value: 'scroll', label: KIND_WORDS.scroll.tab },
-          ]}
-          onChange={setCurveKind}
-        />
-        <div className="hstack self-end">
-          <button type="button" className="btn sm" disabled={busy || !undoSteps.some((each) => sameTarget(each.target, target))} onClick={() => stepBack(target)}>
-            Undo
-          </button>
-          <button
-            type="button"
-            className="btn sm"
-            disabled={busy || !curve || curve.length === 1}
-            onClick={() => {
-              selectPoint(0)
-              void editCurve(target, (now) => now && flatten(now))
-            }}
-          >
-            No acceleration
-          </button>
-        </div>
-      </div>
-      {mode && (
-        <Switch
-          label={`Own ${KIND_WORDS[curveKind].noun}`}
-          checked={curve !== null}
-          disabled={busy}
-          onChange={(own) => void editCurve(target, (_, held) => (own ? held.base.curves[curveKind] : null))}
-        />
-      )}
-      <CurveGraph
-        kind={curveKind}
-        label={`${KIND_WORDS[curveKind].tab} speed of ${mode ? mode.name : 'the base speed'}`}
-        curve={curve}
-        behind={behind}
-        selected={pointIndex}
-        disabled={busy}
-        live={trail}
-        onSelect={selectPoint}
-        onPlace={(index, point) => void editPoint(target, index, () => point)}
-        onNudge={(index, by) => void editPoint(target, index, (now) => nudged(now, index, curveKind, by))}
-        onAdd={(index, point) => {
-          selectPoint(index)
-          void editCurve(target, (now) => (now && now.length < CURVE_MAX_POINTS && !now.some((each) => each.x === point.x) ? now.toSpliced(index, 0, point) : now))
-        }}
-      />
-      <p className="help">{readout}</p>
-      <p className="help">
-        {curve === null && mode
-          ? `${mode.name} leaves the ${KIND_WORDS[curveKind].noun} to the other modes that are on, else to the base speed, drawn dashed.`
-          : 'Drag a point, or Tab to it and move it with the arrow keys (Shift for ten steps). Click the curve to add a point.'}{' '}
-        Of the modes that are on and have a {KIND_WORDS[curveKind].noun} of their own, one a key called wins over one on by itself, and the one that came on last wins among those.
-      </p>
-    </>
-  )
-
-  /** The selected point's numbers, and the buttons that add and delete points. */
-  const pointSection = target && curve && (
-    <Section title="Point">
-      {pointIndex === null ? (
-        <p className="help">Select a point on the curve, or Tab to it.</p>
-      ) : (
-        <>
-          {(['y', 'x'] as const).map((axis) => {
-            const bounds = pointBounds(curve, pointIndex, curveKind)[axis]
-            const scale = axis === 'x' ? X_SCALE : yScale(curveKind)
-            const stepWords = `${formatScaled(stepOf(axis, curveKind), scale)} ${axis === 'x' ? 'cm/s' : unit}`
-            const label = axis === 'x' ? 'At ball speed' : 'Speed'
-            const move = (by: number) => void editPoint(target, pointIndex, (now) => nudged(now, pointIndex, curveKind, axis === 'x' ? { x: by, y: 0 } : { x: 0, y: by }))
-            return (
-              <div key={`${curveKey}:${pointIndex}:${axis}`} className="grid grid-cols-[minmax(0,1fr)_auto_auto] items-end gap-2">
-                <NumberField
-                  label={label}
-                  unit={axis === 'x' ? 'cm/s' : unit}
-                  value={curve[pointIndex][axis]}
-                  min={bounds.min}
-                  max={bounds.max}
-                  scale={scale === 1 ? 1 : 10}
-                  disabled={busy}
-                  onCommit={(value) => void editPoint(target, pointIndex, (now) => ({ ...now[pointIndex], [axis]: value }))}
-                />
-                <button type="button" className="btn icon mb-[1px]" disabled={busy || curve[pointIndex][axis] <= bounds.min} aria-label={`${label}: down by ${stepWords}`} title={`Down by ${stepWords}`} onClick={() => move(-1)}>
-                  −
-                </button>
-                <button type="button" className="btn icon mb-[1px]" disabled={busy || curve[pointIndex][axis] >= bounds.max} aria-label={`${label}: up by ${stepWords}`} title={`Up by ${stepWords}`} onClick={() => move(1)}>
-                  +
-                </button>
-              </div>
-            )
-          })}
-        </>
-      )}
-      <div className="hstack flex-wrap">
-        <button
-          type="button"
-          className="btn sm"
-          disabled={busy || pointToAdd(curve) === null}
-          onClick={() => {
-            const added = pointToAdd(curve)
-            if (!added) return
-            selectPoint(added.index)
-            void editCurve(target, (now) => (now && now.length < CURVE_MAX_POINTS && !now.some((each) => each.x === added.point.x) ? now.toSpliced(added.index, 0, added.point) : now))
-          }}
-        >
-          Add a point
-        </button>
-        {pointIndex !== null && (
-          <button
-            type="button"
-            className="btn sm"
-            disabled={busy || curve.length === 1}
-            onClick={() => {
-              selectPoint(Math.max(0, pointIndex - 1))
-              void editCurve(target, (now) => (now && now.length > 1 && pointIndex < now.length ? now.toSpliced(pointIndex, 1) : now))
-            }}
-          >
-            Delete point
-          </button>
-        )}
-      </div>
-      <span className="help">
-        Up to {CURVE_MAX_POINTS} points. Before the first and after the last, the speed stays as it is there.
-      </span>
-    </Section>
-  )
+  const { mouseLayer } = data
 
   return (
     <Body>
       <Rail label="Trackball" wide>
         <RailGroup title={`Modes · ${data.modes.length} of ${total}`}>
           {data.modes.map((each) => (
-            <RailItem key={each.slot} selected={current.kind === 'mode' && current.slot === each.slot} onSelect={() => select({ kind: 'mode', slot: each.slot })} detail={`${speedWords(each)} · ${conditionWords(each, layers)}`}>
+            <RailItem key={each.slot} selected={current.kind === 'mode' && current.slot === each.slot} onSelect={() => select({ kind: 'mode', slot: each.slot })} detail={`${ratio(each)} · ${conditionWords(each, layers)}`}>
               {each.name}
             </RailItem>
           ))}
@@ -589,35 +331,18 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
           />
         </RailGroup>
         <RailGroup title="All modes">
-          <RailItem selected={current.kind === 'base'} onSelect={() => select({ kind: 'base' })} detail={curveSummary(base.curves.pointer, 'pointer')}>
-            Base speed
-          </RailItem>
           <RailItem selected={current.kind === 'mouse-layer'} onSelect={() => select({ kind: 'mouse-layer' })} detail={mouseLayer.enabled ? `${layers.find((layer) => layer.id === mouseLayer.layer)?.label ?? `Layer ${mouseLayer.layer}`} while the ball moves` : 'Off'}>
             Mouse layer
           </RailItem>
+          {sensor && (
+            <RailItem selected={current.kind === 'sensor'} onSelect={() => select({ kind: 'sensor' })} detail="Resolution">
+              Sensor
+            </RailItem>
+          )}
         </RailGroup>
       </Rail>
 
-      {current.kind === 'base' && (
-        <>
-          <main className="panel main" aria-label="Base speed">
-            <ScreenHead title="Base speed">
-              The speed while no mode that is on has a curve of its own. Roll the ball while you change the curve, with the computer's own pointer acceleration off, or both apply. {APPLIES}
-            </ScreenHead>
-            <div className="stack">{curveEditor}</div>
-            {(base.written.pointer || base.written.scroll) && (
-              <div className="hstack mt-auto flex-wrap pt-2">
-                <ResetButton disabled={busy} onReset={() => run((settings) => resetBaseSpeed(settings))} />
-                <span className="help">Reset brings back the speeds the firmware comes with.</span>
-              </div>
-            )}
-          </main>
-          <Inspector label="Base speed" title="Base speed" subtitle={`The ${KIND_WORDS[curveKind].noun} with no mode's own`} selection="base" footer={<span>{APPLIES}</span>}>
-            {pointSection}
-            <p className="help">The keyboard sets the sensor's resolution from the highest point of every pointer curve, and a gesture keeps its size whatever the curves are.</p>
-          </Inspector>
-        </>
-      )}
+      {current.kind === 'sensor' && <SensorSettings store={store} busy={busy} revision={revision} />}
 
       {current.kind === 'mouse-layer' && (
         <main className="panel main" aria-label="Mouse layer">
@@ -667,10 +392,33 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
         <>
           <main className="panel main" aria-label={`Mode ${mode.name}`}>
             <ScreenHead title={mode.name}>
-              Roll the ball while you change the curve, with the computer's own pointer acceleration off, or both apply. To call the mode from a key, a combo, an encoder turn or a gesture, give it Hold
-              Pointer Mode or Toggle Pointer Mode and choose <strong className="text-fg">{mode.name}</strong>.
+              Roll the ball while you change a value. To call it from a key, a combo, an encoder turn or a gesture, give it Hold Pointer Mode or Toggle Pointer Mode and choose{' '}
+              <strong className="text-fg">{mode.name}</strong>.
             </ScreenHead>
-            <div className="stack">{curveEditor}</div>
+            <div className="stack max-w-[680px]">
+              <TextField
+                key={mode.slot}
+                label="Name"
+                value={mode.name}
+                disabled={busy}
+                hint={`${APPLIES} Whatever calls the mode keeps calling it.`}
+                check={(typed) => modeNameProblem(typed, mode.slot, data)}
+                onCommit={(typed) => {
+                  const name = cleanName(typed)
+                  if (name !== mode.name) void run((settings) => nameMode(settings, mode.slot, name))
+                }}
+              />
+              <Section title="What turns it on">
+                <p className="help">{turnedOnBy(mode)}</p>
+              </Section>
+              <Section title="What it does">
+                <div className="flex flex-wrap items-center gap-4">
+                  <span className="mono text-[22px] font-semibold">{ratio(mode)}</span>
+                  <DirectionPreview mode={mode} />
+                </div>
+                <p className="help">Every mode that is on applies, in this list's order: speeds multiply. {gestureOrder(data.modes)}</p>
+              </Section>
+            </div>
             <div className="hstack mt-auto flex-wrap pt-2">
               {mode.builtIn ? (
                 mode.written && (
@@ -708,22 +456,16 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
             </div>
           </main>
           <Inspector label={mode.name} title={mode.name} subtitle="Speed, direction and when it is on" selection={mode.slot} footer={<span>{APPLIES}</span>}>
-            {pointSection}
-            <TextField
-              key={mode.slot}
-              label="Name"
-              value={mode.name}
-              disabled={busy}
-              hint="Whatever calls the mode keeps calling it."
-              check={(typed) => modeNameProblem(typed, mode.slot, data)}
-              onCommit={(typed) => {
-                const name = cleanName(typed)
-                if (name !== mode.name) void run((settings) => nameMode(settings, mode.slot, name))
-              }}
-            />
+            <Section title="Speed">
+              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
+                <NumberField label="Multiply by" value={mode.scaleMultiplier} {...mode.ranges.scaleMultiplier} disabled={busy} onCommit={(value) => change(mode.slot, 'scaleMultiplier', value)} />
+                <NumberField label="Divide by" value={mode.scaleDivisor} {...mode.ranges.scaleDivisor} disabled={busy} onCommit={(value) => change(mode.slot, 'scaleDivisor', value)} />
+                <span className="mono leading-[38px] font-semibold">= {ratio(mode)}</span>
+              </div>
+              <span className="help">Applies to scrolling as well as to the pointer.</span>
+            </Section>
 
             <Section title="Direction">
-              <DirectionPreview mode={mode} />
               <Switch label="Swap left-right with up-down" checked={mode.xySwapEnabled} disabled={busy} onChange={(value) => change(mode.slot, 'xySwapEnabled', value)} />
               <Switch label="Reverse left-right" checked={mode.xInvert} disabled={busy} onChange={(value) => change(mode.slot, 'xInvert', value)} />
               <Switch label="Reverse up-down" checked={mode.yInvert} disabled={busy} onChange={(value) => change(mode.slot, 'yInvert', value)} />
@@ -732,11 +474,9 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
               </div>
               <Switch label="Turn movement into scrolling" checked={mode.xyToScrollEnabled} disabled={busy} onChange={(value) => change(mode.slot, 'xyToScrollEnabled', value)} />
               {mode.xyToScrollEnabled && mode.xySwapEnabled && <p className="help">Swap has no effect while movement turns into scrolling.</p>}
-              <span className="help">Every mode that is on turns the movement, in this list's order.</span>
             </Section>
 
             <Section title="When it is on">
-              <p className="help">{turnedOnBy(mode)}</p>
               <Segmented
                 label="By itself"
                 value={choosing(mode.slot) ? 'layers' : conditionOf(mode)}

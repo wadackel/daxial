@@ -137,13 +137,6 @@ async function checkLongName(page: Page, width: number, problems: string[]) {
   if (await press(page, 'Show the inspector')) await check(page, `${where}, Trackball, inspector open`, problems)
   else problems.push(`${where}, Trackball: the inspector did not open`)
   await closeDrawer(page)
-  // A curve of its own with a point selected: the graph, and the point's fields in the inspector.
-  await page.getByText('Own pointer speed', { exact: true }).click()
-  await page.getByRole('slider', { name: 'Point 1' }).click()
-  await check(page, `${where}, Trackball, a curve of its own`, problems)
-  if (await press(page, 'Show the inspector')) await check(page, `${where}, Trackball, a point selected`, problems)
-  else problems.push(`${where}, Trackball: the inspector did not open with a point selected`)
-  await closeDrawer(page)
 
   await page.getByRole('tab', { name: 'Keymap' }).click()
   await page.getByRole('tab', { name: 'Keymap', selected: true }).waitFor()

@@ -253,26 +253,6 @@
   .preview{display:grid;grid-template-columns:auto auto auto;align-items:center;gap:10px;padding:12px;border-radius:6px;background:#fff}
   .preview-box{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:600;color:#646a7a}
   .preview-axis{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:8px;fill:#646a7a}
-  /* A speed curve: the curve edited is a set value (accent); the others behind it and the ball's
-     live speed are ink. The selected point is filled with a halo; a focused one gets a ring. */
-  .curve-graph{position:relative;width:100%;min-width:0;overflow:hidden;border-radius:6px;background:#f7f8fa;touch-action:none;user-select:none}
-  .curve-graph svg{display:block}
-  .curve-grid{stroke:rgb(27 29 39 / 0.07)}
-  .curve-tick{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;fill:#646a7a}
-  .curve-axis{font-size:10px;font-weight:600;fill:#646a7a}
-  .curve-behind{fill:none;stroke:#1b1d27;stroke-opacity:.2;stroke-width:2;stroke-dasharray:5 4}
-  .curve-behind.first{stroke-opacity:.45}
-  .curve-line{fill:none;stroke:#5b5bd6;stroke-width:3}
-  .curve-hit{fill:none;stroke:transparent;stroke-width:18;pointer-events:stroke;cursor:copy}
-  .curve-live{fill:#1b1d27}
-  .curve-point{cursor:grab;outline:none}
-  .curve-point[aria-disabled=true]{cursor:default}
-  .curve-halo{fill:#5b5bd6;opacity:.18}
-  .curve-halo.hover{opacity:.1}
-  .curve-dot{fill:#fff;stroke:#5b5bd6;stroke-width:3}
-  .curve-dot.on{fill:#5b5bd6}
-  .curve-ring{fill:none;stroke:#5b5bd6;stroke-width:2;stroke-dasharray:3 2;opacity:0}
-  .curve-point:focus-visible .curve-ring{opacity:1}
   .row .detail-view{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden;white-space:nowrap;font-size:11px;font-weight:500;color:#646a7a}
   .row.on .detail-view{color:#5b5bd6}
   .keycap{display:inline-flex;flex:none;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:4px;background:#fff;box-shadow:0 0 0 1px rgba(27,29,39,.12),0 1px 0 rgba(27,29,39,.12);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;font-weight:600;color:#3d4150}
@@ -282,6 +262,17 @@
   .timing-window{position:absolute;top:0;bottom:0;left:18%;width:40%;border-radius:4px;background:rgb(27 29 39 / 0.07)}
   .timing-tick{position:absolute;top:4px;bottom:4px;width:3px;border-radius:2px;background:#1b1d27}
   .timing-labels{display:flex;justify-content:space-between;gap:8px;font-size:11px;color:#646a7a}
+  /* A slider's filled part is its set value, as a switch that is on (AGENTS.md). WebKit has no
+     pseudo-element for it, so the track paints it from --fill. */
+  .range{-webkit-appearance:none;appearance:none;display:block;width:100%;height:18px;margin:0;background:none;cursor:pointer}
+  .range:disabled{cursor:default}
+  .range:focus-visible{outline:2px solid #5b5bd6;outline-offset:3px;border-radius:9px}
+  .range::-webkit-slider-runnable-track{height:6px;border-radius:3px;background:linear-gradient(to right,#5b5bd6 var(--fill),#e3e5ee var(--fill))}
+  .range::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;margin-top:-5px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #5b5bd6,0 1px 3px rgba(27,29,39,.25)}
+  .range::-moz-range-track{height:6px;border-radius:3px;background:#e3e5ee}
+  .range::-moz-range-progress{height:6px;border-radius:3px;background:#5b5bd6}
+  .range::-moz-range-thumb{width:16px;height:16px;border:0;border-radius:50%;background:#fff;box-shadow:0 0 0 2px #5b5bd6,0 1px 3px rgba(27,29,39,.25)}
+  .range-ends{display:flex;justify-content:space-between;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;color:#646a7a}
   .item{display:flex;align-items:center;gap:14px;width:100%;box-sizing:border-box;min-height:52px;padding:8px 16px;border-radius:6px;border:0;background:#f7f8fa;text-align:left}
   .item.on{background:#fff;box-shadow:0 0 0 2px #5b5bd6}
   .item .what{font-weight:600;font-size:14px}
