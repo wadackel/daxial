@@ -33,7 +33,7 @@ for (const repository of repositories) {
       throw error
     })
     if (!answer) {
-      problem(repository, `${repository}: ${commit} GitHub has no such repository, or no such commit in it`)
+      problem(repository, `${repository}: GitHub has no such repository, or no commit ${commit} in it`)
       continue
     }
     const { branch, status, holds } = answer
