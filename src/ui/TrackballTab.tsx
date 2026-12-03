@@ -189,7 +189,7 @@ function NewMode(props: { modes: PointerModes; full: boolean; busy: boolean; onC
         </button>
       </div>
       <span id="new-mode-hint" className={problem ? 'err' : 'help'}>
-        {problem ?? 'It starts off unless something calls it, at ×1, so making it changes nothing yet.'}
+        {problem ?? 'It starts off unless something calls it, at the speed of the modes that are always on, so making it changes nothing yet.'}
       </span>
     </form>
   )
