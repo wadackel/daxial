@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 // What proto/README.md records about each vendored directory, and how to read its upstream on
@@ -14,7 +14,12 @@ export interface VendoredDirectory {
   commit: string
 }
 
-const ROW = /^\| `([^`]+)\/` \| `([^`]+)` \(`([^`]+)\/`\) \| `([^`]*)` \|$/
+// Names are spelled out so a row cannot reach outside proto/ or the repository it names: a dot
+// segment in a path would be folded by the URL parser and by join. A row that does not match is
+// not read, so its directory fails the check as one without a row.
+const SEGMENTS = String.raw`[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*`
+const REPOSITORY = String.raw`[A-Za-z0-9-]+\/[A-Za-z0-9_-][A-Za-z0-9._-]*`
+const ROW = new RegExp(String.raw`^\| \`(${SEGMENTS})\/\` \| \`(${REPOSITORY})\` \(\`(${SEGMENTS})\/\`\) \| \`([^\`]*)\` \|$`)
 
 export const readRecord = (text: string): VendoredDirectory[] =>
   text.split('\n').flatMap((line) => {
@@ -36,7 +41,8 @@ export const recordCommit = (text: string, repository: string, commit: string): 
 export const isDefinition = (name: string) => /\.(proto|options|options\.in)$/.test(name)
 
 /** The definitions vendored in a directory. Only these are compared and synced: upstream may hold ones this app does not use. */
-export const vendoredDefinitions = (directory: string) => readdirSync(join('proto', directory)).filter(isDefinition)
+export const vendoredDefinitions = (directory: string) =>
+  existsSync(join('proto', directory)) ? readdirSync(join('proto', directory)).filter(isDefinition) : []
 
 /** Every directory under proto/ that holds a definition, so one without a row in the table is found. */
 export const directoriesWithDefinitions = (root = 'proto', prefix = ''): string[] =>
@@ -52,19 +58,29 @@ export const readLocalRecord = () => readFileSync(RECORD, 'utf8')
 // Every upstream is public, so no token is needed; CI passes its own to stay clear of the limit on
 // requests without one, which runners share.
 const token = process.env.GITHUB_TOKEN ?? process.env.GH_TOKEN
+const authorization: Record<string, string> = token ? { authorization: `Bearer ${token}` } : {}
+
+/** GitHub's answer to a request it refused, with its status, so a commit it does not know can be told apart. */
+export class GitHubError extends Error {
+  readonly status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
 
 const api = async <T>(path: string): Promise<T> => {
-  const response = await fetch(`https://api.github.com/${path}`, {
-    headers: { accept: 'application/vnd.github+json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
-  })
-  if (!response.ok) throw new Error(`GitHub answered ${response.status} to ${path}: ${await response.text()}`)
+  const response = await fetch(`https://api.github.com/${path}`, { headers: { accept: 'application/vnd.github+json', ...authorization } })
+  if (response.headers.get('x-ratelimit-remaining') === '0' && !token)
+    throw new GitHubError(response.status, 'GitHub limits requests without a token. Run it with one: GITHUB_TOKEN=$(gh auth token) pnpm <command>')
+  if (!response.ok) throw new GitHubError(response.status, `GitHub answered ${response.status} to ${path}: ${await response.text()}`)
   return (await response.json()) as T
 }
 
 /** A file at a commit, or undefined when the commit does not have it. */
 export const upstreamFile = async (repository: string, commit: string, path: string): Promise<Buffer | undefined> => {
   const url = `https://raw.githubusercontent.com/${repository}/${commit}/${path}`
-  const response = await fetch(url)
+  const response = await fetch(url, { headers: authorization })
   if (response.status === 404) return undefined
   if (!response.ok) throw new Error(`${url} answered ${response.status}`)
   return Buffer.from(await response.arrayBuffer())

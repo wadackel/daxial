@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { defaultBranchHolds, directoriesWithDefinitions, readLocalRecord, readRecord, RECORD, upstreamFile, vendoredDefinitions } from './proto-upstream.ts'
+import { defaultBranchHolds, GitHubError, directoriesWithDefinitions, readLocalRecord, readRecord, RECORD, upstreamFile, vendoredDefinitions } from './proto-upstream.ts'
 
 // Compares every vendored definition under proto/ with its upstream at the commit proto/README.md
 // records, and requires that commit to be on the upstream's default branch, so a copy taken from a
@@ -17,7 +17,7 @@ const problem = (repository: string | undefined, text: string) => {
 }
 
 for (const directory of directoriesWithDefinitions()) {
-  if (!record.some((row) => row.directory === directory)) problem(undefined, `proto/${directory} has no row in ${RECORD}`)
+  if (!record.some((row) => row.directory === directory)) problem(undefined, `proto/${directory} has no row in ${RECORD}; add one naming its upstream`)
 }
 
 const repositories = [...new Set(record.map((row) => row.repository))]
@@ -27,14 +27,25 @@ for (const repository of repositories) {
       problem(repository, `${repository}: ${RECORD} records "${commit}", not a full commit`)
       continue
     }
-    const { branch, status, holds } = await defaultBranchHolds(repository, commit)
+    const answer = await defaultBranchHolds(repository, commit).catch((error: unknown) => {
+      // A commit GitHub cannot find (mistyped, or on a branch deleted or rewritten since) is a problem to report, not a crash.
+      if (error instanceof GitHubError && (error.status === 404 || error.status === 422)) return undefined
+      throw error
+    })
+    if (!answer) {
+      problem(repository, `${repository}: ${commit} is not a commit GitHub has`)
+      continue
+    }
+    const { branch, status, holds } = answer
     if (!holds) problem(repository, `${repository}: ${commit} is not on ${branch} (${status}); merge the change there first`)
   }
 }
 
 for (const { directory, repository, path, commit } of record) {
   if (!/^[0-9a-f]{40}$/.test(commit)) continue
-  for (const name of vendoredDefinitions(directory)) {
+  const names = vendoredDefinitions(directory)
+  if (names.length === 0) problem(undefined, `proto/${directory} holds no definitions; remove its row from ${RECORD} or copy them there`)
+  for (const name of names) {
     const theirs = await upstreamFile(repository, commit, `${path}/${name}`)
     const ours = `proto/${directory}/${name}`
     if (!theirs) problem(repository, `${ours}: ${repository} has no ${path}/${name} at ${commit}`)
@@ -46,7 +57,8 @@ for (const { directory, repository, path, commit } of record) {
 for (const line of problems) console.log(`PROBLEM ${line}`)
 if (problems.length === 0) console.log('The vendored definitions match the upstream commits proto/README.md records.')
 else {
-  console.log(`${problems.length} problem(s). Take the copy and its record from one commit on the upstream's default branch:`)
+  console.log(`${problems.length} problem(s).`)
+  if (toSync.size > 0) console.log("Take the copy and its record from one commit on the upstream's default branch:")
   for (const repository of toSync) console.log(`  pnpm sync:proto ${repository} [commit, default: the branch's head]`)
 }
 process.exitCode = problems.length === 0 ? 0 : 1
