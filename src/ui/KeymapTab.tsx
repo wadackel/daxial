@@ -10,7 +10,7 @@ import { reveal } from './drawer-focus'
 import { neighborKey, placeBlock } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { KeymapIcon } from './icons'
-import { Body, EmptyNote, Inspector, Kbd, Section, Segmented, SelectField, TextField, ScreenHead } from './kit'
+import { Body, EmptyNote, Inspector, Kbd, Main, Section, Segmented, SelectField, TextField } from './kit'
 import { LayerRail } from './LayerRail'
 import { layerUses, loadLayerUsers, type UsePlace } from './layer-uses'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
@@ -554,43 +554,43 @@ function KeymapScreen(props: Props & { layer: Layer }) {
       />
 
       {/* The keyboard's own area carries the padding, so a drag can start at the panel's very edge. */}
-      <main className="panel main !gap-0 !p-0">
-        <div className="px-7 pt-[26px]">
-          <ScreenHead
-            title={layerLabel}
-            editor={
-              renaming && (
-                <TextField
-                  key={layer.id}
-                  label="Layer name"
-                  value={layer.name}
-                  placeholder="Unnamed"
-                  disabled={busy}
-                  autoFocus
-                  hint={`${layer.name === '' ? `Shown as ${layerLabel} until named. ` : ''}Enter to apply. A name cannot be cleared once set.`}
-                  check={tooLongFor(keyboard.keymap.maxLayerNameLength - 1)}
-                  onCancel={endRenaming}
-                  onCommit={(typed) => {
-                    const name = cleanName(typed)
-                    if (name !== '') void store.setLayerName(layer.id, name)
-                    endRenaming()
-                  }}
-                />
-              )
-            }
-            action={
-              <span className="hstack">
-                <button type="button" className="btn sm ghost" onClick={onExport}>
-                  Export image
-                </button>
-                <button type="button" className="btn sm ghost" onClick={startRenaming}>
-                  Rename this layer <Kbd>F2</Kbd>
-                </button>
-              </span>
-            }
-          >
-            Click a key and press the one you want, or drag across several to change them together.
-          </ScreenHead>
+      <Main
+        className="!gap-0 !p-0"
+        headClassName="px-7 pt-[26px]"
+        title={layerLabel}
+        help="Click a key and press the one you want, or drag across several to change them together."
+        editor={
+          renaming && (
+            <TextField
+              key={layer.id}
+              label="Layer name"
+              value={layer.name}
+              placeholder="Unnamed"
+              disabled={busy}
+              autoFocus
+              hint={`${layer.name === '' ? `Shown as ${layerLabel} until named. ` : ''}Enter to apply. A name cannot be cleared once set.`}
+              check={tooLongFor(keyboard.keymap.maxLayerNameLength - 1)}
+              onCancel={endRenaming}
+              onCommit={(typed) => {
+                const name = cleanName(typed)
+                if (name !== '') void store.setLayerName(layer.id, name)
+                endRenaming()
+              }}
+            />
+          )
+        }
+        action={
+          <span className="hstack">
+            <button type="button" className="btn sm ghost" onClick={onExport}>
+              Export image
+            </button>
+            <button type="button" className="btn sm ghost" onClick={startRenaming}>
+              Rename this layer <Kbd>F2</Kbd>
+            </button>
+          </span>
+        }
+      >
+        <div className="px-7">
           {!renaming && deletingLayer && deletingLayer.id !== layer.id && (
             <p className="help mt-0.5">
               {deletingUses.uses.length > 0 ? `Deleting ${deletingLayer.label} waits on ${deletingUses.uses.length === 1 ? '1 use' : `${deletingUses.uses.length} uses`}.` : `Nothing uses ${deletingLayer.label} now.`}{' '}
@@ -765,7 +765,7 @@ function KeymapScreen(props: Props & { layer: Layer }) {
             </div>
           )}
         </KeyboardView>
-      </main>
+      </Main>
 
       {pick && (pick.key === null || !pickedBinding) && (
         <Inspector

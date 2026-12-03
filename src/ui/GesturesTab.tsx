@@ -21,7 +21,7 @@ import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, layerLabels } from './context'
 import { GestureShape } from './GestureShape'
 import { GestureIcon, LiveViewIcon, RecognitionIcon, RecordIcon } from './icons'
-import { Body, EmptyNote, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Switch, UndoToast } from './kit'
+import { Body, EmptyNote, Inspector, LayerPicker, Main, NumberField, Rail, RailGroup, RailItem, type Removed, Section, Switch, UndoToast } from './kit'
 import { walkItems } from './walk'
 import { humanize } from './text'
 import { useDeviceData } from './use-device-data'
@@ -221,8 +221,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
       </Rail>
 
       {view === 'set' && (
-        <main className="panel main">
-          <ScreenHead title={setName}>Draw on the trackball while this set applies to run one of its gestures.</ScreenHead>
+        <Main title={setName} help="Draw on the trackball while this set applies to run one of its gestures.">
 
           <Section title="When it applies" className="max-w-[760px]">
             <LayerPicker
@@ -284,12 +283,11 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
               {gestures.length === 0 && <li className="help">This set has no gestures yet.</li>}
             </ul>
           </Section>
-        </main>
+        </Main>
       )}
 
       {view === 'recognition' && (
-        <main className="panel main">
-          <ScreenHead title="Recognition">How the keyboard reads a movement as a gesture. These apply to every set. Applies at once. Save keeps it after a restart.</ScreenHead>
+        <Main title="Recognition" help="How the keyboard reads a movement as a gesture. These apply to every set. Applies at once. Save keeps it after a restart.">
           <section aria-label="Recognition" className="stack max-w-[760px] gap-5">
             <div className="two gap-x-6 gap-y-5">
               <NumberField
@@ -343,12 +341,11 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
               <span className="help">When off, every gesture waits for the pause.</span>
             </div>
           </section>
-        </main>
+        </Main>
       )}
 
       {view === 'live' && (
-        <main className="panel main">
-          <ScreenHead title="Live view">Watch the strokes as the keyboard reads them, to see why a gesture does or does not run.</ScreenHead>
+        <Main title="Live view" help="Watch the strokes as the keyboard reads them, to see why a gesture does or does not run.">
           <section aria-label="Live view" className="stack max-w-[760px] gap-5">
             <Switch label="Show what the keyboard recognizes" checked={live} disabled={busy} onChange={toggleLive} />
             {live && (
@@ -371,7 +368,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
               </div>
             )}
           </section>
-        </main>
+        </Main>
       )}
 
       {view === 'set' &&

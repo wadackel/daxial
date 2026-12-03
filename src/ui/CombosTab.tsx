@@ -18,7 +18,7 @@ import { describeContext, type Jump, keyLegends, layerLabels } from './context'
 import { neighborKey } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { ArrowIcon, ClockIcon } from './icons'
-import { Body, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
+import { Body, Inspector, LayerPicker, Main, NumberField, Rail, RailGroup, RailItem, ResetButton, Section, SelectField, Switch, TextField } from './kit'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
 import { cleanName, fitBytes, tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
@@ -289,8 +289,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
 
       {timing ? (
         <>
-          <main className="panel main">
-            <ScreenHead title="Timing">These apply to every combo that does not set its own. Select a combo to give it its own. Applies at once. Save keeps it after a restart.</ScreenHead>
+          <Main title="Timing" help="These apply to every combo that does not set its own. Select a combo to give it its own. Applies at once. Save keeps it after a restart.">
             <div className="stack max-w-[560px] gap-[22px]">
               <TimingPicture ms={settings.timeoutMs} />
               <div className="two">
@@ -325,16 +324,18 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                 <span className="help">When off, the action ends as soon as one of the combo's keys is let go.</span>
               </div>
             </div>
-          </main>
+          </Main>
         </>
       ) : (
         <>
-          <main className="panel main">
-            <ScreenHead title={empty ? 'New combo' : cleanName(combo?.name ?? '') || 'Unnamed'}>
-              {empty
+          <Main
+            title={empty ? 'New combo' : cleanName(combo?.name ?? '') || 'Unnamed'}
+            help={
+              empty
                 ? `Pick ${COMBO_LIMITS.minKeyPositions} to ${COMBO_LIMITS.maxKeyPositions} keys, choose what they do together, then add the combo.`
-                : 'Press these keys together to run the combo. Click a key to add it or take it out.'}
-            </ScreenHead>
+                : 'Press these keys together to run the combo. Click a key to add it or take it out.'
+            }
+          >
             {legendLayer && (
               // The arrows walk the keys as they do on the keymap; here they move the focus only, and Space or Enter takes the key.
               <div
@@ -377,7 +378,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
               </KeyboardView>
               </div>
             )}
-          </main>
+          </Main>
 
           <Inspector
             key={slot}

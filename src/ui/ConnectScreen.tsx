@@ -38,6 +38,7 @@ export function ConnectScreen({ connectors, connecting, error, onConnect }: Prop
   return (
     <div className="connect-scroll">
       <div className="connect-stage">
+        {/* oxlint-disable-next-line daxial/main-from-kit -- a page of its own, with no list or inspector to bring back */}
         <main className="connect-content">
           <svg aria-hidden="true" width="1440" height="900" viewBox="0 0 1440 900" className="connect-bg">
             <circle cx="720" cy="300" r="190" fill={ACCENT} opacity={0.09} />
