@@ -17,6 +17,7 @@ import {
   isValidPattern,
   MAX_STROKES,
 } from '../subsystems/dax-gesture'
+import { useUntilSettled } from './until-settled'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, layerLabels } from './context'
 import { GestureShape } from './GestureShape'
@@ -56,7 +57,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
   const [seen, setSeen] = useState<{ pattern: GestureDirection[]; firedSlot: number | null } | null>(null)
   /** The gesture being redrawn on the trackball, and what has been drawn so far. */
   const [capture, setCapture] = useState<{ index: number; drawn: GestureDirection[] } | null>(null)
-  const [removed, setRemoved] = useState<Removed | null>(null)
+  const [removed, setRemoved] = useUntilSettled<Removed>(revision)
   /** `operation` resolves to whether it wrote anything. */
   const write = (operation: (api: DaxGestureApi, now: GestureConfig | undefined) => Promise<boolean>) => {
     // Whatever changes next may take the slot the removed gesture had: putting it back is off the table.
@@ -409,7 +410,6 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                         if (!done) return
                         setRemoved({
                           message: `Removed the gesture ${arrows(gone.gesture.pattern)}.`,
-                          revision,
                           undo: () => {
                             setProfileIndex(held.profile)
                             setSlotIndex(gone.index)
@@ -522,7 +522,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
             }
           />
         ))}
-      <UndoToast removed={removed} revision={revision} disabled={busy} onDismiss={() => setRemoved(null)} />
+      <UndoToast removed={removed} disabled={busy} onDismiss={() => setRemoved(null)} />
     </Body>
   )
 }

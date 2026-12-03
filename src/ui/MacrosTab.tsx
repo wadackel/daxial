@@ -18,6 +18,7 @@ import {
   packKeyTaps,
   unpackKeyTaps,
 } from '../subsystems/dax-macro'
+import { useUntilSettled } from './until-settled'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
 import { ClockIcon, GripIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
@@ -224,7 +225,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const [selected, setSelected] = useState<number | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
   const [timing, setTiming] = useState(false)
-  const [removed, setRemoved] = useState<Removed | null>(null)
+  const [removed, setRemoved] = useUntilSettled<Removed>(revision)
   const [jumped, setJumped] = useState(0)
   const focusRail = useFocusRailRow()
   if (jump && jump.nonce !== jumped) {
@@ -381,7 +382,6 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
       if (!done) return
       setRemoved({
         message: `Removed step ${index + 1}.`,
-        revision,
         undo: () => {
           setSelected(from)
           setEditing(index)
@@ -681,7 +681,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
           )}
         </>
       )}
-      <UndoToast removed={removed} revision={revision} disabled={busy} onDismiss={() => setRemoved(null)} />
+      <UndoToast removed={removed} disabled={busy} onDismiss={() => setRemoved(null)} />
     </Body>
   )
 }

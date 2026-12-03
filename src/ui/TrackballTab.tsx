@@ -25,6 +25,7 @@ import {
 } from '../subsystems/dax-pointer'
 import { type DaxSettingsApi, DaxSettingsError, DaxSettingsErrorCode } from '../subsystems/dax-settings'
 import { DAX_TRACKBALL_IDENTIFIER, readResolution, resetResolution, writeResolution } from '../subsystems/dax-trackball'
+import { useUntilSettled } from './until-settled'
 import { type Jump, type LayerLabel, layerLabels } from './context'
 import { reveal } from './drawer-focus'
 import { TrackballIcon } from './icons'
@@ -178,9 +179,8 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data: callers } = useDeviceData(store, revision, loadCallers)
   const { data: resolution } = useDeviceData(store, revision, sensorResolution)
   const [view, setView] = useState<View | null>(null)
-  // "On layers" chosen for a mode without a layer writes nothing until one is ticked. A Save or a
-  // Discard, which brings a new revision, ends it, so the control shows what the keyboard holds again.
-  const [choosingLayers, setChoosingLayers] = useState<{ slot: number; revision: number } | null>(null)
+  // "On layers" chosen for a mode without a layer writes nothing until one is ticked.
+  const [choosingLayers, setChoosingLayers] = useUntilSettled<{ slot: number }>(revision)
   const [jumped, setJumped] = useState(0)
   if (jump && jump.nonce !== jumped) {
     setJumped(jump.nonce)
@@ -214,7 +214,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
     setView(next)
     setChoosingLayers(null)
   }
-  const choosing = (slot: number) => choosingLayers?.slot === slot && choosingLayers.revision === revision
+  const choosing = (slot: number) => choosingLayers?.slot === slot
 
   /**
    * Every change, making, renaming and deleting a mode included, stays in RAM until the shared Save.
@@ -287,7 +287,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
   const changeMouseLayer = <K extends MouseLayerSetting>(setting: K, value: MouseLayerSettings[K]) => void run((settings) => writeMouseLayer(settings, setting, value))
   const setCondition = (target: Mode, condition: ModeCondition) => {
     const opensPicker = condition === 'layers' && target.activeLayers === 0
-    setChoosingLayers(opensPicker ? { slot: target.slot, revision } : null)
+    setChoosingLayers(opensPicker ? { slot: target.slot } : null)
     if (opensPicker || condition === conditionOf(target)) return
     if (condition === 'called') return change(target.slot, 'calledOnly', true)
     void run(async (settings, held) => {
