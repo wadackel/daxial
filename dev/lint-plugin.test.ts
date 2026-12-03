@@ -1,13 +1,20 @@
 import { spawnSync } from 'node:child_process'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterAll, describe, expect, it } from 'vitest'
+import plugin from './lint-plugin.ts'
 
 // The rules run in oxlint's JS plugin support, which is not bound by semver: a change there could
 // leave them reporting nothing while `pnpm lint` still passes. Each case is a mistake that shipped.
 const root = mkdtempSync(join(tmpdir(), 'daxial-lint-'))
 afterAll(() => rmSync(root, { recursive: true, force: true }))
+
+// no-empty-on-failure has a RuleTester suite of its own (lint-no-empty-on-failure.test.ts), with the cases a file here could not hold.
+const TESTED_ELSEWHERE = new Set(['no-empty-on-failure'])
+/** Every rule the plugin has, so a rule added there is run here without a list to keep in step. */
+const RULES = Object.keys(plugin.rules).filter((rule) => !TESTED_ELSEWHERE.has(rule))
+const reported = new Set<string>()
 
 const lint = (files: Record<string, string>) => {
   const dir = mkdtempSync(join(root, 'case-'))
@@ -21,18 +28,13 @@ const lint = (files: Record<string, string>) => {
     JSON.stringify({
       plugins: [],
       jsPlugins: [resolve(import.meta.dirname, 'lint-plugin.ts')],
-      rules: {
-        'daxial/enter-takes-the-key-press': 'error',
-        'daxial/input-type-kept-as-typed': 'error',
-        'daxial/field-from-kit': 'error',
-        'daxial/main-from-kit': 'error',
-        'daxial/reset-is-reset-button': 'error',
-        'daxial/save-and-discard-through-workspace': 'error',
-      },
+      rules: Object.fromEntries(RULES.map((rule) => [`daxial/${rule}`, 'error'])),
     }),
   )
   const run = spawnSync(resolve(import.meta.dirname, '../node_modules/.bin/oxlint'), ['-c', config, '--format', 'unix', dir], { encoding: 'utf8' })
-  return [...run.stdout.matchAll(/daxial\(([a-z-]+)\)/g)].map((match) => match[1])
+  const rules = [...run.stdout.matchAll(/daxial\(([a-z-]+)\)/g)].map((match) => match[1]!)
+  for (const rule of rules) reported.add(rule)
+  return rules
 }
 
 // Each case starts oxlint, which loads the plugin anew.
@@ -94,5 +96,25 @@ describe('daxial lint rules', () => {
       '}',
     ].join('\n')
     expect(lint({ 'src/ui/Workspace.tsx': `${through}\n`, 'src/ui/Workspace.test.tsx': 'export const t = (store: any) => store.saveChanges()\n' })).toEqual([])
+  })
+
+  it('refuses a binding spread under another behaviorId, as the switch that turned a mouse button into a Bluetooth action', { timeout: SLOW }, () => {
+    const spread = 'export const next = (value: { behaviorId: number; param1: number; param2: number }, behaviorId: number) => ({ ...value, behaviorId })\n'
+    expect(lint({ 'src/ui/BindingEditor.tsx': spread })).toEqual(['behavior-switched-by-switch-binding'])
+    expect(lint({ 'src/ui/BindingEditor.test.tsx': spread })).toEqual([])
+    expect(lint({ 'src/ui/BindingEditor.tsx': 'export const next = (behaviorId: number) => ({ behaviorId, param1: 0, param2: 0 })\n' })).toEqual([])
+  })
+
+  // Runs after the cases above, in file order: a rule none of them made report could go silent unnoticed.
+  it('made every rule of the plugin report in a case above', () => {
+    expect(RULES.filter((rule) => !reported.has(rule))).toEqual([])
+  })
+})
+
+describe('the lint rules as a whole', () => {
+  it('turns every rule of the plugin on in .oxlintrc.json, so none is written and never run', () => {
+    const config = JSON.parse(readFileSync(resolve(import.meta.dirname, '../.oxlintrc.json'), 'utf8')) as { rules: Record<string, unknown>; overrides?: { rules: Record<string, unknown> }[] }
+    const on = new Set([config.rules, ...(config.overrides ?? []).map(({ rules }) => rules)].flatMap((rules) => Object.keys(rules)))
+    expect(Object.keys(plugin.rules).filter((rule) => !on.has(`daxial/${rule}`))).toEqual([])
   })
 })
