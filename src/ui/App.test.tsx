@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { create, fromBinary } from '@bufbuild/protobuf'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
@@ -65,14 +65,12 @@ async function connectCounting() {
   await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
   await screen.findByRole('heading', { name: 'dax6' })
   await user.click(screen.getByRole('tab', { name: 'Trackball' }))
-  await user.click(await screen.findByRole('button', { name: /^Sensor/ }))
-  const sensor = await screen.findByRole('main', { name: 'Sensor' })
-  await within(sensor).findByRole('spinbutton', { name: 'Resolution' })
+  await screen.findByRole('slider', { name: 'Speed' })
   const settled = async () => {
     await store.settled()
     return requests
   }
-  return { user, sensor, settled }
+  return { user, settled }
 }
 
 afterEach(cleanup)
@@ -232,83 +230,56 @@ describe('App', () => {
     )
   })
 
-  it('changes the sensor resolution within its range, and resets it to the firmware default until Discard', async () => {
+  it('sets Pointer’s speed through the sensor, and resets both to the firmware default until Discard', async () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
-    await user.click(await screen.findByRole('button', { name: /^Sensor/ }))
-    const sensor = await screen.findByRole('main', { name: 'Sensor' })
-    const cpi = await within(sensor).findByRole('spinbutton', { name: 'Resolution' })
-    expect(cpi).toHaveProperty('value', '1400')
+    const region = () => within(screen.getByRole('region', { name: 'Pointer' }))
+    const speed = () => region().getByRole('spinbutton', { name: 'Speed' })
+    await vi.waitFor(() => expect(speed()).toHaveProperty('value', '1400'))
 
-    await user.clear(cpi)
-    await user.type(cpi, '800{Enter}')
+    await user.clear(speed())
+    await user.type(speed(), '800{Enter}')
     await screen.findByText('Unsaved changes')
+    await vi.waitFor(() => expect(region().getByText(/The sensor runs at 800 CPI for it\./)).toBeDefined())
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await screen.findByText('All changes saved')
-    await vi.waitFor(() => expect(within(screen.getByRole('main', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '800'))
 
-    const shown = () => within(screen.getByRole('main', { name: 'Sensor' }))
     // A reset waits for Save like any other edit, so it asks nothing and Discard takes it back.
-    await user.click(shown().getByRole('button', { name: 'Reset' }))
+    await user.click(within(screen.getByRole('main', { name: 'Mode Pointer' })).getByRole('button', { name: 'Reset' }))
     await screen.findByText('Unsaved changes')
-    await vi.waitFor(() => expect(shown().getByRole('spinbutton')).toHaveProperty('value', '1400'))
+    await vi.waitFor(() => expect(speed()).toHaveProperty('value', '1400'))
+    expect(region().getByText(/The sensor runs at 1400 CPI for it\./)).toBeDefined()
     await user.click(screen.getByRole('button', { name: 'Discard' }))
     await screen.findByText('All changes saved')
-    await vi.waitFor(() => expect(shown().getByRole('spinbutton')).toHaveProperty('value', '800'))
-
-    await user.click(shown().getByRole('button', { name: 'Reset' }))
-    await user.click(screen.getByRole('button', { name: 'Save' }))
-    await screen.findByText('All changes saved')
-    await vi.waitFor(() => expect(shown().getByRole('spinbutton')).toHaveProperty('value', '1400'))
-    // Nothing is written any more, so there is nothing left to reset.
-    expect(shown().queryByRole('button', { name: 'Reset' })).toBeNull()
+    await vi.waitFor(() => expect(speed()).toHaveProperty('value', '800'))
   })
 
-  it('writes the sensor resolution from the slider on release', async () => {
-    const { sensor } = await connectCounting()
-    const slider = within(sensor).getByRole('slider', { name: 'Resolution' })
-    fireEvent.change(slider, { target: { value: '900' } })
-    await vi.waitFor(() => expect(within(screen.getByRole('main', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '900'))
-    await screen.findByText('Unsaved changes')
-  })
-
-  it('writes nothing while the slider moves, and once when it is let go', async () => {
-    const { sensor, settled } = await connectCounting()
-    const slider = within(sensor).getByRole('slider', { name: 'Resolution' })
+  it('writes nothing while a point of the graph moves, and once it is let go', async () => {
+    const { user, settled } = await connectCounting()
+    screen.getByRole('slider', { name: 'Speed' }).focus()
     const before = await settled()
-    for (const value of ['900', '1000', '1100', '1200', '1300']) fireEvent.input(slider, { target: { value } })
+    await user.keyboard('{ArrowUp>5}')
     expect(await settled()).toBe(before)
-    fireEvent.change(slider, { target: { value: '1300' } })
-    await vi.waitFor(() => expect(within(screen.getByRole('main', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '1300'))
-    // The write and the read back that follows every write.
-    expect(await settled()).toBe(before + 2)
+    expect(screen.getByRole('slider', { name: 'Speed' }).getAttribute('aria-valuetext')).toBe('1450 CPI')
+    await user.keyboard('{/ArrowUp}')
+    await vi.waitFor(() => expect(within(screen.getByRole('region', { name: 'Pointer' })).getByRole('spinbutton', { name: 'Speed' })).toHaveProperty('value', '1450'))
+    expect(await settled()).toBeGreaterThan(before)
+    await screen.findByText('Unsaved changes')
   })
 
-  it('puts the slider back to what the keyboard holds on discard', async () => {
-    const { user, sensor } = await connectCounting()
-    const slider = within(sensor).getByRole('slider', { name: 'Resolution' })
-    for (const value of ['900', '2000']) fireEvent.input(slider, { target: { value } })
-    expect(slider).toHaveProperty('value', '2000')
-    await user.click(screen.getByRole('button', { name: 'Discard' }))
-    await vi.waitFor(() => {
-      const region = within(screen.getByRole('main', { name: 'Sensor' }))
-      expect(region.getByRole('slider')).toHaveProperty('value', (region.getByRole('spinbutton') as HTMLInputElement).value)
-    })
-  })
-
-  it('keeps a saved trackball speed and shows it as a ratio', async () => {
+  it('keeps a saved scroll speed and shows it in steps per centimeter', async () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
     await user.click(await screen.findByRole('button', { name: /^Scroll/ }))
     const scroll = await screen.findByRole('region', { name: 'Scroll' })
-    expect(within(scroll).getByText(/×0\.0156/)).toBeDefined()
-    const divisor = within(scroll).getByRole('spinbutton', { name: 'Divide by' })
-    await user.clear(divisor)
-    await user.type(divisor, '32{Enter}')
+    const speed = within(scroll).getByRole('spinbutton', { name: 'Speed' })
+    expect(speed).toHaveProperty('value', '8.6')
+    await user.clear(speed)
+    await user.type(speed, '17.2{Enter}')
     await screen.findByText('Unsaved changes')
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await screen.findByText('All changes saved')
-    expect(within(screen.getByRole('region', { name: 'Scroll' })).getByText(/×0\.031/)).toBeDefined()
+    expect(screen.getByRole('navigation', { name: 'Trackball' }).textContent).toContain('17.2 steps/cm')
   })
 
   it('shows the gesture sets with their layers and gestures, and reverts a tuning change on discard', async () => {

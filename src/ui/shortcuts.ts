@@ -43,6 +43,7 @@ export const SHORTCUT_GROUPS: { title: string; lines: [string, string[]][] }[] =
       ['One step up or down', ['↑', '↓']],
       ['Ten steps', ['⇧↑', '⇧↓']],
       ['Apply', ['Enter']],
+      ['Move a point on a speed graph', ['↑', '↓']],
     ],
   },
 ]

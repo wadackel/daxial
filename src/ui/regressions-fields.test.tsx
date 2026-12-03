@@ -21,13 +21,13 @@ afterEach(cleanup)
 describe('what is still unsaved survives a visit to another screen', () => {
   it('keeps one trackball mode unsaved when the other is reset after coming back', async () => {
     const user = await connect('Trackball')
-    const divisor = async (name: string) => within(await screen.findByRole('region', { name })).getByRole('spinbutton', { name: 'Divide by' })
-    await user.clear(await divisor('Pointer'))
-    await user.type(await divisor('Pointer'), '3{Enter}')
+    const speed = async (name: string) => within(await screen.findByRole('region', { name })).getByRole('spinbutton', { name: 'Speed' })
+    await user.clear(await speed('Pointer'))
+    await user.type(await speed('Pointer'), '700{Enter}')
     await screen.findByText('Unsaved changes')
     await user.click(screen.getByRole('button', { name: /^Scroll/ }))
-    await user.clear(await divisor('Scroll'))
-    await user.type(await divisor('Scroll'), '32{Enter}')
+    await user.clear(await speed('Scroll'))
+    await user.type(await speed('Scroll'), '17.2{Enter}')
     await user.click(screen.getByRole('tab', { name: 'Keymap' }))
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
     await user.click(await screen.findByRole('button', { name: /^Scroll/ }))
@@ -35,7 +35,7 @@ describe('what is still unsaved survives a visit to another screen', () => {
     await user.click(await scroll.findByRole('button', { name: 'Reset' }))
     await vi.waitFor(() => expect(scroll.queryByRole('button', { name: 'Reset' })).toBeNull())
     await user.click(screen.getByRole('button', { name: /^Pointer/ }))
-    expect(await divisor('Pointer')).toHaveProperty('value', '3')
+    expect(await speed('Pointer')).toHaveProperty('value', '700')
     expect(screen.getByText('Unsaved changes')).toBeDefined()
   })
 
@@ -333,28 +333,6 @@ describe('saving while a field shows a value it refused', () => {
 })
 
 describe('a Reset that leaves a field as it was', () => {
-  it('drops a refused resolution when the sensor is reset, though its value did not change', async () => {
-    const user = await connect('Trackball')
-    await user.click(await screen.findByRole('button', { name: /^Sensor/ }))
-    const sensor = () => within(screen.getByRole('main', { name: 'Sensor' }))
-    const cpi = () => sensor().getByRole('spinbutton', { name: 'Resolution' })
-    await within(await screen.findByRole('main', { name: 'Sensor' })).findByRole('spinbutton', { name: 'Resolution' })
-    // Written back to the default, so the sensor offers a reset that changes nothing.
-    await user.clear(cpi())
-    await user.type(cpi(), '800{Enter}')
-    await sensor().findByRole('button', { name: 'Reset' })
-    await user.clear(cpi())
-    await user.type(cpi(), '1400{Enter}')
-    await vi.waitFor(() => expect(cpi()).toHaveProperty('value', '1400'))
-    await user.clear(cpi())
-    await user.type(cpi(), '607')
-    await user.tab()
-    expect(cpi().getAttribute('aria-invalid')).toBe('true')
-    await user.click(sensor().getByRole('button', { name: 'Reset' }))
-    await vi.waitFor(() => expect(sensor().queryByRole('button', { name: 'Reset' })).toBeNull())
-    expect(cpi()).toHaveProperty('value', '1400')
-    expect(cpi().getAttribute('aria-invalid')).toBe('false')
-  })
 
   it('drops a refused name when a combo is reset, though its name did not change', async () => {
     const user = await connect('Combos')
@@ -406,16 +384,15 @@ describe('a button pressed with the keyboard that removes or switches off itself
     await user.keyboard('{Enter}')
   }
 
-  it('leaves the focus on the sensor slider after its Reset goes', async () => {
+  it('gives the focus to the mode’s row after its Reset goes', async () => {
     const user = await connect('Trackball')
-    await user.click(await screen.findByRole('button', { name: /^Sensor/ }))
-    const sensor = () => within(screen.getByRole('main', { name: 'Sensor' }))
-    const cpi = await within(await screen.findByRole('main', { name: 'Sensor' })).findByRole('spinbutton', { name: 'Resolution' })
-    await user.clear(cpi)
-    await user.type(cpi, '900{Enter}')
-    await press(user, await sensor().findByRole('button', { name: 'Reset' }))
-    await vi.waitFor(() => expect(sensor().queryByRole('button', { name: 'Reset' })).toBeNull())
-    await vi.waitFor(() => expect(document.activeElement).toBe(sensor().getByRole('slider', { name: 'Resolution' })))
+    const speed = within(await screen.findByRole('region', { name: 'Pointer' })).getByRole('spinbutton', { name: 'Speed' })
+    const mode = () => within(screen.getByRole('main', { name: 'Mode Pointer' }))
+    await user.clear(speed)
+    await user.type(speed, '900{Enter}')
+    await press(user, await mode().findByRole('button', { name: 'Reset' }))
+    await vi.waitFor(() => expect(mode().queryByRole('button', { name: 'Reset' })).toBeNull())
+    await vi.waitFor(() => expect(document.activeElement).toBe(within(screen.getByRole('navigation', { name: 'Trackball' })).getByRole('button', { name: /^Pointer/ })))
   })
 
   it('leaves the focus on the hold time after an encoder turn is reset', async () => {

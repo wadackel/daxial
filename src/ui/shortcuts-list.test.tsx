@@ -291,6 +291,19 @@ const CHECKS: Record<string, Record<string, Check>> = {
       expect(await screen.findByText('Unsaved changes')).toBeDefined()
       expect(field.getAttribute('aria-valuenow')).toBe('41')
     },
+    'Move a point on a speed graph': async ({ user, keys: [up, down], press }) => {
+      await user.click(screen.getByRole('tab', { name: 'Trackball' }))
+      const point = () => screen.getByRole('slider', { name: 'Speed' })
+      const field = () => within(screen.getByRole('region', { name: 'Pointer' })).getByRole('spinbutton', { name: 'Speed' })
+      await screen.findByRole('slider', { name: 'Speed' })
+      point().focus()
+      // Written once the key is up.
+      await press(up)
+      await waitFor(() => expect(field()).toHaveProperty('value', '1410'))
+      point().focus()
+      await press(down)
+      await waitFor(() => expect(field()).toHaveProperty('value', '1400'))
+    },
   },
 }
 
