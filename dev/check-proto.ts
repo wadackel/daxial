@@ -1,51 +1,64 @@
-import { execFileSync } from 'node:child_process'
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { defaultBranchHolds, GitHubError, directoriesWithDefinitions, readLocalRecord, readRecord, RECORD, upstreamFile, vendoredDefinitions } from './proto-upstream.ts'
 
-// Compares every vendored file under proto/ with the same file in a firmware workspace (the
-// zmk-config checkout after `west update`), and the commit proto/README.md records with the one
-// checked out there. The files are compared themselves, not only the commits: a table that was not
-// updated, or was updated without the copy, would pass a comparison of commits.
-const [workspace] = process.argv.slice(2)
-if (!workspace) throw new Error('usage: tsx dev/check-proto.ts <firmware workspace>')
-
-/** Where each vendored directory comes from: the upstream checkout in the workspace, and the path in it. */
-const SOURCES = [
-  { vendored: 'zmk-studio', repository: 'modules/msgs/zmk-studio-messages', path: 'proto/zmk' },
-  { vendored: 'modules/dax/combo', repository: 'zmk-dax-modules', path: 'proto/dax/combo' },
-  { vendored: 'modules/dax/system', repository: 'zmk-dax-modules', path: 'proto/dax/system' },
-  { vendored: 'modules/dax/settings', repository: 'zmk-dax-modules', path: 'proto/dax/settings' },
-  { vendored: 'modules/dax/macro', repository: 'zmk-dax-modules', path: 'proto/dax/macro' },
-] as const
-
-// The wire definitions and the nanopb limits. A LICENSE sits at the top of the upstream repository, not next to them.
-const isDefinition = (name: string) => /\.(proto|options|options\.in)$/.test(name)
-
-const readme = readFileSync('proto/README.md', 'utf8')
-const pinnedCommit = (vendored: string) => {
-  const row = readme.split('\n').find((line) => line.startsWith(`| \`${vendored}/\``))
-  return row?.split('|')[3]?.match(/`([0-9a-f]{40})`/)?.[1]
-}
-
+// Compares every vendored definition under proto/ with its upstream at the commit proto/README.md
+// records, and requires that commit to be on the upstream's default branch, so a copy taken from a
+// module change that is not merged yet fails until it is. The files are compared themselves, not
+// only the commits: a record that was not updated, or was updated without the copy, would pass a
+// comparison of commits.
+const record = readRecord(readLocalRecord())
 const problems: string[] = []
-for (const { vendored, repository, path } of SOURCES) {
-  const upstream = join(workspace, repository)
-  if (!existsSync(join(upstream, path))) {
-    problems.push(`${vendored}: ${join(upstream, path)} does not exist`)
-    continue
-  }
-  // Only what was copied is compared: upstream may hold definitions this app does not use.
-  for (const name of readdirSync(join('proto', vendored)).filter(isDefinition)) {
-    const theirs = join(upstream, path, name)
-    if (!existsSync(theirs)) problems.push(`${vendored}/${name}: not in the firmware workspace`)
-    else if (!readFileSync(join('proto', vendored, name)).equals(readFileSync(theirs))) problems.push(`${vendored}/${name}: differs from ${theirs}`)
-  }
-  const checkedOut = execFileSync('git', ['-C', upstream, 'rev-parse', 'HEAD'], { encoding: 'utf8' }).trim()
-  const pinned = pinnedCommit(vendored)
-  console.log(`${vendored}: workspace at ${checkedOut}`)
-  if (pinned !== checkedOut) problems.push(`${vendored}: proto/README.md records ${pinned ?? 'no commit'}, the workspace is at ${checkedOut}`)
+/** The repositories a problem names, to say which to sync from. */
+const toSync = new Set<string>()
+const problem = (repository: string | undefined, text: string) => {
+  problems.push(text)
+  if (repository) toSync.add(repository)
 }
 
-for (const problem of problems) console.log(`DIFFERS ${problem}`)
-console.log(problems.length === 0 ? 'The vendored definitions match the firmware workspace.' : `${problems.length} difference(s). Copy the files again and update proto/README.md.`)
+for (const directory of directoriesWithDefinitions()) {
+  if (!record.some((row) => row.directory === directory)) problem(undefined, `proto/${directory} has no row in ${RECORD}; add one naming its upstream`)
+}
+
+const repositories = [...new Set(record.map((row) => row.repository))]
+for (const repository of repositories) {
+  for (const commit of new Set(record.filter((row) => row.repository === repository).map((row) => row.commit))) {
+    if (!/^[0-9a-f]{40}$/.test(commit)) {
+      problem(repository, `${repository}: ${RECORD} records "${commit}", not a full commit`)
+      continue
+    }
+    const answer = await defaultBranchHolds(repository, commit).catch((error: unknown) => {
+      // A commit GitHub cannot find (mistyped, or on a branch deleted or rewritten since) is a problem to report, not a crash.
+      if (error instanceof GitHubError && (error.status === 404 || error.status === 422)) return undefined
+      throw error
+    })
+    if (!answer) {
+      problem(repository, `${repository}: GitHub has no such repository, or no commit ${commit} in it`)
+      continue
+    }
+    const { branch, status, holds } = answer
+    if (!holds) problem(repository, `${repository}: ${commit} is not on ${branch} (${status}); merge the change there first`)
+  }
+}
+
+for (const { directory, repository, path, commit } of record) {
+  if (!/^[0-9a-f]{40}$/.test(commit)) continue
+  const names = vendoredDefinitions(directory)
+  if (names.length === 0) problem(undefined, `proto/${directory} holds no definitions; remove its row from ${RECORD} or copy them there`)
+  for (const name of names) {
+    const theirs = await upstreamFile(repository, commit, `${path}/${name}`)
+    const ours = `proto/${directory}/${name}`
+    if (!theirs) problem(repository, `${ours}: ${repository} has no ${path}/${name} at ${commit}`)
+    else if (!readFileSync(join('proto', directory, name)).equals(theirs)) problem(repository, `${ours}: differs from ${repository} ${path}/${name} at ${commit}`)
+  }
+  console.log(`proto/${directory}: compared with ${repository} at ${commit}`)
+}
+
+for (const line of problems) console.log(`PROBLEM ${line}`)
+if (problems.length === 0) console.log('The vendored definitions match the upstream commits proto/README.md records.')
+else {
+  console.log(`${problems.length} problem(s).`)
+  if (toSync.size > 0) console.log("Take the copy and its record from one commit on the upstream's default branch:")
+  for (const repository of toSync) console.log(`  pnpm sync:proto ${repository} [commit, default: the branch's head]`)
+}
 process.exitCode = problems.length === 0 ? 0 : 1

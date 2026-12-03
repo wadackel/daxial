@@ -35,6 +35,10 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - name: Vendored protobuf definitions
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: pnpm check:proto
 
   test:
     runs-on: ubuntu-latest

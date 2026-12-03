@@ -15,7 +15,8 @@ Node, pnpm and jactionlint as pinned in `mise.toml`. The rules the code keeps, a
 | `pnpm test:device` | The same contract against the keyboard on USB: the keymap and every feature subsystem, by reading, changing RAM, reading back and discarding |
 | `DAXIAL_FLASH_WRITES=1 pnpm test:device` | Also the steps that write to flash; each restores what it changed |
 | `DAXIAL_REQUIRE_SUBSYSTEMS=<identifiers> pnpm test:device` | Fail, instead of skipping, the steps for a subsystem the keyboard should carry but does not (comma separated, as `pnpm identify` prints them) |
-| `pnpm check:proto <firmware workspace>` | Compare the vendored protobuf definitions with the ones a firmware workspace is built from |
+| `pnpm check:proto` | Compare the vendored protobuf definitions with their upstream at the commits `proto/README.md` records, and check each commit is on the upstream's default branch (CI runs it) |
+| `pnpm sync:proto <upstream> [commit]` | Copy the vendored definitions from an upstream commit (the default branch's head by default) and record it |
 | `pnpm identify` | Print the connected keyboard's name and the custom subsystems its firmware carries |
 | `pnpm snapshot fixtures/<name>.snapshot.json` | Record a connected keyboard's state as the fake keyboard's seed |
 | `pnpm flash <file.uf2>` | Put a new firmware on the keyboard without its bootloader key; `pnpm flash --restart --keyboard <name>` restarts it |
