@@ -11,7 +11,7 @@ import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
 import * as macro from '../gen/dax/macro/macro_pb.js'
 import * as settings from '../gen/dax/settings/settings_pb.js'
 import { DAX_SETTINGS_IDENTIFIER } from '../subsystems/dax-settings'
-import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
+import { DAX_MACRO_IDENTIFIER, type MacroStepInit, packKeyTaps } from '../subsystems/dax-macro'
 import { DAX_POINTER_IDENTIFIER } from '../subsystems/dax-pointer'
 import { defaultFakeSubsystems } from '../subsystems/fakes'
 import { openDemoKeyboard } from '../transport/demo'
@@ -142,13 +142,8 @@ describe('KeyboardStore', () => {
     expect(keyboard().encoders![0].states![2].cw).toEqual({ written: false, unsaved: true })
   })
 
-  /** A macro write as the macros screen sends it: marked as waiting for Save. */
-  const writeMacro = <T,>(store: KeyboardStore, change: (macros: ReturnType<typeof macroApi>) => Promise<T>) =>
-    store.use(async (session) => {
-      const value = await change(macroApi(session))
-      store.markPending(DAX_MACRO_IDENTIFIER)
-      return value
-    })
+  /** A macro write as the macros screen sends it, which the request marks as waiting for Save. */
+  const writeMacro = <T,>(store: KeyboardStore, change: (macros: ReturnType<typeof macroApi>) => Promise<T>) => store.use((session) => change(macroApi(session)))
 
   it('reads the macro names again on discard, so a dropped macro or rename is not offered', async () => {
     const { store, keyboard } = await connected()
@@ -498,25 +493,29 @@ describe('KeyboardStore', () => {
 
   const pendingOf = (store: KeyboardStore) => [...store.getState().pending].map(([key, parts]) => [key, [...parts]])
 
-  it('shows which part of a feature holds edits, until it is taken down or the keyboard is let go', async () => {
+  it('shows a feature with edits once the keyboard took one, until it is taken down or the keyboard is let go', async () => {
     const { store } = await connected()
-    store.markPending('x', 'a')
-    expect(pendingOf(store)).toEqual([['x', ['a']]])
-    store.clearPending('x', 'a')
+    await store.use((session) => macroApi(session).createMacro('kept'))
+    expect(pendingOf(store)).toEqual([[DAX_MACRO_IDENTIFIER, ['']]])
+    store.clearPending(DAX_MACRO_IDENTIFIER)
     expect(pendingOf(store)).toEqual([])
     expect(store.getState().pendingFeatures).toBe(false)
-    store.markPending('x', 'a')
+    await store.use((session) => macroApi(session).createMacro('again'))
     await store.disconnect()
     expect(pendingOf(store)).toEqual([])
   })
 
-  it('takes one part of a feature down and still shows the other', async () => {
+  it('keeps a macro rewrite the keyboard refused partway waiting for Save, as the steps before the refusal went in', async () => {
     const { store } = await connected()
-    store.markPending('x', 'a')
-    store.markPending('x', 'b')
-    store.clearPending('x', 'a')
-    expect(pendingOf(store)).toEqual([['x', ['b']]])
-    expect(store.getState().pendingFeatures).toBe(true)
+    const slot = (await store.use((session) => macroApi(session).createMacro('long')))!
+    await store.saveChanges()
+    expect(pendingOf(store)).toEqual([])
+    // Four steps of 66 bytes are more than the 256 a macro holds: the fourth is refused.
+    const text: MacroStepInit = { step: { case: 'keyTapSequence', value: { packedKeys: packKeyTaps('a'.repeat(64))! } } }
+    await store.use((session) => macroApi(session).rewriteSteps(slot, [text, text, text, text], 0))
+    expect(store.getState().error).toMatch(/too long/i)
+    expect((await store.use((session) => macroApi(session).getMacro(slot)))!.steps).toHaveLength(3)
+    expect(pendingOf(store)).toEqual([[DAX_MACRO_IDENTIFIER, ['']]])
   })
 
   it('clears everything on a requested disconnect', async () => {

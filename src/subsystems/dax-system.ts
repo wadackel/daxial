@@ -1,5 +1,5 @@
 import * as system from '../gen/dax/system/system_pb.js'
-import { type OneofCall, oneofCaller, type SubsystemChannel } from './channel'
+import { leavesNothing, type OneofCall, oneofCaller, type SubsystemChannel } from './channel'
 
 export const DAX_SYSTEM_IDENTIFIER = 'dax_system'
 
@@ -12,7 +12,7 @@ const PREFIX = 'System request failed: '
 export class DaxSystemApi {
   private readonly call: OneofCall<system.Request, system.Response>
   constructor(channel: SubsystemChannel) {
-    this.call = oneofCaller({ channel, subsystem: DAX_SYSTEM_IDENTIFIER, prefix: PREFIX, request: system.RequestSchema, response: system.ResponseSchema })
+    this.call = oneofCaller({ channel, subsystem: DAX_SYSTEM_IDENTIFIER, prefix: PREFIX, request: system.RequestSchema, response: system.ResponseSchema, unsaved: { reboot: leavesNothing } })
   }
 
   /**

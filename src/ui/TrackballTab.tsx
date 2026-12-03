@@ -5,7 +5,6 @@ import type { DeviceSession } from '../device/session'
 import { isModeSlot } from '../keymap/params'
 import {
   conditionOf,
-  DAX_POINTER_IDENTIFIER,
   type Mode,
   type ModeCondition,
   type ModeSetting,
@@ -24,7 +23,7 @@ import {
   writeMouseLayer,
 } from '../subsystems/dax-pointer'
 import { type DaxSettingsApi, DaxSettingsError, DaxSettingsErrorCode } from '../subsystems/dax-settings'
-import { DAX_TRACKBALL_IDENTIFIER, readResolution, resetResolution, writeResolution } from '../subsystems/dax-trackball'
+import { readResolution, resetResolution, writeResolution } from '../subsystems/dax-trackball'
 import { useUntilSettled } from './until-settled'
 import { type Jump, type LayerLabel, layerLabels } from './context'
 import { reveal } from './drawer-focus'
@@ -233,10 +232,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
         if (error instanceof DaxSettingsError && error.code === DaxSettingsErrorCode.INVALID) throw new Error('The keyboard refused that value. Another mode may have the name already.')
         throw error
       } finally {
-        // A change of several writes that failed partway left the first ones in RAM, for Save to keep.
-        if (settings.changed) store.markPending(DAX_POINTER_IDENTIFIER)
         if (sensorClient.api?.changed) {
-          store.markPending(DAX_TRACKBALL_IDENTIFIER)
           // The write reads the modes again; the sensor is another read, which every screen shows.
           forgetReads(session)
           await sensorResolution(session)

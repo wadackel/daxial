@@ -6,7 +6,6 @@ import { bindingPhrase, type DescribeContext } from '../keymap/describe'
 import { type BindingValue, isMacroSlot, normalizeBinding } from '../keymap/params'
 import { HID_PAGE_KEYBOARD, keycodeLabel } from '../keys/keycodes'
 import {
-  DAX_MACRO_IDENTIFIER,
   type DaxMacroApi,
   MACRO_LIMITS,
   type MacroDetail,
@@ -312,9 +311,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
     setRemoved(null)
     return write(async (session) => {
       try {
-        const value = await change(api(session))
-        store.markPending(DAX_MACRO_IDENTIFIER)
-        return value
+        return await change(api(session))
       } catch (error) {
         const reason = refusal(macroErrorCode(error), taken)
         throw reason === null ? error : new Error(reason)

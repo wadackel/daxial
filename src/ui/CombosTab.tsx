@@ -9,7 +9,6 @@ import {
   comboConfigOf,
   ComboSource,
   isEmptyCombo,
-  RUNTIME_COMBO_IDENTIFIER,
   RuntimeComboApi,
   SlowReleaseOverride,
 } from '../subsystems/runtime-combo'
@@ -174,7 +173,6 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   const write = (change: (combos: RuntimeComboApi) => Promise<void>) =>
     writeToKeyboard(async (session) => {
       await change(api(session))
-      store.markPending(RUNTIME_COMBO_IDENTIFIER)
     })
   const reset = () => {
     setLoose(null)
@@ -187,7 +185,6 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
     setLoose(null)
     void writeToKeyboard(async (session) => {
       await api(session).resetCombo(slot)
-      store.markPending(RUNTIME_COMBO_IDENTIFIER)
       return true
     }).then((done) => {
       if (!done) return
@@ -209,7 +206,6 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
       const after = patched(before)
       if (JSON.stringify(after) === JSON.stringify(before)) return
       await api(session).setCombo(slot, after)
-      store.markPending(RUNTIME_COMBO_IDENTIFIER)
     })
   }
   // A Save or a Discard settles what is on the keyboard, and keys held off it go with that.
@@ -402,8 +398,6 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                         void write(async (combos) => {
                           await combos.setCombo(slot, config)
                           added = true
-                          // It is on the keyboard from here on: a name refused next must not leave it uncounted as unsaved.
-                          store.markPending(RUNTIME_COMBO_IDENTIFIER)
                           if (drafted.name) await combos.setComboName(slot, drafted.name)
                         }).then(() => {
                           // A combo the keyboard refused is still a draft to correct.

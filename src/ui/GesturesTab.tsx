@@ -5,7 +5,6 @@ import { bindingPhrase } from '../keymap/describe'
 import { nodeLabel } from '../keymap/names'
 import { type BindingValue, sameBinding } from '../keymap/params'
 import {
-  DAX_GESTURE_IDENTIFIER,
   DaxGestureApi,
   GESTURE_DIRECTIONS,
   type Gesture,
@@ -62,11 +61,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
   const write = (operation: (api: DaxGestureApi, now: GestureConfig | undefined) => Promise<boolean>) => {
     // Whatever changes next may take the slot the removed gesture had: putting it back is off the table.
     setRemoved(null)
-    return writeToKeyboard(async (session, now) => {
-      const wrote = await operation(connect(session), now)
-      if (wrote) store.markPending(DAX_GESTURE_IDENTIFIER)
-      return wrote
-    })
+    return writeToKeyboard((session, now) => operation(connect(session), now))
   }
   const writeSetting = (operation: (api: DaxGestureApi) => Promise<void>) => void write((api) => operation(api).then(() => true))
   /**

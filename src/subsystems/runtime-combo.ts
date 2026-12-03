@@ -1,6 +1,6 @@
 import * as combo from '../gen/dax/combo/combo_pb.js'
 import type { BindingValue } from '../keymap/params'
-import { type OneofCall, oneofCaller, type SubsystemChannel, SubsystemError } from './channel'
+import { leavesNothing, type OneofCall, oneofCaller, type SubsystemChannel, SubsystemError, type UnsavedBy } from './channel'
 
 export const RUNTIME_COMBO_IDENTIFIER = 'dax_combo'
 
@@ -68,11 +68,36 @@ const byteLength = (text: string) => new TextEncoder().encode(text).length
 
 const isUint = (value: number, max: number) => Number.isInteger(value) && value >= 0 && value <= max
 
+const comboUnsaved = () => RUNTIME_COMBO_IDENTIFIER
+
+/** What each combo request leaves for Save: every change waits for it, a reset and a delete included. */
+export const COMBO_UNSAVED: UnsavedBy<combo.Request> = {
+  getGlobalSettings: leavesNothing,
+  listCombos: leavesNothing,
+  getCombo: leavesNothing,
+  setCombo: comboUnsaved,
+  setComboName: comboUnsaved,
+  deleteCombo: comboUnsaved,
+  resetCombo: comboUnsaved,
+  setTimeoutMs: comboUnsaved,
+  setSlowRelease: comboUnsaved,
+  setRequirePriorIdleMs: comboUnsaved,
+  save: leavesNothing,
+  discard: leavesNothing,
+}
+
 /** Every request writes RAM only, a reset included; `save` persists and `discard` reverts, like the keymap. */
 export class RuntimeComboApi {
   private readonly call: OneofCall<combo.Request, combo.Response>
   constructor(channel: SubsystemChannel) {
-    this.call = oneofCaller({ channel, subsystem: RUNTIME_COMBO_IDENTIFIER, prefix: PREFIX, request: combo.RequestSchema, response: combo.ResponseSchema })
+    this.call = oneofCaller({
+      channel,
+      subsystem: RUNTIME_COMBO_IDENTIFIER,
+      prefix: PREFIX,
+      request: combo.RequestSchema,
+      response: combo.ResponseSchema,
+      unsaved: COMBO_UNSAVED,
+    })
   }
 
   async getGlobalSettings(): Promise<ComboGlobalSettings> {

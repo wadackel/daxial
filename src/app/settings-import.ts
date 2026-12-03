@@ -408,8 +408,6 @@ export class ImportWriteError extends Error {
 }
 
 export interface ImportResult {
-  /** Subsystems written to, which a Save must store. */
-  written: Set<string>
   /** Labels of the layers that keep a name the file does not give them: the firmware cannot clear one. */
   keptNames: string[]
 }
@@ -433,7 +431,6 @@ const sameCombo = (combo: Combo | null, name: string, config: ComboConfig) =>
  * they play are in their slots. Throws an `ImportWriteError` at the first refusal.
  */
 export async function applyImport(session: DeviceSession, plan: ImportPlan, held: HeldSettings): Promise<ImportResult> {
-  const written = new Set<string>()
   const write = async (what: string, request: () => Promise<unknown>) => {
     try {
       await request()
@@ -484,22 +481,20 @@ export async function applyImport(session: DeviceSession, plan: ImportPlan, held
     .filter((layer) => keptIds.includes(layer.id))
     .map((layer) => layer.label)
 
-  if (plan.macros && held.macros) await applyMacros(new DaxMacroApi(session.subsystem(DAX_MACRO_IDENTIFIER)!), plan.macros, held.macros, write, () => written.add(DAX_MACRO_IDENTIFIER))
+  if (plan.macros && held.macros) await applyMacros(new DaxMacroApi(session.subsystem(DAX_MACRO_IDENTIFIER)!), plan.macros, held.macros, write)
 
   const settingsChannel = session.subsystem(DAX_SETTINGS_IDENTIFIER)
   if (settingsChannel) {
     const api = new DaxSettingsApi(settingsChannel)
     for (const { owner, key, slot } of plan.settings.resets) {
       await write(`Resetting ${owner} ${settingKey(key, slot)}`, () => api.reset(owner, key, slot))
-      written.add(owner)
     }
     for (const { owner, key, slot, bytes } of plan.settings.writes) {
       await write(`Writing ${owner} ${settingKey(key, slot)}`, () => api.write(owner, key, slot, bytes))
-      written.add(owner)
     }
   }
 
-  if (plan.combos && held.combos) await applyCombos(new RuntimeComboApi(session.subsystem(RUNTIME_COMBO_IDENTIFIER)!), plan.combos, held.combos, write, () => written.add(RUNTIME_COMBO_IDENTIFIER))
+  if (plan.combos && held.combos) await applyCombos(new RuntimeComboApi(session.subsystem(RUNTIME_COMBO_IDENTIFIER)!), plan.combos, held.combos, write)
 
   for (const layer of plan.layers.layers) {
     const held_ = keymap.layers.find((each) => each.id === layer.id)
@@ -509,7 +504,7 @@ export async function applyImport(session: DeviceSession, plan: ImportPlan, held
       await write(`Setting key ${keyPosition} on layer ${layer.name || layer.id}`, () => studio.setLayerBinding({ layerId: layer.id, keyPosition, binding }))
     }
   }
-  return { written, keptNames }
+  return { keptNames }
 }
 
 type Write = (what: string, request: () => Promise<unknown>) => Promise<void>
@@ -518,7 +513,7 @@ type Write = (what: string, request: () => Promise<unknown>) => Promise<void>
  * Macro names are unique on the keyboard at every request, so the macros in the way go first: those
  * made on the keyboard are deleted, and those over a default take a name no macro has.
  */
-async function applyMacros(api: DaxMacroApi, plan: MacroPlan, held: NonNullable<HeldSettings['macros']>, write: Write, wrote: () => void): Promise<void> {
+async function applyMacros(api: DaxMacroApi, plan: MacroPlan, held: NonNullable<HeldSettings['macros']>, write: Write): Promise<void> {
   const { list } = held
   const taken = new Set([...list.macros.map((macro) => macro.name), ...plan.macros.map((macro) => macro.name)])
   let spare = 0
@@ -529,10 +524,7 @@ async function applyMacros(api: DaxMacroApi, plan: MacroPlan, held: NonNullable<
     taken.add(name)
     return name
   }
-  const step = async (what: string, request: () => Promise<unknown>) => {
-    await write(what, request)
-    wrote()
-  }
+  const step = write
   const wanted = new Map(plan.macros.map((macro) => [macro.slot, macro]))
   // Every slot whose name changes steps aside first, a default included: a name another slot still
   // shows is refused, whichever order the slots are renamed in.
@@ -585,11 +577,8 @@ async function applyMacros(api: DaxMacroApi, plan: MacroPlan, held: NonNullable<
   if (held.settings.tapMs !== plan.tapMs) await step('Setting the macro tap time', () => api.setTapMs(plan.tapMs))
 }
 
-async function applyCombos(api: RuntimeComboApi, plan: ComboPlan, held: NonNullable<HeldSettings['combos']>, write: Write, wrote: () => void): Promise<void> {
-  const step = async (what: string, request: () => Promise<unknown>) => {
-    await write(what, request)
-    wrote()
-  }
+async function applyCombos(api: RuntimeComboApi, plan: ComboPlan, held: NonNullable<HeldSettings['combos']>, write: Write): Promise<void> {
+  const step = write
   for (const [slot, combo] of plan.slots.entries()) {
     const now = held.slots[slot] ?? null
     if (!combo) {

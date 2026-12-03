@@ -3,20 +3,23 @@ import { describe, expect, it } from 'vitest'
 import * as combo from '../gen/dax/combo/combo_pb.js'
 import * as macro from '../gen/dax/macro/macro_pb.js'
 import { oneofCaller, type SubsystemChannel, SubsystemError } from './channel'
-import { DaxMacroError } from './dax-macro'
+import { DaxMacroError, MACRO_UNSAVED } from './dax-macro'
+import { COMBO_UNSAVED } from './runtime-combo'
 
 /** A keyboard that records what it was sent and gives the same answer to everything. */
 function answering(payload: Uint8Array) {
   const sent: combo.Request[] = []
+  const marked: string[] = []
   const channel: SubsystemChannel = {
     call: async (request) => {
       sent.push(fromBinary(combo.RequestSchema, request))
       return payload
     },
     onNotification: () => () => undefined,
+    unsaved: (part) => marked.push(part),
   }
-  const call = oneofCaller({ channel, subsystem: 'the_subsystem', prefix: 'It failed: ', request: combo.RequestSchema, response: combo.ResponseSchema })
-  return { sent, call }
+  const call = oneofCaller({ channel, subsystem: 'the_subsystem', prefix: 'It failed: ', request: combo.RequestSchema, response: combo.ResponseSchema, unsaved: COMBO_UNSAVED })
+  return { sent, marked, call }
 }
 
 const encode = (responseType: combo.Response['responseType']) => toBinary(combo.ResponseSchema, create(combo.ResponseSchema, { responseType }))
@@ -28,6 +31,18 @@ describe('oneofCaller', () => {
     expect(sent).toHaveLength(1)
     expect(sent[0].requestType).toMatchObject({ case: 'save', value: {} })
     expect(answer.affectedCount).toBe(2)
+  })
+
+  it('marks what a request the keyboard took leaves for Save, and nothing for a read, a save or a refusal', async () => {
+    const status = encode({ case: 'status', value: create(combo.StatusResponseSchema) })
+    const took = answering(status)
+    await took.call({ case: 'deleteCombo', value: { index: 1 } }, 'status')
+    await took.call({ case: 'save', value: {} }, 'status')
+    expect(took.marked).toEqual(['dax_combo'])
+
+    const refused = answering(encode({ case: 'error', value: create(combo.ErrorResponseSchema, { message: 'No' }) }))
+    await refused.call({ case: 'deleteCombo', value: { index: 1 } }, 'status').catch(() => undefined)
+    expect(refused.marked).toEqual([])
   })
 
   it('does not take an answer of another kind for an empty one', async () => {
@@ -58,6 +73,7 @@ describe('oneofCaller', () => {
       prefix: 'Macro request failed: ',
       request: macro.RequestSchema,
       response: macro.ResponseSchema,
+      unsaved: MACRO_UNSAVED,
       refusal: ({ code, message }) => new DaxMacroError(code, message),
     })
     await expect(call({ case: 'saveMacros', value: {} }, 'status')).rejects.toMatchObject({ name: 'DaxMacroError', code: macro.ErrorCode.EXISTS })

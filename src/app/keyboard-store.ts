@@ -6,7 +6,7 @@ import { layerLabelsOf } from '../keymap/names'
 import { type BindingEdit, type BindingValue, sameBinding } from '../keymap/params'
 import { ClosedError } from '../rpc/client'
 import { ConnectCancelled, type Transport } from '../rpc/transport'
-import { DAX_ENCODER_IDENTIFIER, type EncoderBinding, type EncoderTurn, resetEncoderBinding, writeEncoderBinding } from '../subsystems/dax-encoder'
+import { type EncoderBinding, type EncoderTurn, resetEncoderBinding, writeEncoderBinding } from '../subsystems/dax-encoder'
 import { conditionOf } from '../subsystems/dax-pointer'
 import type { DaxSettingsApi } from '../subsystems/dax-settings'
 import type { MacroList } from '../subsystems/dax-macro'
@@ -214,6 +214,10 @@ export class KeyboardStore {
         if (this.session !== opened || !this.state.keyboard) return
         this.patchKeyboard({ unsaved: unsaved || this.namesDiffer(this.state.keyboard.keymap) })
       })
+      // Every subsystem request says what it leaves for Save, so no screen has to remember to.
+      opened.onUnsaved((part) => {
+        if (this.session === opened) this.markPending(part)
+      })
       opened.client.onClose(() => {
         if (this.session !== opened) return
         this.session = null
@@ -390,7 +394,6 @@ export class KeyboardStore {
     const api = encoderSettingsApi(session)
     const encoders = keyboard.encoders ?? []
     if (!api || encoders.length === 0) return layer.id
-    let wrote = false
     for (const encoder of encoders) {
       const target = encoder.layers.find((each) => each.layer === layer.id)
       const from = source && encoder.layers.find((each) => each.layer === source.id)
@@ -403,14 +406,11 @@ export class KeyboardStore {
         if (wanted) {
           if (sameBinding(held, wanted) && held.tapMs === wanted.tapMs) continue
           await writeEncoderBinding(api, turn, encoders.length, wanted)
-          wrote = true
         } else if (encoder.states?.[layer.id]?.[direction].written) {
           await resetEncoderBinding(api, turn, encoders.length)
-          wrote = true
         }
       }
     }
-    if (wrote) this.markPending(DAX_ENCODER_IDENTIFIER)
     return layer.id
   }
 
@@ -459,23 +459,20 @@ export class KeyboardStore {
   }
 
   /**
-   * Call after a RAM-only write to a subsystem; cleared by the next save or discard. `part` names
-   * what was edited when a subsystem can have one piece stored while another still waits.
+   * The session calls it for every subsystem request the keyboard took that waits for Save (`unsaved`
+   * in each client's `oneofCaller`); cleared by the next save or discard. No screen marks its own.
    */
-  markPending(key: string, part = ''): void {
-    this.pendingParts.set(key, (this.pendingParts.get(key) ?? new Set()).add(part))
+  private markPending(key: string): void {
+    this.pendingParts.set(key, (this.pendingParts.get(key) ?? new Set()).add(''))
     this.update(this.pendingState())
   }
 
   /**
-   * Call when RAM-only edits were stored by another route. With `part`, only that piece is settled
-   * and the subsystem stays pending while another piece of it is; without, all of it is settled.
-   * The record lives here, not in a screen, because a screen forgets when its tab is left.
+   * Call when RAM-only edits were stored by another route. The record lives here, not in a screen,
+   * because a screen forgets when its tab is left.
    */
-  clearPending(key: string, part?: string): void {
-    const parts = this.pendingParts.get(key)
-    if (part !== undefined && parts) parts.delete(part)
-    if (part === undefined || !parts || parts.size === 0) this.pendingParts.delete(key)
+  clearPending(key: string): void {
+    this.pendingParts.delete(key)
     this.update(this.pendingState())
   }
 
@@ -560,7 +557,6 @@ export class KeyboardStore {
             .join(' '),
         )
       }
-      for (const identifier of applied.value.written) this.markPending(identifier)
       const read = await settle(session.studio.getKeymap())
       const unread = read.ok ? await this.rereadKept(session) : read.error
       if (read.ok) await this.patchKeymap(session, read.value)
@@ -631,7 +627,6 @@ export class KeyboardStore {
       const unread = await readingBack(
         async () => {
           wrote = await change(api, sensorCount, keyboard)
-          if (wrote) this.markPending(DAX_ENCODER_IDENTIFIER)
         },
         () => this.rereadEncoders(session),
       )
