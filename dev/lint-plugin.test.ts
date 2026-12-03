@@ -25,6 +25,7 @@ const lint = (files: Record<string, string>) => {
         'daxial/enter-takes-the-key-press': 'error',
         'daxial/input-type-kept-as-typed': 'error',
         'daxial/field-from-kit': 'error',
+        'daxial/main-from-kit': 'error',
         'daxial/reset-is-reset-button': 'error',
         'daxial/save-and-discard-through-workspace': 'error',
       },
@@ -62,6 +63,13 @@ describe('daxial lint rules', () => {
     expect(lint({ 'src/ui/CommandPalette.tsx': `export const F = () => ${kept}\n` })).toEqual([])
     expect(lint({ 'src/ui/kit.tsx': 'export const F = () => <input type="text" />\n' })).toEqual([])
     expect(lint({ 'src/ui/Field.test.tsx': 'export const F = () => <input type="text" />\n' })).toEqual([])
+  })
+
+  it("refuses a screen's main area of its own, as the Sensor view that read with no way back to the list", { timeout: SLOW }, () => {
+    const reading = 'export const S = () => (\n  <main className="panel main center">\n    <p className="help">Reading sensor settings…</p>\n  </main>\n)\n'
+    expect(lint({ 'src/ui/SensorSettings.tsx': reading })).toEqual(['main-from-kit'])
+    expect(lint({ 'src/ui/kit.tsx': 'export const Main = () => <main className="panel main" />\n' })).toEqual([])
+    expect(lint({ 'src/ui/Main.test.tsx': 'export const M = () => <main />\n' })).toEqual([])
   })
 
   it('refuses a Reset of its own, as the screens that left a refused value in their fields', { timeout: SLOW }, () => {

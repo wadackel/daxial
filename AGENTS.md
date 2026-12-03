@@ -112,22 +112,25 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
 
 - **Every screen is the same three parts**: a rail on the left (what you choose among), the main
   area (the thing itself) and an inspector on the right (the editor of what is selected). A
-  screen's root is `<Body>` from `src/ui/kit.tsx`. Settings that apply to everything on a screen are
-  an item in the rail, never a form under the list.
+  screen's root is `<Body>` from `src/ui/kit.tsx`, and its main area is `<Main>`, which draws the
+  head row: the title, its help and an action, or with `center` and no title (an empty or a
+  loading state) only the buttons, with the rest centred. `pnpm lint` refuses a raw `<main>`
+  (`dev/lint-plugin.ts`). Settings that apply to everything on a screen are an item in the rail,
+  never a form under the list.
 - **A narrow window lays the side panels over the main area** instead of squeezing it: below
   1100 px the inspector comes in from the right, and below 720 px the rail from the left. Once both are laid over, only one shows: the open rail hides the
   inspector until it closes. Closing one only hides it; what is selected stays selected. The buttons
-  that bring them back are in `ScreenHead`; a main area without one places `PanelToggle` itself, or
-  a narrow window leaves no way to its rail. A field that takes the heading's place, such as a
-  rename, is `ScreenHead`'s `editor`, so the buttons stay. An inspector opens again when its
-  `selection` changes, so pass a string or a number there, never an array or an object built in
-  the render.
+  that bring them back are at the two ends of `Main`'s head row, each there only while its panel
+  is: `Rail` and `Inspector` (one with a title) tell `Body` they are there. A field that takes the
+  heading's place, such as a rename, is `Main`'s `editor`, so the buttons stay. An inspector opens
+  again when its `selection` changes, so pass a string or a number there, never an array or an
+  object built in the render.
 - **A panel laid over the main area is a drawer** (`useDrawer` in `kit.tsx`): the main area under
   it is inert, so it is out of the Tab order and a click there only closes the panel; Escape closes
   it too. Opening moves the focus into it, closing gives the focus back to what had it, and the
   buttons say Show or Hide. The rail's button stays live above the open rail. A screen's own Escape
   waits while a drawer is open: the screen's root carries `data-drawer` then, as the keymap's
-  selection checks. `ScreenHead`'s `editor` closes a drawer so its field can take the focus, and a
+  selection checks. `Main`'s `editor` closes a drawer so its field can take the focus, and a
   dialog that gives the focus back to something a drawer covers gives it to the drawer (`reachable`).
   An element the user must see, such as the field that kept a Save back, asks the drawers with
   `reveal`, which `useDrawer` answers: the drawer that hides it opens, or the one over it closes,
@@ -156,7 +159,7 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   `store.editEncoderBinding`. What the screen showed may be older (a write still queued, a draw on
   the trackball) or another key's. A macro step is still written whole, as shown: its editor
   hands out the whole step rather than an edit.
-- **Use the parts in `src/ui/kit.tsx`** (`Body`, `Rail`, `Inspector`, `ScreenHead`, `Section`,
+- **Use the parts in `src/ui/kit.tsx`** (`Body`, `Rail`, `Main`, `Inspector`, `Section`,
   `NumberField`, `TextField`, `Switch`, `LayerPicker`, `SelectField`, `Segmented`, `Kbd`,
   `EmptyNote`, `ResetButton`) and the classes in the components block of `src/index.css`. One-off
   spacing is a Tailwind utility; a new look is a new class there.

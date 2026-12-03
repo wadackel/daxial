@@ -399,7 +399,9 @@
   .rail-toggle{position:relative}
   .insp-toggle{margin-left:auto}
   .screen-head > .ml-auto + .insp-toggle{margin-left:0}
-  .main.center > .rail-toggle{position:absolute;top:16px;left:16px}
+  /* Without a title the row holds only the buttons, and stays out of the way of what is centred. */
+  .main.center > .screen-head{position:absolute;top:16px;left:16px;right:16px;pointer-events:none}
+  .main.center > .screen-head > *{pointer-events:auto}
   .rail-toggle.on,.insp-toggle.on{background:rgba(91,91,214,.12);color:#5b5bd6}
   .ihead{position:relative}
   .iclose{position:absolute;top:16px;right:16px}
@@ -416,7 +418,7 @@
     .tab:not(.on) .tab-label,.top .discard-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
     .insp{position:absolute;top:0;right:0;bottom:0;z-index:5;width:min(360px,calc(100% - 48px));box-shadow:0 0 0 1px rgba(27,29,39,.06),0 20px 60px rgba(27,29,39,.28)}
     .body:not([data-inspector=open]) > .insp,.insp:has(> .empty){display:none}
-    .body:has(> .insp > .ihead) .insp-toggle{display:inline-flex}
+    .insp-toggle{display:inline-flex}
     .iclose{display:inline-flex}
     .ihead{padding-right:60px}
   }
@@ -436,7 +438,7 @@
   @media (max-width:719px){
     .rail{position:absolute;top:0;left:0;bottom:0;z-index:6;width:min(280px,calc(100% - 48px));box-shadow:0 0 0 1px rgba(27,29,39,.06),0 20px 60px rgba(27,29,39,.28)}
     .body:not([data-rail=open]) > .rail{display:none}
-    .body:has(> .rail) .rail-toggle{display:inline-flex}
+    .rail-toggle{display:inline-flex}
     /* The open rail covers the corner its toggle sits in: the toggle stays above it, so it can close
        the rail again, and the rail's top keeps clear of it. */
     .body[data-rail=open] .rail-toggle{z-index:7}

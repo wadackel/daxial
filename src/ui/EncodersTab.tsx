@@ -9,7 +9,7 @@ import { ENCODER_MAX_TAP_MS, type EncoderBinding, type EncoderTurn } from '../su
 import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
 import { BrightnessIcon, ClockwiseIcon, CounterclockwiseIcon, EncoderIcon, PointerIcon, TrackballIcon, VolumeIcon, WheelIcon } from './icons'
-import { Body, EmptyNote, Inspector, NumberField, ResetButton, ScreenHead } from './kit'
+import { Body, EmptyNote, Inspector, Main, NumberField, ResetButton } from './kit'
 
 interface Props {
   keyboard: ConnectedKeyboard
@@ -55,11 +55,11 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
   if (!keyboard.encoders) {
     return (
       <Body>
-        <main className="panel main center">
+        <Main center>
           <p className="help max-w-[420px] text-center">
             This firmware has no runtime encoder bindings. Build it with the encoder behavior of zmk-dax-modules to edit them here.
           </p>
-        </main>
+        </Main>
       </Body>
     )
   }
@@ -84,8 +84,7 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
 
   return (
     <Body>
-      <main className="panel main">
-        <ScreenHead title="Encoders">What each turn does, layer by layer. Turns that match {layers[0].label} are greyed. Select a turn to change it.</ScreenHead>
+      <Main title="Encoders" help={`What each turn does, layer by layer. Turns that match ${layers[0].label} are greyed. Select a turn to change it.`}>
         <div
           ref={table}
           className="grid grid-cols-[repeat(auto-fit,minmax(min(360px,100%),1fr))] gap-[14px]"
@@ -182,7 +181,7 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
             </section>
           ))}
         </div>
-      </main>
+      </Main>
 
       {selection && current ? (
         <Inspector

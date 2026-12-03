@@ -28,7 +28,7 @@ import { useUntilSettled } from './until-settled'
 import { type Jump, type LayerLabel, layerLabels } from './context'
 import { reveal } from './drawer-focus'
 import { TrackballIcon } from './icons'
-import { Body, EmptyNote, Inspector, LayerPicker, NameForm, NumberField, PanelToggle, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, Segmented, SelectField, Switch, TextField } from './kit'
+import { Body, EmptyNote, Inspector, LayerPicker, Main, NameForm, NumberField, Rail, RailGroup, RailItem, ResetButton, Section, Segmented, SelectField, Switch, TextField } from './kit'
 import { SpeedFields, SpeedGraph } from './ModeSpeed'
 import { baseOf, keepOthers, plan, rangeText, type Sensor, type SpeedTarget, type SpeedValues, type SpeedWrite } from './pointer-speed'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
@@ -192,9 +192,9 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
   if (!data || !('modes' in data)) {
     return (
       <Body>
-        <main className="panel main center">
+        <Main center>
           {data ? <p className="err max-w-[480px] text-center">{data.problem}</p> : <p className="help">Reading trackball settings…</p>}
-        </main>
+        </Main>
       </Body>
     )
   }
@@ -357,8 +357,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
       </Rail>
 
       {current.kind === 'mouse-layer' && (
-        <main className="panel main" aria-label="Mouse layer">
-          <ScreenHead title="Mouse layer">A layer the keyboard switches to while the ball moves, whichever modes are on. {APPLIES}</ScreenHead>
+        <Main title="Mouse layer" label="Mouse layer" help={`A layer the keyboard switches to while the ball moves, whichever modes are on. ${APPLIES}`}>
           <div className="stack max-w-[520px]">
             <Switch label="Switch to a layer while the ball moves" checked={mouseLayer.enabled} disabled={busy} onChange={(value) => changeMouseLayer('enabled', value)} />
             {mouseLayer.enabled && (
@@ -388,25 +387,29 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
               <span className="help">Reset turns the mouse layer off, with the delays the firmware comes with.</span>
             </div>
           )}
-        </main>
+        </Main>
       )}
 
       {current.kind === 'mode' && !mode && (
-        <main className="panel main center">
-          <PanelToggle side="rail" />
+        <Main center>
           <EmptyNote icon={<TrackballIcon size={20} />} title="No modes yet" className="max-w-[420px] text-center">
             <span className="help">A mode changes the ball's speed or direction while a key calls it. Name one under New mode on the left to start.</span>
           </EmptyNote>
-        </main>
+        </Main>
       )}
 
       {mode && (
         <>
-          <main className="panel main" aria-label={`Mode ${mode.name}`}>
-            <ScreenHead title={mode.name}>
-              Roll the ball while you change a value. To call it from a key, a combo, an encoder turn or a gesture, give it Hold Pointer Mode or Toggle Pointer Mode and choose{' '}
-              <strong className="text-fg">{mode.name}</strong>.
-            </ScreenHead>
+          <Main
+            title={mode.name}
+            label={`Mode ${mode.name}`}
+            help={
+              <>
+                Roll the ball while you change a value. To call it from a key, a combo, an encoder turn or a gesture, give it Hold Pointer Mode or Toggle Pointer Mode and choose{' '}
+                <strong className="text-fg">{mode.name}</strong>.
+              </>
+            }
+          >
             <div className="stack">
               {sensor ? (
                 <SpeedGraph mode={mode} modes={data.modes} sensor={sensor} busy={busy} onSet={(speed) => setSpeed(mode, speed)} />
@@ -471,7 +474,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
                 </>
               )}
             </div>
-          </main>
+          </Main>
           <Inspector label={mode.name} title={mode.name} subtitle="Speed, acceleration, direction and when it is on" selection={mode.slot} footer={<span>{APPLIES}</span>}>
             <TextField
               key={mode.slot}

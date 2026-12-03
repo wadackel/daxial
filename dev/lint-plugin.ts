@@ -87,6 +87,25 @@ const fieldFromKit = {
   },
 }
 
+const mainFromKit = {
+  create: (context: RuleContext) => {
+    const file = context.filename.replaceAll('\\', '/')
+    if (!file.includes('/src/ui/') || file.endsWith('/src/ui/kit.tsx') || /\.test\.tsx?$/.test(file)) return {}
+    return {
+      JSXOpeningElement(node: AstNode) {
+        const name = child(node, 'name')
+        if (name?.type !== 'JSXIdentifier' || name.name !== 'main') return
+        context.report({
+          node,
+          message:
+            "A screen's main area is Main from src/ui/kit.tsx: it holds the buttons that bring back the list and the inspector a narrow window " +
+            'lays over the page, so a raw <main> that forgets them, as the Sensor view did while it read, leaves no way back to the list.',
+        })
+      },
+    }
+  },
+}
+
 const resetIsResetButton = {
   create: (context: RuleContext) => ({
     JSXText(node: AstNode) {
@@ -275,6 +294,7 @@ export default {
     'enter-takes-the-key-press': enterTakesTheKeyPress,
     'input-type-kept-as-typed': inputTypeKeptAsTyped,
     'field-from-kit': fieldFromKit,
+    'main-from-kit': mainFromKit,
     'reset-is-reset-button': resetIsResetButton,
     'save-and-discard-through-workspace': saveAndDiscardThroughWorkspace,
     'behavior-switched-by-switch-binding': behaviorSwitchedBySwitchBinding,

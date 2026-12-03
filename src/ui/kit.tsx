@@ -3,11 +3,13 @@ import {
   type ReactNode,
   type Ref,
   type SyntheticEvent,
+  useCallback,
   useContext,
   useEffect,
   useEffectEvent,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -515,6 +517,10 @@ interface Panels {
   inspector: boolean
   setRail: (open: boolean) => void
   setInspector: (open: boolean) => void
+  /** The panels the screen shows now: `Main` offers a panel's button only while the panel is there. */
+  present: Record<Side, boolean>
+  /** `Rail` and `Inspector` say they are there, for as long as they are. */
+  register: (side: Side) => () => void
 }
 
 const PanelsContext = createContext<Panels | null>(null)
@@ -694,7 +700,16 @@ function useDrawer({ close, show }: { close: (side: Side) => void; show: (side: 
 export function Body({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
   const [rail, setRail] = useState(false)
   const [inspector, setInspector] = useState(true)
-  const panels = useMemo(() => ({ rail, inspector, setRail, setInspector }), [rail, inspector])
+  const [counts, setCounts] = useState({ rail: 0, inspector: 0 })
+  // One function for the screen's life: a new one would make every panel register again, and render again.
+  const register = useCallback((side: Side) => {
+    setCounts((now) => ({ ...now, [side]: now[side] + 1 }))
+    return () => setCounts((now) => ({ ...now, [side]: now[side] - 1 }))
+  }, [])
+  const panels = useMemo(
+    () => ({ rail, inspector, setRail, setInspector, present: { rail: counts.rail > 0, inspector: counts.inspector > 0 }, register }),
+    [rail, inspector, counts, register],
+  )
   const { root, outside } = useDrawer({
     close: (side) => (side === 'rail' ? setRail(false) : setInspector(false)),
     // An open rail hides the inspector, so showing the inspector closes the rail.
@@ -725,7 +740,7 @@ export function Body({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDiv
  * stylesheet hides the inspector while a laid-over rail is open, so the two never cover each other;
  * the inspector comes back when the rail closes.
  */
-export function PanelToggle({ side }: { side: 'rail' | 'inspector' }) {
+function PanelToggle({ side }: { side: 'rail' | 'inspector' }) {
   const panels = useContext(PanelsContext)
   const button = useRef<HTMLButtonElement>(null)
   const setRail = panels?.setRail
@@ -765,6 +780,9 @@ export function PanelToggle({ side }: { side: 'rail' | 'inspector' }) {
 /** The list on the left: what the screen lets you choose among. */
 export function Rail(props: { label: string; wide?: boolean; children: ReactNode }) {
   const panels = useContext(PanelsContext)
+  const register = panels?.register
+  // Before the first paint, so the rail's button is there by the time a closing drawer gives it the focus.
+  useLayoutEffect(() => register?.('rail'), [register])
   // A row the arrows walk to is clicked too, and that click must leave a laid-over list open.
   const walking = useRef(false)
   return (
@@ -889,6 +907,10 @@ export function Inspector(props: {
   const panels = useContext(PanelsContext)
   const setInspector = panels?.setInspector
   useEffect(() => setInspector?.(true), [props.selection, setInspector])
+  // An inspector that only asks for a selection is never laid over the page, so it gets no button.
+  const shows = props.title !== undefined
+  const register = panels?.register
+  useLayoutEffect(() => (shows ? register?.('inspector') : undefined), [shows, register])
   return (
     <section aria-label={props.label} className="panel insp">
       {props.title === undefined ? (
@@ -921,13 +943,25 @@ export function Inspector(props: {
   )
 }
 
-/** The main area's heading. */
-export function ScreenHead(props: {
-  title: string
-  children?: ReactNode
+/**
+ * A screen's main area. Its head row starts with the rail's button and ends with the inspector's, each
+ * there only while its panel is, so a narrow window that lays a panel over the page always has the way
+ * back to it. Between them the title, its help and an action; without a title, as in an empty or a
+ * loading state, the row holds only the buttons, and `center` centres the rest in the area.
+ */
+export function Main(props: {
+  title?: string
+  help?: ReactNode
   action?: ReactNode
   /** Drawn in place of the title, its help and the action, such as a field that renames what the title names. */
   editor?: ReactNode
+  /** The area's accessible name. */
+  label?: string
+  center?: boolean
+  className?: string
+  /** For a main area without padding of its own, the head row's. */
+  headClassName?: string
+  children?: ReactNode
 }) {
   const panels = useContext(PanelsContext)
   const setRail = panels?.setRail
@@ -952,22 +986,27 @@ export function ScreenHead(props: {
     return () => cancelAnimationFrame(frame)
   }, [hasEditor, setRail, setInspector])
   return (
-    <div className="screen-head">
-      <PanelToggle side="rail" />
-      {props.editor ? (
-        <div ref={editing} className="head max-w-[320px] basis-0">
-          {props.editor}
-        </div>
-      ) : (
-        <>
-          <div className="head">
-            <h1>{props.title}</h1>
-            {props.children && <p className="help">{props.children}</p>}
+    <main aria-label={props.label} className={`panel main ${props.center ? 'center' : ''} ${props.className ?? ''}`}>
+      <div className={`screen-head ${props.headClassName ?? ''}`}>
+        {panels?.present.rail && <PanelToggle side="rail" />}
+        {props.editor ? (
+          <div ref={editing} className="head max-w-[320px] basis-0">
+            {props.editor}
           </div>
-          {props.action && <div className="ml-auto">{props.action}</div>}
-        </>
-      )}
-      <PanelToggle side="inspector" />
-    </div>
+        ) : (
+          props.title !== undefined && (
+            <>
+              <div className="head">
+                <h1>{props.title}</h1>
+                {props.help && <p className="help">{props.help}</p>}
+              </div>
+              {props.action && <div className="ml-auto">{props.action}</div>}
+            </>
+          )
+        )}
+        {panels?.present.inspector && <PanelToggle side="inspector" />}
+      </div>
+      {props.children}
+    </main>
   )
 }

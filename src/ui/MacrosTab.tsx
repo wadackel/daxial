@@ -21,7 +21,7 @@ import { useUntilSettled } from './until-settled'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
 import { ClockIcon, GripIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
-import { Body, EmptyNote, Inspector, NameForm, NumberField, PanelToggle, Rail, RailGroup, RailItem, type Removed, ResetButton, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
+import { Body, EmptyNote, Inspector, Main, NameForm, NumberField, Rail, RailGroup, RailItem, type Removed, ResetButton, Section, Segmented, TextField, UndoToast } from './kit'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
 import { dropIndex, movedIndex } from './reorder'
 import { walkItems } from './walk'
@@ -272,9 +272,9 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   if (!data) {
     return (
       <Body>
-        <main className="panel main center">
+        <Main center>
           <p className="help">Reading macros…</p>
-        </main>
+        </Main>
       </Body>
     )
   }
@@ -436,8 +436,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
       </Rail>
 
       {timing && (
-        <main className="panel main" aria-label="Timing">
-          <ScreenHead title="Timing">Shared by every macro on this keyboard. Applies at once. Save keeps it after a restart.</ScreenHead>
+        <Main title="Timing" help="Shared by every macro on this keyboard. Applies at once. Save keeps it after a restart." label="Timing">
           <div className="max-w-[240px]">
             <NumberField
               label="Tap time"
@@ -450,28 +449,31 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
               onCommit={(tapMs) => edit((macros) => macros.setTapMs(tapMs))}
             />
           </div>
-        </main>
+        </Main>
       )}
 
       {!timing && !macro && (
-        <main className="panel main center">
-          {/* No ScreenHead here, and a narrow window hides the rail where New macro is. */}
-          <PanelToggle side="rail" />
+        <Main center>
           <EmptyNote icon={<MacroIcon size={20} />} title="No macros yet" className="max-w-[420px] text-center">
             <span className="help">
               A macro is a list of steps, such as key taps, pauses and text, that one key plays back in order. Name one under New macro on the left to start.
             </span>
           </EmptyNote>
-        </main>
+        </Main>
       )}
 
       {macro && (
         <>
-          <main className="panel main" aria-label={`Macro ${macro.summary.name}`}>
-            <ScreenHead title={macro.summary.name}>
-              Runs these steps in order. To use it, give a key, a combo or a gesture the Runtime Macro behavior and choose <strong className="text-fg">{macro.summary.name}</strong>.{' '}
-              <span>{playedBy(macro.slot)}</span>
-            </ScreenHead>
+          <Main
+            title={macro.summary.name}
+            label={`Macro ${macro.summary.name}`}
+            help={
+              <>
+                Runs these steps in order. To use it, give a key, a combo or a gesture the Runtime Macro behavior and choose <strong className="text-fg">{macro.summary.name}</strong>.{' '}
+                <span>{playedBy(macro.slot)}</span>
+              </>
+            }
+          >
 
             <div className="max-w-[680px]">
               <TextField
@@ -639,7 +641,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
                 <span className="help">A macro that comes with the firmware cannot be deleted. Edit its steps instead.</span>
               )}
             </div>
-          </main>
+          </Main>
 
           {step && editing !== null ? (
             <Inspector
