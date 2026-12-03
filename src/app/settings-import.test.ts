@@ -96,6 +96,29 @@ describe('importing settings', () => {
     expect(sameExport(await exported())).toEqual(sameExport(file))
   })
 
+  it('writes every name in the file as a name field would, in NFC and without what shows nothing', async () => {
+    const { store, exported } = await connected(daxs)
+    const file = await exported()
+    // Café with its accent as a second character, a zero-width space and a trailing space.
+    const typed = (name: string) => `${name}e\u0301\u200B `
+    const pointer = file.settings!.find(({ owner }) => owner === 'dax_pointer')!
+    const changed: SettingsFile = {
+      ...file,
+      layers: file.layers.map((layer, index) => (index === 1 ? { ...layer, name: typed('Layer caf') } : layer)),
+      macros: { ...file.macros!, macros: file.macros!.macros.map((macro, index) => (index === 0 ? { ...macro, name: typed('Macro caf') } : macro)) },
+      combos: { ...file.combos!, combos: file.combos!.combos.map((combo, index) => (index === 0 ? { ...combo, name: typed('Combo caf') } : combo)) },
+      settings: file.settings!.map((group) =>
+        group !== pointer ? group : { ...group, settings: group.settings.map((setting) => (setting.key === 'name' && setting.slot === 0 ? { ...setting, written: true, value: typed('Mode caf') } : setting)) },
+      ),
+    }
+    expect(await store.importSettings(changed)).toEqual({ keptNames: [] })
+    const after = await exported()
+    expect(after.layers[1].name).toBe('Layer café')
+    expect(after.macros!.macros[0].name).toBe('Macro café')
+    expect(after.combos!.combos[0].name).toBe('Combo café')
+    expect(after.settings!.find(({ owner }) => owner === 'dax_pointer')!.settings.find((setting) => setting.key === 'name' && setting.slot === 0)!.value).toBe('Mode café')
+  })
+
   it('says the keyboard holds no unsaved changes when it holds none', async () => {
     const { store, exported } = await connected()
     expect(await store.checkImport(await exported())).toEqual({ problems: [], unsaved: false })

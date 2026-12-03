@@ -1,3 +1,4 @@
+import { cleanName } from '../rpc/clean-name'
 import { type DaxSetting, DaxSettingKind, type DaxSettingsApi, decodeBool, decodeInt32, encodeBool, encodeInt32 } from './dax-settings'
 
 /**
@@ -228,7 +229,8 @@ export const writeAcceleration = <K extends AccelerationSetting>(api: DaxSetting
   api.write(DAX_POINTER_IDENTIFIER, ACCELERATION_KEYS[setting], slot, encodeInt32(typeof value === 'number' ? value : ACCELERATION_CURVES.indexOf(value)))
 
 /** Creates a mode in a free slot, or renames one. The keyboard refuses a name another mode shows or the devicetree gives. */
-export const nameMode = (api: DaxSettingsApi, slot: number, name: string) => api.write(DAX_POINTER_IDENTIFIER, POINTER_NAME_KEY, slot, new TextEncoder().encode(name))
+export const nameMode = (api: DaxSettingsApi, slot: number, name: string) =>
+  api.write(DAX_POINTER_IDENTIFIER, POINTER_NAME_KEY, slot, new TextEncoder().encode(cleanName(name)))
 
 /**
  * Forgets what was written to the mode: one the devicetree defines shows its own values again, and

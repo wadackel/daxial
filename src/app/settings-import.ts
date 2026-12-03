@@ -3,6 +3,7 @@ import type { GetBehaviorDetailsResponse } from '../gen/behaviors_pb.js'
 import { MacroStepSchema } from '../gen/dax/macro/macro_pb.js'
 import type { DeviceSession } from '../device/session'
 import { layerLabelsOf } from '../keymap/names'
+import { cleanName } from '../rpc/clean-name'
 import { type BindingValue, sameBinding } from '../keymap/params'
 import { DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, ENCODER_MAX_TAP_MS, encodeEncoderBinding } from '../subsystems/dax-encoder'
 import { DAX_GESTURE_IDENTIFIER, encodeGesture, GESTURE_DIRECTIONS, isValidPattern } from '../subsystems/dax-gesture'
@@ -207,14 +208,16 @@ function planSettings(file: SettingsFile, held: HeldSettings, resolver: Resolver
         problems.push(`This keyboard has the setting ${owner} ${key}, which the file does not have.`)
         continue
       }
-      const bytes = settingBytes(owner, target, setting.value, resolver)
-      if (typeof bytes === 'string') {
-        problems.push(`The file's ${owner} ${key} ${bytes}.`)
+      const read = settingBytes(owner, target, setting.value, resolver)
+      if (typeof read === 'string') {
+        problems.push(`The file's ${owner} ${key} ${read}.`)
         continue
       }
       const at = { owner, key: target.key, slot: target.slot }
       // A name another mode shows is refused, so a mode's name is forgotten before any is written.
       const unique = owner === DAX_POINTER_IDENTIFIER && target.key === POINTER_NAME_KEY
+      // A mode's name is a setting's bytes, which nameMode does not see: it is cleaned here, as every name written is.
+      const bytes = unique ? new TextEncoder().encode(cleanName(new TextDecoder().decode(read))) : read
       if (unique && bytes.length > MODE_NAME_BYTES) {
         problems.push(`The file's ${owner} ${key} is a name longer than ${MODE_NAME_BYTES} bytes.`)
         continue
