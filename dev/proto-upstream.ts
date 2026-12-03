@@ -71,7 +71,7 @@ export class GitHubError extends Error {
 
 const api = async <T>(path: string): Promise<T> => {
   const response = await fetch(`https://api.github.com/${path}`, { headers: { accept: 'application/vnd.github+json', ...authorization } })
-  if (response.headers.get('x-ratelimit-remaining') === '0' && !token)
+  if (!response.ok && !token && response.headers.get('x-ratelimit-remaining') === '0')
     throw new GitHubError(response.status, 'GitHub limits requests without a token. Run it with one: GITHUB_TOKEN=$(gh auth token) pnpm <command>')
   if (!response.ok) throw new GitHubError(response.status, `GitHub answered ${response.status} to ${path}: ${await response.text()}`)
   return (await response.json()) as T
