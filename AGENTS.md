@@ -144,6 +144,9 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   data again after the write, refused or not, so a screen cannot forget to. For a `sharedRead` it
   shows the store's copy, which every other screen shows too. Only a request that
   changes nothing a screen reads, such as turning gesture events on, goes to `store.use` directly.
+- **What a screen holds of its own ends at a Save or a Discard**: a draft, a half-made choice, an
+  undo of a removal. It is `useUntilSettled` (`src/ui/until-settled.ts`), which reads as null once
+  the store's revision moves, so the screen shows what the keyboard holds again.
 - **A write carries the change, not the record the screen showed.** The binding editor hands out
   an edit (`BindingEdit`), and a gesture, a combo, a key or an encoder turn is changed from what the
   keyboard holds when the write runs: the data `write` hands its operation, `store.editKeyBindings`,

@@ -71,17 +71,19 @@ export function ResetButton(props: { className?: string; disabled: boolean; onRe
   )
 }
 
-/** What a removal that is not saved yet leaves behind: one press puts the thing back, without a Discard that drops everything else. */
+/**
+ * What a removal that is not saved yet leaves behind: one press puts the thing back, without a
+ * Discard that drops everything else. A screen holds it with `useUntilSettled`: a Save or a Discard
+ * has settled it.
+ */
 export interface Removed {
   message: string
   undo: () => void
-  /** The store's revision when it was removed. A save or discard since then has settled it. */
-  revision: number
 }
 
 /** Stays until it is used, dismissed, or overtaken by the next change. It never takes the focus. */
-export function UndoToast(props: { removed: Removed | null; revision: number; disabled: boolean; onDismiss: () => void }) {
-  const shown = props.removed && props.removed.revision === props.revision ? props.removed : null
+export function UndoToast(props: { removed: Removed | null; disabled: boolean; onDismiss: () => void }) {
+  const shown = props.removed
   return (
     <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center">
       {shown && (
