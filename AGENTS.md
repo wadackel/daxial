@@ -135,8 +135,9 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
   included) is not a target. `pnpm build && pnpm check:layout`, which CI runs, opens every screen
   at 375 × 800 and 599 × 800 with its list and its inspector laid over, and fails on a page or panel
   that scrolls sideways, content or text cut off at a panel or the window, or a placeholder too long
-  for its box. It also makes a mode with the longest name the keyboard takes, with nowhere to break
-  it, and looks at its screen and at a key that calls it. A screen whose inspector waits for a
+  for its box. It then gives a mode, a macro, a combo and the first layer the longest name each field
+  takes, with nowhere to break it, and looks at every screen again, at a key that calls the mode and
+  plays the macro, and at the commands that list them. A screen whose inspector waits for a
   selection needs one in `SELECT` in `dev/layout-check.ts`. It sees no overlap and no missing button:
   look at those yourself.
 - **A screen changes what it shows through the `write` that `useDeviceData` returns.** It reads the

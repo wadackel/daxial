@@ -410,7 +410,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
               onSelect={() => select(each.slot)}
               detail={`${count(details.get(each.slot)?.steps.length ?? 0, 'step')}${each.unsaved ? ' · not saved yet' : ''}`}
             >
-              <span className="truncate">{each.name}</span>
+              {each.name}
             </RailItem>
           ))}
           <NewMacro

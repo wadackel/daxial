@@ -10,7 +10,6 @@
 import { resolve } from 'node:path'
 import { type Page, chromium } from 'playwright-core'
 import { preview } from 'vite'
-import { MODE_NAME_BYTES } from '../src/subsystems/dax-pointer.ts'
 
 /** The narrowest supported window, and the widest at which the keymap's layer list is laid over. */
 const WIDTHS = [375, 599]
@@ -116,37 +115,114 @@ const SELECT: Record<string, (page: Page) => Promise<void>> = {
   Macros: (page) => page.getByRole('button', { name: /^Step 1:/ }).click(),
 }
 
-/** A mode name as long as the app lets a person type, with nowhere to break it. */
-const LONG_NAME = 'W'.repeat(MODE_NAME_BYTES)
+/**
+ * The longest run of `letter` the field takes, found as a person would: by what the field refuses.
+ * The field asks the keyboard's limit, so this follows whatever the keyboard reports.
+ */
+async function longestName(field: ReturnType<Page['getByRole']>, letter: string) {
+  let [taken, refused] = [1, 257]
+  while (refused - taken > 1) {
+    const length = Math.floor((taken + refused) / 2)
+    await field.fill(letter.repeat(length))
+    if ((await field.getAttribute('aria-invalid')) === 'true') refused = length
+    else taken = length
+  }
+  if (refused > 256) throw new Error(`the field took ${letter.repeat(8)}… at 256 characters, so no limit was found`)
+  await field.fill(letter.repeat(taken))
+  return letter.repeat(taken)
+}
 
-/** Gives the screens a name of that length, as a person may: a mode's own screen, and a key that calls it. */
-async function checkLongName(page: Page, width: number, problems: string[]) {
-  const where = `${width} px, a mode named ${LONG_NAME}`
-  await page.getByRole('tab', { name: 'Trackball' }).click()
-  await page.getByRole('tab', { name: 'Trackball', selected: true }).waitFor()
+async function openTab(page: Page, tab: string) {
+  await page.getByRole('tab', { name: tab }).click()
+  await page.getByRole('tab', { name: tab, selected: true }).waitFor()
+  await page.waitForLoadState('networkidle')
   await closeDrawer(page)
+}
+
+/**
+ * Gives every name a person can give its longest form, with nowhere to break it: a mode, a macro, a
+ * combo and the first layer. Each shows on screens of its own and on others (a key that calls it,
+ * a layer picker, the commands), so every screen is checked again with all of them in place.
+ */
+async function checkLongNames(page: Page, width: number, problems: string[]) {
+  const where = `${width} px, longest names`
+  await openTab(page, 'Trackball')
   await press(page, 'Show the list')
   await page.getByRole('button', { name: '+ New mode', exact: true }).click()
-  await page.getByRole('textbox', { name: 'New mode', exact: true }).fill(LONG_NAME)
+  const mode = await longestName(page.getByRole('textbox', { name: 'New mode', exact: true }), 'W')
   await page.getByRole('button', { name: 'Create', exact: true }).click()
-  await page.getByRole('main', { name: `Mode ${LONG_NAME}` }).waitFor()
-  // The new mode opens its inspector, which shows once the list is closed.
+  await page.getByRole('main', { name: `Mode ${mode}` }).waitFor()
   await closeDrawer(page)
-  await closeDrawer(page)
-  await check(page, `${where}, Trackball`, problems)
-  if (await press(page, 'Show the inspector')) await check(page, `${where}, Trackball, inspector open`, problems)
-  else problems.push(`${where}, Trackball: the inspector did not open`)
   await closeDrawer(page)
 
-  await page.getByRole('tab', { name: 'Keymap' }).click()
-  await page.getByRole('tab', { name: 'Keymap', selected: true }).waitFor()
+  await openTab(page, 'Macros')
+  await press(page, 'Show the list')
+  await page.getByRole('button', { name: '+ New macro', exact: true }).click()
+  const macro = await longestName(page.getByRole('textbox', { name: 'New macro', exact: true }), 'M')
+  await page.getByRole('button', { name: 'Create', exact: true }).click()
+  await page.getByRole('main', { name: `Macro ${macro}` }).waitFor()
   await closeDrawer(page)
+  await closeDrawer(page)
+
+  await openTab(page, 'Combos')
+  if (!(await press(page, 'Show the inspector'))) throw new Error('the combo inspector did not open')
+  const comboName = page.getByRole('region', { name: 'Combo' }).getByRole('textbox', { name: 'Name', exact: true })
+  await longestName(comboName, 'C')
+  await comboName.press('Enter')
+  await closeDrawer(page)
+
+  await openTab(page, 'Keymap')
+  await page.getByRole('button', { name: 'Rename this layer' }).click()
+  const layerName = page.getByRole('textbox', { name: 'Layer name' })
+  const layer = await longestName(layerName, 'L')
+  await layerName.press('Enter')
+  await page.getByRole('heading', { name: layer }).waitFor()
+
   await page.getByRole('button', { name: /^Key 1:/ }).click()
   await page.getByRole('combobox', { name: 'Behavior', exact: true }).selectOption('Hold Pointer Mode')
-  await page.getByRole('combobox', { name: 'Mode', exact: true }).selectOption(LONG_NAME)
-  await page.getByRole('button', { name: `Key 1: ${LONG_NAME}, Hold mode` }).waitFor()
-  await check(page, `${where}, Keymap, key 1 calls it`, problems)
+  await page.getByRole('combobox', { name: 'Mode', exact: true }).selectOption(mode)
+  await page.getByRole('button', { name: `Key 1: ${mode}, Hold mode` }).waitFor()
+  await check(page, `${where}, Keymap, key 1 calls the mode`, problems)
+  await page.getByRole('combobox', { name: 'Behavior', exact: true }).selectOption('Runtime Macro')
+  await page.getByRole('combobox', { name: 'Macro', exact: true }).selectOption(macro)
+  await page.getByRole('button', { name: `Key 1: ${macro}, Macro` }).waitFor()
+  await check(page, `${where}, Keymap, key 1 plays the macro`, problems)
   await closeDrawer(page)
+
+  await checkScreens(page, where, problems)
+  for (const query of [mode.slice(0, 6), macro.slice(0, 6), 'CCCCCC', layer.slice(0, 6)]) {
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('searchbox', { name: 'Search commands' }).fill(query)
+    await check(page, `${where}, commands matching ${query}`, problems)
+    await page.keyboard.press('Escape')
+  }
+}
+
+/** Every screen the app has, with its list and its inspector laid over the main area in turn. */
+async function checkScreens(page: Page, label: string, problems: string[]) {
+  // The screens come from the app, so a new screen is checked without a change here.
+  const tabs = await page.getByRole('tab').evaluateAll((all) => all.map((tab) => tab.getAttribute('aria-label') ?? tab.textContent!.trim()))
+  for (const tab of tabs) {
+    const where = `${label}, ${tab}`
+    await openTab(page, tab)
+    await check(page, where, problems)
+    if (await press(page, 'Show the list')) {
+      await check(page, `${where}, list open`, problems)
+      await closeDrawer(page)
+    }
+    try {
+      if (!(await press(page, 'Show the inspector'))) await SELECT[tab]?.(page)
+    } catch (error) {
+      const lines = (error as Error).message.split('\n')
+      // Playwright names what stood in the way in its log; that line says more than the timeout.
+      const cause = lines.find((line) => line.includes('intercepts pointer events'))?.trim() ?? lines[0]
+      problems.push(`${where}: could not open the inspector: ${cause}`)
+      continue
+    }
+    if ((await drawer(page)) === 'inspector') await check(page, `${where}, inspector open`, problems)
+    else problems.push(`${where}: the inspector did not open; give the screen a selection in SELECT`)
+    await closeDrawer(page)
+  }
 }
 
 async function checkWidth(url: string, width: number, problems: string[]) {
@@ -163,36 +239,12 @@ async function checkWidth(url: string, width: number, problems: string[]) {
     await check(page, `${width} px, connect screen`, problems)
     await page.getByRole('button', { name: 'Open the demo keyboard' }).click()
     await page.getByRole('tab', { name: 'Keymap', selected: true }).waitFor()
-    // The screens come from the app, so a new screen is checked without a change here.
-    const tabs = await page.getByRole('tab').evaluateAll((all) => all.map((tab) => tab.getAttribute('aria-label') ?? tab.textContent!.trim()))
-    for (const tab of tabs) {
-      const where = `${width} px, ${tab}`
-      await page.getByRole('tab', { name: tab }).click()
-      await page.getByRole('tab', { name: tab, selected: true }).waitFor()
-      await page.waitForLoadState('networkidle')
-      await closeDrawer(page)
-      await check(page, where, problems)
-      if (await press(page, 'Show the list')) {
-        await check(page, `${where}, list open`, problems)
-        await closeDrawer(page)
-      }
-      try {
-        if (!(await press(page, 'Show the inspector'))) await SELECT[tab]?.(page)
-      } catch (error) {
-        const lines = (error as Error).message.split('\n')
-        // Playwright names what stood in the way in its log; that line says more than the timeout.
-        const cause = lines.find((line) => line.includes('intercepts pointer events'))?.trim() ?? lines[0]
-        problems.push(`${where}: could not open the inspector: ${cause}`)
-        continue
-      }
-      if ((await drawer(page)) === 'inspector') await check(page, `${where}, inspector open`, problems)
-      else problems.push(`${where}: the inspector did not open; give the screen a selection in SELECT`)
-      await closeDrawer(page)
-    }
+    await checkScreens(page, `${width} px`, problems)
     try {
-      await checkLongName(page, width, problems)
+      await checkLongNames(page, width, problems)
     } catch (error) {
-      problems.push(`${width} px: could not give a mode a long name: ${(error as Error).message.split('\n')[0]}`)
+      const [first, ...log] = (error as Error).message.split('\n')
+      problems.push(`${width} px: could not give the longest names: ${[first, ...log.filter((line) => /waiting for getBy/.test(line))].join(' / ')}`)
     }
     await page.keyboard.press('ControlOrMeta+k')
     await page.getByRole('dialog').waitFor()
