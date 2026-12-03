@@ -10,11 +10,10 @@ import { fromBinary, toBinary } from '@bufbuild/protobuf'
 import { ResponseSchema as MacroResponseSchema } from '../gen/dax/macro/macro_pb.js'
 import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
-import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
 import { createMacro } from './macro-test-helpers'
-import { fake, connect, key, addLongTexts } from './regressions-helpers'
+import { fake, connect, key, addLongTexts, withMacros } from './regressions-helpers'
 
 afterEach(cleanup)
 
@@ -355,8 +354,8 @@ describe('a Reset that leaves a field as it was', () => {
 
   it('drops a refused name when a macro is reset, though its name did not change', async () => {
     const user = userEvent.setup()
-    render(<App store={new KeyboardStore()} connectors={[{ id: 'demo', label: 'Demo', description: 'In memory', open: openDemoKeyboard }]} />)
-    await user.click(screen.getByRole('button', { name: /Demo/ }))
+    render(<App store={new KeyboardStore()} connectors={[withMacros]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard with macros/ }))
     await screen.findByRole('heading', { name: 'dax6' })
     await user.click(screen.getByRole('tab', { name: 'Macros' }))
     await screen.findByRole('main', { name: 'Macro esc_lang2' })

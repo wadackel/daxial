@@ -1,8 +1,9 @@
 # daxial development guide
 
-One web app that edits dax-series ZMK keyboards live over ZMK Studio RPC. The demo keyboard and
-`fixtures/` are a dax6; the keyboard on USB is whichever dax the owner plugged in, and `pnpm identify`
-names it. Firmware, sensor, devicetree and hardware work is about that keyboard and its
+One web app that edits dax-series ZMK keyboards live over ZMK Studio RPC. The demo keyboard is a
+daxs, the keyboard the owner uses and the first to get new firmware; `fixtures/` hold a daxs and a
+dax6 (two encoders), and most tests still play the dax6. The keyboard on USB is whichever dax the
+owner plugged in, and `pnpm identify` names it. Firmware, sensor, devicetree and hardware work is about that keyboard and its
 `wadackel/zmk-config-<name>`, not dax6 by default.
 
 ## Rules that are easy to break
@@ -283,8 +284,11 @@ keyboard name the UF2 is for comes from its file name; `--keyboard` overrides it
 keyboard, and only the half with the Studio port is written. The serial port must be free, as for
 `pnpm test:device`.
 
-After editing the dax6 keymap or firmware, refresh the seed with the dax6 on USB:
-`pnpm snapshot fixtures/dax6.snapshot.json`. It refuses to overwrite a snapshot of another keyboard.
+After editing a keyboard's keymap or firmware, refresh its seed with it on USB:
+`pnpm snapshot fixtures/<name>.snapshot.json`. It refuses to overwrite a snapshot of another keyboard.
+`pnpm test:device` fails while the keyboard on USB declares other settings, macros, combos or layers
+than its snapshot records. A test that needs what a newer firmware declares plays the snapshot that
+records it; nothing in `test/` adds a setting or a layer to a snapshot by hand.
 It records the keymap and what the keyboard's subsystems list: the settings' forms and defaults
 (not what was written to them), every macro and combo with its source, and their limits. A macro or
 combo edited or created on the keyboard is recorded as it is, and the published demo shows it (a

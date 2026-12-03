@@ -3,8 +3,8 @@ import { describe, expect, it } from 'vitest'
 import { MacroDetailSchema } from '../gen/dax/macro/macro_pb.js'
 import { MacroSource } from '../subsystems/dax-macro'
 import type { KeyboardSeed } from '../device/snapshot'
+import daxs from '../../fixtures/daxs.snapshot.json' with { type: 'json' }
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
-import { withReservedLayers } from '../../test/seeds'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { macroApi } from './features'
@@ -19,10 +19,11 @@ const withTwoDefaultMacros = (seed: KeyboardSeed): KeyboardSeed => {
   return { ...seed, macros: { ...seed.macros!, macros: [first, second] } }
 }
 
-async function connected(reserved = 0, change: (seed: KeyboardSeed) => KeyboardSeed = (seed) => seed) {
+/** `from` is dax6 unless a test needs room for a layer, which daxs has. */
+async function connected(from: unknown = snapshot, change: (seed: KeyboardSeed) => KeyboardSeed = (seed) => seed) {
   const store = new KeyboardStore()
-  const seed = change(fromSnapshot(snapshot as DeviceSnapshot))
-  await store.connect(async () => createFakeKeyboard(reserved > 0 ? withReservedLayers(seed, reserved) : seed))
+  const seed = change(fromSnapshot(from as DeviceSnapshot))
+  await store.connect(async () => createFakeKeyboard(seed))
   const keyboard = () => store.getState().keyboard!
   /** The file the keyboard would export now, as text and read back, as a person would load it. */
   const exported = async (): Promise<SettingsFile> => {
@@ -57,7 +58,7 @@ describe('parseSettingsFile', () => {
 
 describe('importing settings', () => {
   it('puts back what the file holds after edits to keys, layers, settings and macros, as unsaved changes Save keeps', async () => {
-    const { store, keyboard, exported, key } = await connected(2)
+    const { store, keyboard, exported, key } = await connected(daxs)
     const file = await exported()
     const transparent = keyboard().behaviors.find((behavior) => behavior.displayName === 'Transparent')!.id
     const original = key(0, 1)
@@ -82,7 +83,7 @@ describe('importing settings', () => {
   })
 
   it('loads macros from the firmware that swapped names, though each name is refused while another macro shows it', async () => {
-    const { store, keyboard, exported } = await connected(0, withTwoDefaultMacros)
+    const { store, keyboard, exported } = await connected(snapshot, withTwoDefaultMacros)
     const [first, second] = keyboard().macros!
     await store.use((session) => macroApi(session).renameMacro(second.slot, 'Third'))
     await store.use((session) => macroApi(session).renameMacro(first.slot, 'Second'))

@@ -25,7 +25,7 @@ import { DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, ENCODER_SENSOR_NAME_KEY, t
 import { DAX_SYSTEM_IDENTIFIER } from '../src/subsystems/dax-system'
 import { type ComboConfig, ComboSource, comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER, SlowReleaseOverride } from '../src/subsystems/runtime-combo'
 import { DAX_MACRO_IDENTIFIER, MACRO_LIMITS, MacroErrorCode, macroErrorCode, MacroSource } from '../src/subsystems/dax-macro'
-import { firmwareDeclarations, moduleForm } from './declarations'
+import { firmwareDeclarations, moduleForm, sharedForms } from './declarations'
 
 /** The snapshots the fake keyboard and the demo are seeded from, one a keyboard. */
 const SNAPSHOTS = Object.values(import.meta.glob<DeviceSnapshot>('../fixtures/*.snapshot.json', { eager: true, import: 'default' }))
@@ -744,17 +744,19 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       const features = await readFeatures(session)
       const own = SNAPSHOTS.find((snapshot) => snapshot.identity.name === session.identity.name)
       if (own) {
-        const refresh = `${session.identity.name} no longer declares what its snapshot records: run pnpm snapshot fixtures/${session.identity.name}.snapshot.json`
-        expect(firmwareDeclarations(features), refresh).toEqual(firmwareDeclarations(fromSnapshot(own)))
+        // Both ways: a firmware that gained a setting or reserved layers leaves the fake behind as well.
+        const refresh = `${session.identity.name} declares other than its snapshot records: run pnpm snapshot fixtures/${session.identity.name}.snapshot.json`
+        const seed = fromSnapshot(own)
+        expect(firmwareDeclarations(features), refresh).toEqual(firmwareDeclarations(seed))
+        expect(layerCount(), refresh).toBe(seed.keymap.layers.length + seed.keymap.availableLayers)
         return
       }
-      // Another keyboard's devicetree fills other slots with other defaults; the dax modules give it the same keys and ranges.
+      // Another keyboard's devicetree fills other slots with other defaults; the dax modules give a key the same form on every keyboard.
       for (const snapshot of SNAPSHOTS) {
         const seed = fromSnapshot(snapshot)
         const recorded = (seed.settings ?? []).filter(({ owner }) => session.subsystemIdentifiers.includes(owner))
-        expect(moduleForm(features.settings ?? [], layerCount()), `the dax settings ${snapshot.identity.name} records`).toEqual(
-          moduleForm(recorded, seed.keymap.layers.length + seed.keymap.availableLayers),
-        )
+        const [held, other] = sharedForms(moduleForm(features.settings ?? [], layerCount())!, moduleForm(recorded, seed.keymap.layers.length + seed.keymap.availableLayers)!)
+        expect(held, `the dax settings ${snapshot.identity.name} records`).toEqual(other)
       }
     })
 

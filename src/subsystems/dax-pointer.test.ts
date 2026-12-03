@@ -3,16 +3,16 @@ import type { SubsystemChannel } from './channel'
 import { ACCELERATION_KEYS, accelerates, DAX_POINTER_IDENTIFIER, listPointerModes, MissingSettingError, nameMode, nameProblem, POINTER_KEYS, resetMode, writeAcceleration, writeMode, writeMouseLayer } from './dax-pointer'
 import { DaxSettingsApi, DaxSettingsError, DaxSettingsErrorCode, DaxSettingKind, encodeBool } from './dax-settings'
 import { createFakeDaxSettings, type FakeSettingsOwner } from './dax-settings-fake'
+import daxs from '../../fixtures/daxs.snapshot.json' with { type: 'json' }
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { settingsOwnersOf } from './fakes'
-import { withAcceleration } from '../../test/seeds'
 
 /** The pointer owner dax6 records: Pointer, Scroll and six free slots, in a keymap of ten layers. */
 const pointerOwner = () => settingsOwnersOf(fromSnapshot(snapshot as DeviceSnapshot)).find(({ owner }) => owner === DAX_POINTER_IDENTIFIER)!
 const FREE_MODE_SLOTS = 6
-/** The same, on a firmware whose modes accelerate. */
-const acceleratingOwner = () => settingsOwnersOf(withAcceleration(fromSnapshot(snapshot as DeviceSnapshot))).find(({ owner }) => owner === DAX_POINTER_IDENTIFIER)!
+/** The pointer owner daxs records, on a firmware whose modes accelerate. */
+const acceleratingOwner = () => settingsOwnersOf(fromSnapshot(daxs as DeviceSnapshot)).find(({ owner }) => owner === DAX_POINTER_IDENTIFIER)!
 
 function connect(owner: FakeSettingsOwner = pointerOwner()) {
   const fake = createFakeDaxSettings([owner])

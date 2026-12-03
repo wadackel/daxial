@@ -35,3 +35,16 @@ export function moduleForm(settings: SettingsOwnerDeclaration[] | null, layerCou
       .toSorted((a, b) => a.key.localeCompare(b.key)),
   }))
 }
+
+type Forms = NonNullable<ReturnType<typeof moduleForm>>
+
+/**
+ * `a` and `b` cut to the owners and keys both declare. A snapshot records the firmware it was taken
+ * from, and firmware of another age adds or lacks a key; a key both have keeps one form.
+ */
+export function sharedForms(a: Forms, b: Forms): [Forms, Forms] {
+  const keysOf = (forms: Forms) => new Map(forms.map(({ owner, settings }) => [owner, new Set(settings.map(({ key }) => key))]))
+  const cut = (forms: Forms, other: Map<string, Set<string>>) =>
+    forms.filter(({ owner }) => other.has(owner)).map(({ owner, settings }) => ({ owner, settings: settings.filter(({ key }) => other.get(owner)!.has(key)) }))
+  return [cut(a, keysOf(b)), cut(b, keysOf(a))]
+}

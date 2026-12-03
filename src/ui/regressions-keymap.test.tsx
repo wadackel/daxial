@@ -5,10 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
-import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
-import { fake, connect, keys, key } from './regressions-helpers'
+import { fake, connect, keys, key, withMacros } from './regressions-helpers'
 
 afterEach(cleanup)
 
@@ -231,8 +230,8 @@ describe('switching behavior in every binding editor', () => {
 
   async function open(editor: string) {
     const user = userEvent.setup()
-    render(<App store={new KeyboardStore()} connectors={[{ id: 'demo', label: 'Demo', description: 'In memory', open: openDemoKeyboard }]} />)
-    await user.click(screen.getByRole('button', { name: /Demo/ }))
+    render(<App store={new KeyboardStore()} connectors={[withMacros]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard with macros/ }))
     await screen.findByRole('heading', { name: 'dax6' })
     await editors[editor](user)
     await screen.findByRole('combobox', { name: 'Behavior' })

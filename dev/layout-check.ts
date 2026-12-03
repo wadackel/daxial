@@ -104,8 +104,8 @@ async function press(page: Page, label: string) {
  * A screen missing here fails the check below with its name, rather than going unchecked.
  */
 const SELECT: Record<string, (page: Page) => Promise<void>> = {
-  Keymap: (page) => page.getByRole('button', { name: /^Key 40:/ }).click(),
-  Encoders: (page) => page.getByRole('button', { name: /^Left encoder, Layer 3, Clockwise:/ }).click(),
+  Keymap: (page) => page.getByRole('button', { name: /^Key 33:/ }).click(),
+  Encoders: (page) => page.getByRole('button', { name: /^Left encoder, Num, Clockwise:/ }).click(),
   Gestures: async (page) => {
     await press(page, 'Show the list')
     await page.getByRole('button', { name: /^Mac\b/ }).click()
