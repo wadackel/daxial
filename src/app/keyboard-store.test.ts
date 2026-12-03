@@ -1,8 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
+import daxs from '../../fixtures/daxs.snapshot.json' with { type: 'json' }
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
-import { withoutMacros, withReservedLayers } from '../../test/seeds'
+import { withoutMacros } from '../../test/seeds'
 import type { BindingValue } from '../keymap/params'
 import { StudioApi } from '../rpc/studio'
 import { ConnectCancelled } from '../rpc/transport'
@@ -49,7 +50,7 @@ describe('KeyboardStore', () => {
   it('says a keyboard that exists only in this page is simulated', async () => {
     const store = new KeyboardStore()
     await store.connect(openDemoKeyboard)
-    expect(store.getState().keyboard).toMatchObject({ identity: { name: 'dax6' }, simulated: true })
+    expect(store.getState().keyboard).toMatchObject({ identity: { name: 'daxs' }, simulated: true })
   })
 
   it('does not call a keyboard simulated unless its transport says so', async () => {
@@ -603,7 +604,7 @@ describe('a shared read a screen adds', () => {
 describe('KeyboardStore layers', () => {
   async function withRoom() {
     const store = new KeyboardStore()
-    await store.connect(async () => createFakeKeyboard(withReservedLayers(seed(), 6)))
+    await store.connect(async () => createFakeKeyboard(withoutMacros(fromSnapshot(daxs as DeviceSnapshot))))
     const keyboard = () => store.getState().keyboard!
     const transparent = keyboard().behaviors.find((behavior) => behavior.displayName === 'Transparent')!.id
     const ids = () => keyboard().keymap.layers.map((layer) => layer.id)
@@ -647,7 +648,7 @@ describe('KeyboardStore layers', () => {
   })
 
   it('duplicates a layer right below it, with its keys and encoder bindings, and not its name', async () => {
-    const { store, ids, layer, turn } = await withRoom()
+    const { store, keyboard, ids, layer, turn } = await withRoom()
     const source = ids()[2]!
     const id = (await store.duplicateLayer(source, 'Copy'))!
     expect(ids().indexOf(id)).toBe(3)
@@ -655,7 +656,7 @@ describe('KeyboardStore layers', () => {
     expect(layer(id).bindings.map(({ behaviorId, param1, param2 }) => [behaviorId, param1, param2])).toEqual(
       layer(source).bindings.map(({ behaviorId, param1, param2 }) => [behaviorId, param1, param2]),
     )
-    for (const sensor of [0, 1]) {
+    for (const sensor of keyboard().encoders!.keys()) {
       expect(turn(sensor, id).cwBinding).toEqual(turn(sensor, source).cwBinding)
       expect(turn(sensor, id).ccwBinding).toEqual(turn(sensor, source).ccwBinding)
     }

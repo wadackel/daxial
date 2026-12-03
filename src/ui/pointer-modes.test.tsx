@@ -2,9 +2,10 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import daxs from '../../fixtures/daxs.snapshot.json' with { type: 'json' }
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
-import { withAcceleration, withoutMacros } from '../../test/seeds'
+import { withoutMacros } from '../../test/seeds'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { ErrorCode, RequestSchema as SettingsRequestSchema, ResponseSchema as SettingsResponseSchema } from '../gen/dax/settings/settings_pb.js'
@@ -409,7 +410,7 @@ describe('pointer modes', () => {
 
   describe('on a firmware with acceleration', () => {
     async function open() {
-      const seed = withAcceleration(withoutMacros(fromSnapshot(snapshot as DeviceSnapshot)))
+      const seed = withoutMacros(fromSnapshot(daxs as DeviceSnapshot))
       const user = userEvent.setup()
       render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(seed) }]} />)
       await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
@@ -426,15 +427,15 @@ describe('pointer modes', () => {
 
     it('sets slow, fast, where it gets fast and the curve, and keeps Scroll’s speed', async () => {
       const { user, region, field, enter, railText } = await open()
-      expect(field('Slow').value).toBe('1400')
-      expect(field('Fast').value).toBe('1400')
-      // accel_speed 5000 counts/s at the sensor's 1400 CPI.
-      expect(field('Fast from').value).toBe('9.1')
+      expect(field('Slow').value).toBe('1800')
+      expect(field('Fast').value).toBe('1800')
+      // accel_speed 5000 counts/s at the sensor's 1800 CPI.
+      expect(field('Fast from').value).toBe('7.1')
 
       await enter('Fast', '2800')
-      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1400–2800 CPI · always on'))
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–2800 CPI · always on'))
       expect(region.getByText(/The sensor runs at 2800 CPI for it\./)).toBeDefined()
-      expect(railText('Scroll')).toBe('Scroll8.6 steps/cm · on Layer 6')
+      expect(railText('Scroll')).toBe('Scroll11.1 steps/cm · on Scroll')
       await enter('Fast from', '12.5')
       await vi.waitFor(() => expect(screen.getByRole('slider', { name: 'Fast speed' }).getAttribute('aria-valuetext')).toBe('2800 CPI from 12.5 cm/s'))
       await user.click(region.getByRole('radio', { name: 'Linear' }))
@@ -447,8 +448,8 @@ describe('pointer modes', () => {
       await user.keyboard('{Escape}')
 
       await user.click(region.getByRole('button', { name: 'No acceleration' }))
-      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1400 CPI · always on'))
-      expect(railText('Scroll')).toBe('Scroll8.6 steps/cm · on Layer 6')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800 CPI · always on'))
+      expect(railText('Scroll')).toBe('Scroll11.1 steps/cm · on Scroll')
       expect((region.getByRole('button', { name: 'No acceleration' }) as HTMLButtonElement).disabled).toBe(true)
     })
 
@@ -457,22 +458,22 @@ describe('pointer modes', () => {
       const fast = screen.getByRole('slider', { name: 'Fast speed' })
       fast.focus()
       await user.keyboard('{Shift>}{ArrowUp}{/Shift}')
-      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1400–1500 CPI · always on'))
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–1900 CPI · always on'))
       await user.keyboard('{ArrowRight}')
-      await vi.waitFor(() => expect(screen.getByRole('slider', { name: 'Fast speed' }).getAttribute('aria-valuetext')).toBe('1500 CPI from 9.6 cm/s'))
+      await vi.waitFor(() => expect(screen.getByRole('slider', { name: 'Fast speed' }).getAttribute('aria-valuetext')).toBe('1900 CPI from 7.6 cm/s'))
       await user.click(screen.getByRole('button', { name: 'Discard' }))
-      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1400 CPI · always on'))
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800 CPI · always on'))
     })
 
     it('resets Pointer with the sensor, and keeps Scroll’s speed', async () => {
       const { user, enter, railText } = await open()
       await enter('Slow', '700')
-      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer700–1400 CPI · always on'))
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer700–1800 CPI · always on'))
       await user.click(screen.getByRole('button', { name: 'Save' }))
       await screen.findByText('All changes saved')
       await user.click(within(screen.getByRole('main', { name: 'Mode Pointer' })).getByRole('button', { name: 'Reset' }))
-      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1400 CPI · always on'))
-      expect(railText('Scroll')).toBe('Scroll8.6 steps/cm · on Layer 6')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800 CPI · always on'))
+      expect(railText('Scroll')).toBe('Scroll11.1 steps/cm · on Scroll')
       await screen.findByText('Unsaved changes')
     })
   })

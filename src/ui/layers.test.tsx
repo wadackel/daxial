@@ -2,8 +2,8 @@
 import { cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
-import { withoutMacros, withReservedLayers } from '../../test/seeds'
+import daxs from '../../fixtures/daxs.snapshot.json' with { type: 'json' }
+import { withoutMacros } from '../../test/seeds'
 import type { Connector } from '../app/connectors'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
@@ -17,7 +17,7 @@ const roomy: Connector = {
   id: 'fake',
   label: 'Fake keyboard',
   description: 'In memory',
-  open: async () => createFakeKeyboard(withReservedLayers(withoutMacros(fromSnapshot(snapshot as DeviceSnapshot)), 6)),
+  open: async () => createFakeKeyboard(withoutMacros(fromSnapshot(daxs as DeviceSnapshot))),
 }
 
 async function connect() {
@@ -25,7 +25,7 @@ async function connect() {
   const store = new KeyboardStore()
   render(<App store={store} connectors={[roomy]} />)
   await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
-  await screen.findByRole('heading', { name: 'dax6' })
+  await screen.findByRole('heading', { name: 'daxs' })
   return { user, store }
 }
 
@@ -65,7 +65,7 @@ describe('layers on the keymap screen', () => {
     await user.click(screen.getByRole('radio', { name: 'Held, keeps its tap' }))
     await user.click(screen.getByRole('button', { name: 'Put it on this key' }))
 
-    const reached = await screen.findByRole('button', { name: /on Layer 0$/ })
+    const reached = await screen.findByRole('button', { name: /on Base$/ })
     expect(reached.closest('p')?.textContent).toMatch(/^Reached from:/)
     const layerTap = store.getState().keyboard!.behaviors.find((behavior) => behavior.displayName === 'Layer-Tap')!.id
     expect(store.getState().keyboard!.keymap.layers[0]!.bindings[0]).toMatchObject({ behaviorId: layerTap, param1: 10 })
@@ -84,25 +84,25 @@ describe('layers on the keymap screen', () => {
     await user.keyboard('{Enter}')
     expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Put it on this key' }))
     await user.keyboard('{Enter}')
-    await screen.findByRole('button', { name: /on Layer 0$/ })
+    await screen.findByRole('button', { name: /on Base$/ })
   })
 
   it('holds a delete back while something leads to the layer, goes there, and comes back', async () => {
     const { user } = await connect()
-    await user.click(rail().getByRole('button', { name: /^Layer 5/ }))
-    await user.click((await menuFor(user, 'Layer 5')).getByRole('menuitem', { name: 'Delete' }))
-    const panel = await screen.findByRole('group', { name: 'Deleting Layer 5' })
+    await user.click(rail().getByRole('button', { name: /^Mouse/ }))
+    await user.click((await menuFor(user, 'Mouse')).getByRole('menuitem', { name: 'Delete' }))
+    const panel = await screen.findByRole('group', { name: 'Deleting Mouse' })
     expect(within(panel).getByText(/can't be deleted yet/)).toBeTruthy()
-    expect(rows()).toContain('Layer 5')
+    expect(rows()).toContain('Mouse')
 
-    await user.click(within(panel).getByRole('button', { name: /on Layer 0$/ }))
-    await screen.findByRole('heading', { level: 1, name: 'Layer 0' })
-    const back = screen.getByRole('button', { name: 'Back to Layer 5' })
-    expect(back.closest('p')?.textContent).toMatch(/^Deleting Layer 5 waits on \d+ uses?\./)
+    await user.click(within(panel).getByRole('button', { name: /on Base$/ }))
+    await screen.findByRole('heading', { level: 1, name: 'Base' })
+    const back = screen.getByRole('button', { name: 'Back to Mouse' })
+    expect(back.closest('p')?.textContent).toMatch(/^Deleting Mouse waits on \d+ uses?\./)
     await user.click(back)
-    await screen.findByRole('group', { name: 'Deleting Layer 5' })
+    await screen.findByRole('group', { name: 'Deleting Mouse' })
     await user.click(screen.getByRole('button', { name: 'Keep it' }))
-    expect(screen.queryByRole('group', { name: 'Deleting Layer 5' })).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Deleting Mouse' })).toBeNull()
   })
 
   it('deletes a layer nothing uses and selects the row that takes its place', async () => {
@@ -119,7 +119,7 @@ describe('layers on the keymap screen', () => {
   it('moves a layer with its menu, keeps the first where it is, and says why an item cannot be used', async () => {
     const { user, store } = await connect()
     const ids = () => store.getState().keyboard!.keymap.layers.map((layer) => layer.id)
-    await user.click((await menuFor(user, 'Layer 3')).getByRole('menuitem', { name: 'Move up' }))
+    await user.click((await menuFor(user, 'Num')).getByRole('menuitem', { name: 'Move up' }))
     await vi.waitFor(() => expect(ids().slice(0, 4)).toEqual([0, 1, 3, 2]))
 
     const first = await menuFor(user, rows()[0]!)
@@ -131,7 +131,7 @@ describe('layers on the keymap screen', () => {
 
   it('renames a layer from its menu while another is shown', async () => {
     const { user } = await connect()
-    await user.click((await menuFor(user, 'Layer 4')).getByRole('menuitem', { name: /Rename/ }))
+    await user.click((await menuFor(user, 'Function')).getByRole('menuitem', { name: /Rename/ }))
     const field = await screen.findByRole('textbox', { name: 'Layer name' })
     await user.clear(field)
     await user.type(field, 'Nav{Enter}')
@@ -141,7 +141,7 @@ describe('layers on the keymap screen', () => {
 
   it('keeps the focus on the moved row\'s menu button, so it can be moved again', async () => {
     const { user, store } = await connect()
-    await user.click((await menuFor(user, 'Layer 2')).getByRole('menuitem', { name: 'Move down' }))
+    await user.click((await menuFor(user, 'Symbol')).getByRole('menuitem', { name: 'Move down' }))
     await vi.waitFor(() => expect(store.getState().keyboard!.keymap.layers.map((layer) => layer.id).slice(0, 4)).toEqual([0, 1, 3, 2]))
     await vi.waitFor(() => expect(document.activeElement?.closest('[data-layer]')?.getAttribute('data-layer')).toBe('2'))
     expect(document.activeElement?.getAttribute('aria-haspopup')).toBe('menu')
@@ -149,11 +149,11 @@ describe('layers on the keymap screen', () => {
 
   it('duplicates a layer right below it, named "<source> copy"', async () => {
     const { user } = await connect()
-    await user.click((await menuFor(user, 'Layer 2')).getByRole('menuitem', { name: 'Duplicate' }))
-    const field = screen.getByRole('textbox', { name: 'Duplicate Layer 2' })
-    expect(field).toHaveProperty('value', 'Layer 2 copy')
+    await user.click((await menuFor(user, 'Symbol')).getByRole('menuitem', { name: 'Duplicate' }))
+    const field = screen.getByRole('textbox', { name: 'Duplicate Symbol' })
+    expect(field).toHaveProperty('value', 'Symbol copy')
     await user.keyboard('{Enter}')
-    await screen.findByRole('heading', { level: 1, name: 'Layer 2 copy' })
-    expect(rows()[3]).toBe('Layer 2 copy')
+    await screen.findByRole('heading', { level: 1, name: 'Symbol copy' })
+    expect(rows()[3]).toBe('Symbol copy')
   })
 })

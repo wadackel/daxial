@@ -13,11 +13,10 @@ import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
 import { RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
 import { createFakeRuntimeCombo } from '../subsystems/runtime-combo-fake'
-import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
 import { createMacro } from './macro-test-helpers'
-import { fake, connect, keys, key } from './regressions-helpers'
+import { fake, connect, keys, key, withMacros } from './regressions-helpers'
 
 afterEach(cleanup)
 
@@ -424,8 +423,8 @@ describe('a macro from the firmware defaults', () => {
 
   async function demoMacros() {
     const user = userEvent.setup()
-    render(<App store={new KeyboardStore()} connectors={[{ id: 'demo', label: 'Demo', description: 'In memory', open: openDemoKeyboard }]} />)
-    await user.click(screen.getByRole('button', { name: /Demo/ }))
+    render(<App store={new KeyboardStore()} connectors={[withMacros]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard with macros/ }))
     await screen.findByRole('heading', { name: 'dax6' })
     await user.click(screen.getByRole('tab', { name: 'Macros' }))
     await screen.findByRole('heading', { name: 'Macros · 1 of 8' })

@@ -1,0 +1,3709 @@
+{
+ "identity": {
+  "name": "daxs",
+  "serialNumber": "0000000000000000"
+ },
+ "layouts": {
+  "activeLayoutIndex": 0,
+  "layouts": [
+   {
+    "name": "Default",
+    "keys": [
+     {
+      "width": 100,
+      "height": 100,
+      "x": 0,
+      "y": 90,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 100,
+      "y": 60,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 200,
+      "y": 0,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 300,
+      "y": 0,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 400,
+      "y": 0,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 930,
+      "y": 0,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 1030,
+      "y": 0,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 1130,
+      "y": 0,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 1230,
+      "y": 60,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 1330,
+      "y": 90,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 0,
+      "y": 190,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 100,
+      "y": 160,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 200,
+      "y": 100,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 300,
+      "y": 100,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 400,
+      "y": 100,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 830,
+      "y": 133,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 930,
+      "y": 100,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 1030,
+      "y": 100,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 1130,
+      "y": 100,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 1230,
+      "y": 160,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 1330,
+      "y": 190,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 0,
+      "y": 290,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 100,
+      "y": 260,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 200,
+      "y": 200,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 300,
+      "y": 200,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 400,
+      "y": 200,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 500,
+      "y": 233,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 830,
+      "y": 233,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 930,
+      "y": 200,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 1030,
+      "y": 200,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 1130,
+      "y": 200,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 1230,
+      "y": 260,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 1330,
+      "y": 290,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 224,
+      "y": 335,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 324,
+      "y": 335,
+      "r": 0,
+      "rx": 0,
+      "ry": 0
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 429,
+      "y": 345,
+      "r": 1000,
+      "rx": 479,
+      "ry": 395
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 530,
+      "y": 372,
+      "r": 2000,
+      "rx": 580,
+      "ry": 422
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 800,
+      "y": 372,
+      "r": -2000,
+      "rx": 850,
+      "ry": 422
+     },
+     {
+      "width": 100,
+      "height": 100,
+      "x": 902,
+      "y": 345,
+      "r": -1000,
+      "rx": 952,
+      "ry": 395
+     }
+    ]
+   }
+  ]
+ },
+ "keymap": {
+  "layers": [
+   {
+    "id": 0,
+    "name": "Base",
+    "bindings": [
+     {
+      "behaviorId": 9,
+      "param1": 458772,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458778,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458760,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458773,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458775,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458780,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458776,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458764,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458770,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458771,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458756,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458774,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458759,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458761,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458762,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458795,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458763,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458765,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458766,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458767,
+      "param2": 0
+     },
+     {
+      "behaviorId": 26,
+      "param1": 5,
+      "param2": 458797
+     },
+     {
+      "behaviorId": 25,
+      "param1": 458977,
+      "param2": 458781
+     },
+     {
+      "behaviorId": 25,
+      "param1": 458978,
+      "param2": 458779
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458758,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458777,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458757,
+      "param2": 0
+     },
+     {
+      "behaviorId": 26,
+      "param1": 7,
+      "param2": 458795
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458794,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458769,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458768,
+      "param2": 0
+     },
+     {
+      "behaviorId": 26,
+      "param1": 6,
+      "param2": 458806
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458807,
+      "param2": 0
+     },
+     {
+      "behaviorId": 29,
+      "param1": 458981,
+      "param2": 458808
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458979,
+      "param2": 0
+     },
+     {
+      "behaviorId": 29,
+      "param1": 458976,
+      "param2": 458897
+     },
+     {
+      "behaviorId": 29,
+      "param1": 458977,
+      "param2": 458796
+     },
+     {
+      "behaviorId": 26,
+      "param1": 4,
+      "param2": 458793
+     },
+     {
+      "behaviorId": 26,
+      "param1": 3,
+      "param2": 458792
+     },
+     {
+      "behaviorId": 28,
+      "param1": 2,
+      "param2": 0
+     }
+    ]
+   },
+   {
+    "id": 1,
+    "name": "Android",
+    "bindings": [
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 117899491,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     }
+    ]
+   },
+   {
+    "id": 2,
+    "name": "Symbol",
+    "bindings": [
+     {
+      "behaviorId": 9,
+      "param1": 34013237,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458805,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013217,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013218,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013219,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013221,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013220,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013222,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013223,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013214,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013215,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013216,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458798,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013230,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013229,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013235,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458799,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458800,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458804,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013240,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013238,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013239,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013233,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458801,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458803,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013231,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013232,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013236,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     }
+    ]
+   },
+   {
+    "id": 3,
+    "name": "Num",
+    "bindings": [
+     {
+      "behaviorId": 9,
+      "param1": 458808,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458788,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458789,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458790,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458797,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013221,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458785,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458786,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458787,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013230,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458794,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013235,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458791,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458782,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458783,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458784,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 34013218,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458807,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     }
+    ]
+   },
+   {
+    "id": 4,
+    "name": "Function",
+    "bindings": [
+     {
+      "behaviorId": 9,
+      "param1": 168230945,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458816,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458817,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458818,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 151453740,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 786658,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 786637,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 786666,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 786665,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 185008161,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458813,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458814,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458815,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 134676524,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458832,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458833,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458834,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458831,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458810,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458811,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458812,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 151453721,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 168230948,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     }
+    ]
+   },
+   {
+    "id": 5,
+    "name": "Mouse",
+    "bindings": [
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 458820,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 2147942421,
+      "param2": 0
+     },
+     {
+      "behaviorId": 6,
+      "param1": 8,
+      "param2": 0
+     },
+     {
+      "behaviorId": 6,
+      "param1": 9,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 268894290,
+      "param2": 0
+     },
+     {
+      "behaviorId": 1,
+      "param1": 1,
+      "param2": 0
+     },
+     {
+      "behaviorId": 1,
+      "param1": 4,
+      "param2": 0
+     },
+     {
+      "behaviorId": 1,
+      "param1": 2,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 268894289,
+      "param2": 0
+     },
+     {
+      "behaviorId": 1,
+      "param1": 8,
+      "param2": 0
+     },
+     {
+      "behaviorId": 1,
+      "param1": 16,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 2147942426,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 2684813359,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 2684813360,
+      "param2": 0
+     }
+    ]
+   },
+   {
+    "id": 6,
+    "name": "Scroll",
+    "bindings": [
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 218562574,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 218562576,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 218562566,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 218562640,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 84344914,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 218562641,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 218562639,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 218562590,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 218562591,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 218562592,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 218562593,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 17236011,
+      "param2": 0
+     },
+     {
+      "behaviorId": 9,
+      "param1": 50790443,
+      "param2": 0
+     }
+    ]
+   },
+   {
+    "id": 7,
+    "name": "Device",
+    "bindings": [
+     {
+      "behaviorId": 20,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 30,
+      "param1": 7,
+      "param2": 0
+     },
+     {
+      "behaviorId": 30,
+      "param1": 7,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 19,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 19,
+      "param1": 4,
+      "param2": 0
+     },
+     {
+      "behaviorId": 20,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 19,
+      "param1": 3,
+      "param2": 0
+     },
+     {
+      "behaviorId": 19,
+      "param1": 3,
+      "param2": 1
+     },
+     {
+      "behaviorId": 19,
+      "param1": 3,
+      "param2": 2
+     },
+     {
+      "behaviorId": 19,
+      "param1": 3,
+      "param2": 3
+     },
+     {
+      "behaviorId": 19,
+      "param1": 3,
+      "param2": 4
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 19,
+      "param1": 2,
+      "param2": 0
+     },
+     {
+      "behaviorId": 19,
+      "param1": 1,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     }
+    ]
+   },
+   {
+    "id": 8,
+    "name": "MacGesture",
+    "bindings": [
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     }
+    ]
+   },
+   {
+    "id": 9,
+    "name": "Gesture",
+    "bindings": [
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     },
+     {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0
+     }
+    ]
+   }
+  ],
+  "availableLayers": 6,
+  "maxLayerNameLength": 20
+ },
+ "behaviors": [
+  {
+   "id": 1,
+   "displayName": "Mouse Key Press",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "MB1",
+       "constant": 1
+      },
+      {
+       "name": "MB2",
+       "constant": 2
+      },
+      {
+       "name": "MB3",
+       "constant": 4
+      },
+      {
+       "name": "MB4",
+       "constant": 8
+      },
+      {
+       "name": "MB5",
+       "constant": 16
+      }
+     ],
+     "param2": []
+    }
+   ]
+  },
+  {
+   "id": 2,
+   "displayName": "mouse_move",
+   "metadata": []
+  },
+  {
+   "id": 3,
+   "displayName": "None",
+   "metadata": []
+  },
+  {
+   "id": 4,
+   "displayName": "Caps Word",
+   "metadata": []
+  },
+  {
+   "id": 33,
+   "displayName": "Hold Pointer Mode",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Mode",
+       "range": {
+        "min": 0,
+        "max": 7
+       }
+      }
+     ],
+     "param2": []
+    }
+   ]
+  },
+  {
+   "id": 34,
+   "displayName": "Toggle Pointer Mode",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Mode",
+       "range": {
+        "min": 0,
+        "max": 7
+       }
+      }
+     ],
+     "param2": []
+    }
+   ]
+  },
+  {
+   "id": 5,
+   "displayName": "Runtime Macro",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Macro",
+       "range": {
+        "min": 0,
+        "max": 7
+       }
+      }
+     ],
+     "param2": []
+    }
+   ]
+  },
+  {
+   "id": 6,
+   "displayName": "Momentary Layer",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Layer",
+       "layerId": {}
+      }
+     ],
+     "param2": []
+    }
+   ]
+  },
+  {
+   "id": 7,
+   "displayName": "Layer-Macro",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Layer",
+       "layerId": {}
+      }
+     ],
+     "param2": [
+      {
+       "name": "Macro",
+       "range": {
+        "min": 0,
+        "max": 7
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 8,
+   "displayName": "External Power",
+   "metadata": []
+  },
+  {
+   "id": 9,
+   "displayName": "Key Press",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Key",
+       "hidUsage": {
+        "keyboardMax": 255,
+        "consumerMax": 4095
+       }
+      }
+     ],
+     "param2": []
+    }
+   ]
+  },
+  {
+   "id": 10,
+   "displayName": "Grave/Escape",
+   "metadata": []
+  },
+  {
+   "id": 11,
+   "displayName": "Key Repeat",
+   "metadata": []
+  },
+  {
+   "id": 12,
+   "displayName": "Key Toggle",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Key",
+       "hidUsage": {
+        "keyboardMax": 255,
+        "consumerMax": 4095
+       }
+      }
+     ],
+     "param2": []
+    }
+   ]
+  },
+  {
+   "id": 13,
+   "displayName": "Output Selection",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Toggle Outputs",
+       "constant": 0
+      },
+      {
+       "name": "USB Output",
+       "constant": 1
+      },
+      {
+       "name": "BLE Output",
+       "constant": 2
+      },
+      {
+       "name": "No Output",
+       "constant": 3
+      }
+     ],
+     "param2": []
+    }
+   ]
+  },
+  {
+   "id": 14,
+   "displayName": "Sticky Key",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Key",
+       "hidUsage": {
+        "keyboardMax": 255,
+        "consumerMax": 4095
+       }
+      }
+     ],
+     "param2": []
+    }
+   ]
+  },
+  {
+   "id": 15,
+   "displayName": "Sticky Layer",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Layer",
+       "layerId": {}
+      }
+     ],
+     "param2": []
+    }
+   ]
+  },
+  {
+   "id": 16,
+   "displayName": "Studio Unlock",
+   "metadata": []
+  },
+  {
+   "id": 17,
+   "displayName": "Reset",
+   "metadata": []
+  },
+  {
+   "id": 18,
+   "displayName": "To Layer",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Layer",
+       "layerId": {}
+      }
+     ],
+     "param2": []
+    }
+   ]
+  },
+  {
+   "id": 19,
+   "displayName": "Bluetooth",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Next Profile",
+       "constant": 1
+      },
+      {
+       "name": "Previous Profile",
+       "constant": 2
+      },
+      {
+       "name": "Clear All Profiles",
+       "constant": 4
+      },
+      {
+       "name": "Clear Selected Profile",
+       "constant": 0
+      }
+     ],
+     "param2": []
+    },
+    {
+     "param1": [
+      {
+       "name": "Select Profile",
+       "constant": 3
+      },
+      {
+       "name": "Disconnect Profile",
+       "constant": 5
+      }
+     ],
+     "param2": [
+      {
+       "name": "Profile",
+       "range": {
+        "min": 0,
+        "max": 5
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 20,
+   "displayName": "Bootloader",
+   "metadata": []
+  },
+  {
+   "id": 32,
+   "displayName": "S / Lang2+Ctrl+S",
+   "metadata": []
+  },
+  {
+   "id": 21,
+   "displayName": "mouse_scroll",
+   "metadata": []
+  },
+  {
+   "id": 22,
+   "displayName": "dax_enc_hscroll",
+   "metadata": []
+  },
+  {
+   "id": 23,
+   "displayName": "dax_enc_scroll",
+   "metadata": []
+  },
+  {
+   "id": 31,
+   "displayName": "Transparent",
+   "metadata": []
+  },
+  {
+   "id": 35,
+   "displayName": "dax_enc_trans",
+   "metadata": []
+  },
+  {
+   "id": 24,
+   "displayName": "dax_enc_vol",
+   "metadata": []
+  },
+  {
+   "id": 25,
+   "displayName": "Home Row Mod",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Key",
+       "hidUsage": {
+        "keyboardMax": 255,
+        "consumerMax": 4095
+       }
+      }
+     ],
+     "param2": [
+      {
+       "name": "Key",
+       "hidUsage": {
+        "keyboardMax": 255,
+        "consumerMax": 4095
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 26,
+   "displayName": "Layer-Tap",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Layer",
+       "layerId": {}
+      }
+     ],
+     "param2": [
+      {
+       "name": "Key",
+       "hidUsage": {
+        "keyboardMax": 255,
+        "consumerMax": 4095
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 27,
+   "displayName": "Kana / Tab",
+   "metadata": []
+  },
+  {
+   "id": 28,
+   "displayName": "Layer-Kana",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Layer",
+       "layerId": {}
+      }
+     ],
+     "param2": []
+    }
+   ]
+  },
+  {
+   "id": 29,
+   "displayName": "Mod-Tap",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Key",
+       "hidUsage": {
+        "keyboardMax": 255,
+        "consumerMax": 4095
+       }
+      }
+     ],
+     "param2": [
+      {
+       "name": "Key",
+       "hidUsage": {
+        "keyboardMax": 255,
+        "consumerMax": 4095
+       }
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": 30,
+   "displayName": "Toggle Layer",
+   "metadata": [
+    {
+     "param1": [
+      {
+       "name": "Layer",
+       "layerId": {}
+      }
+     ],
+     "param2": []
+    }
+   ]
+  }
+ ],
+ "encoders": [
+  {
+   "sensor": {
+    "index": 0,
+    "name": "encoder_left"
+   },
+   "layers": [
+    {
+     "layer": 0,
+     "cwBinding": {
+      "behaviorId": 21,
+      "param1": 120,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 21,
+      "param1": 65416,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 1,
+     "cwBinding": {
+      "behaviorId": 21,
+      "param1": 120,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 21,
+      "param1": 65416,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 2,
+     "cwBinding": {
+      "behaviorId": 21,
+      "param1": 7864320,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 21,
+      "param1": 4287102976,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 3,
+     "cwBinding": {
+      "behaviorId": 9,
+      "param1": 786666,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 9,
+      "param1": 786665,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 4,
+     "cwBinding": {
+      "behaviorId": 9,
+      "param1": 786666,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 9,
+      "param1": 786665,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 5,
+     "cwBinding": {
+      "behaviorId": 21,
+      "param1": 120,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 21,
+      "param1": 65416,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 6,
+     "cwBinding": {
+      "behaviorId": 21,
+      "param1": 120,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 21,
+      "param1": 65416,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 7,
+     "cwBinding": {
+      "behaviorId": 21,
+      "param1": 120,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 21,
+      "param1": 65416,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 8,
+     "cwBinding": {
+      "behaviorId": 21,
+      "param1": 120,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 21,
+      "param1": 65416,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 9,
+     "cwBinding": {
+      "behaviorId": 21,
+      "param1": 120,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 21,
+      "param1": 65416,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 10,
+     "cwBinding": {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 11,
+     "cwBinding": {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 12,
+     "cwBinding": {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 13,
+     "cwBinding": {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 14,
+     "cwBinding": {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0,
+      "tapMs": 20
+     }
+    },
+    {
+     "layer": 15,
+     "cwBinding": {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0,
+      "tapMs": 20
+     },
+     "ccwBinding": {
+      "behaviorId": 31,
+      "param1": 0,
+      "param2": 0,
+      "tapMs": 20
+     }
+    }
+   ]
+  }
+ ],
+ "settings": [
+  {
+   "owner": "dax_trackball",
+   "settings": [
+    {
+     "key": "cpi",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 608,
+     "max": 4826,
+     "defaults": [
+      1800
+     ]
+    }
+   ]
+  },
+  {
+   "owner": "dax_pointer",
+   "settings": [
+    {
+     "key": "mouse_layer",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 15,
+     "defaults": [
+      0
+     ]
+    },
+    {
+     "key": "mouse_layer_after_ms",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 60000,
+     "defaults": [
+      100
+     ]
+    },
+    {
+     "key": "mouse_layer_back_ms",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 60000,
+     "defaults": [
+      500
+     ]
+    },
+    {
+     "key": "mouse_layer_on",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      false
+     ]
+    },
+    {
+     "key": "accel_curve",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 1,
+     "defaults": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "key": "accel_max",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 1,
+     "max": 1000,
+     "defaults": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ]
+    },
+    {
+     "key": "accel_min",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 1,
+     "max": 1000,
+     "defaults": [
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100,
+      100
+     ]
+    },
+    {
+     "key": "accel_speed",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 1000000,
+     "defaults": [
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000,
+      5000
+     ]
+    },
+    {
+     "key": "called_only",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "key": "layers",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 2147483647,
+     "defaults": [
+      0,
+      64,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "key": "name",
+     "kind": "bytes",
+     "readOnly": false,
+     "defaults": [
+      "506f696e746572",
+      "5363726f6c6c",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "key": "rotation",
+     "kind": "int32",
+     "readOnly": false,
+     "min": -360,
+     "max": 360,
+     "defaults": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    {
+     "key": "scale_div",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 1,
+     "max": 32767,
+     "defaults": [
+      1,
+      64,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "key": "scale_mul",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 1,
+     "max": 65535,
+     "defaults": [
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1,
+      1
+     ]
+    },
+    {
+     "key": "x_invert",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "key": "xy_swap",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "key": "xy_to_scroll",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ]
+    },
+    {
+     "key": "y_invert",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+     ]
+    }
+   ]
+  },
+  {
+   "owner": "dax_gesture",
+   "settings": [
+    {
+     "key": "cooldown_ms",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 10000,
+     "defaults": [
+      200
+     ]
+    },
+    {
+     "key": "eager",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      true
+     ]
+    },
+    {
+     "key": "idle_ms",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 10000,
+     "defaults": [
+      150
+     ]
+    },
+    {
+     "key": "partial_ms",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 10000,
+     "defaults": [
+      400
+     ]
+    },
+    {
+     "key": "profile_layers",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 2147483647,
+     "defaults": [
+      512,
+      512,
+      256
+     ]
+    },
+    {
+     "key": "profile_name",
+     "kind": "bytes",
+     "readOnly": true,
+     "defaults": [
+      "616e64726f6964",
+      "62726f777365",
+      "6d6163"
+     ]
+    },
+    {
+     "key": "profile_require",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 0,
+     "max": 2147483647,
+     "defaults": [
+      2,
+      0,
+      0
+     ]
+    },
+    {
+     "key": "profile_suppress",
+     "kind": "bool",
+     "readOnly": false,
+     "defaults": [
+      true,
+      true,
+      true
+     ]
+    },
+    {
+     "key": "gesture",
+     "kind": "bytes",
+     "readOnly": false,
+     "defaults": [
+      "0003000000090024020c0000000000",
+      "010300000009002f00070800000000",
+      "010400000009003000070800000000",
+      "010100000009005200070800000000",
+      "010200000009005100070800000000",
+      "020100000009004400070000000000",
+      "020400000009005200071000000000",
+      "020200000009005100071000000000",
+      "020300000009002c00070800000000",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+     ]
+    },
+    {
+     "key": "stroke_size",
+     "kind": "int32",
+     "readOnly": false,
+     "min": 10,
+     "max": 10000,
+     "defaults": [
+      300
+     ]
+    }
+   ]
+  }
+ ],
+ "macros": {
+  "list": {
+   "maxMacroBytes": 256,
+   "maxNameLength": 24,
+   "slotCount": 8
+  },
+  "settings": {
+   "tapMs": 30,
+   "maxEntries": 8,
+   "keyPressBehaviorId": 9
+  },
+  "macros": [
+   {
+    "slot": 0,
+    "name": "esc_lang2",
+    "steps": [
+     {
+      "keyTapSequence": {
+       "packedKeys": "KQ=="
+      }
+     },
+     {
+      "tap": {
+       "behaviorId": 9,
+       "param1": 458897,
+       "param2": 0
+      }
+     }
+    ],
+    "encodedSize": 10,
+    "source": "MACRO_SOURCE_DEFAULT"
+   },
+   {
+    "slot": 1,
+    "name": "ctrl_s_lang2",
+    "steps": [
+     {
+      "down": {
+       "behaviorId": 9,
+       "param1": 458897,
+       "param2": 0
+      }
+     },
+     {
+      "up": {
+       "behaviorId": 9,
+       "param1": 458897,
+       "param2": 0
+      }
+     },
+     {
+      "down": {
+       "behaviorId": 9,
+       "param1": 17235990,
+       "param2": 0
+      }
+     },
+     {
+      "up": {
+       "behaviorId": 9,
+       "param1": 17235990,
+       "param2": 0
+      }
+     }
+    ],
+    "encodedSize": 27,
+    "source": "MACRO_SOURCE_DEFAULT"
+   }
+  ]
+ },
+ "combos": {
+  "settings": {
+   "timeoutMs": 50,
+   "slowRelease": false,
+   "maxCombo": 8,
+   "requirePriorIdleMs": 0
+  },
+  "combos": [
+   {
+    "index": 0,
+    "name": "to_device",
+    "keyPositions": [
+     0,
+     25
+    ],
+    "behavior": {
+     "behaviorId": 6,
+     "param1": 7,
+     "param2": 0
+    },
+    "layerMask": 3,
+    "enabled": true,
+    "timeoutMs": 0,
+    "requirePriorIdleMs": 0,
+    "slowReleaseOverride": "SLOW_RELEASE_OVERRIDE_INHERIT",
+    "source": "COMBO_SOURCE_DEFAULT"
+   },
+   {
+    "index": 1,
+    "name": "kl_scroll",
+    "keyPositions": [
+     18,
+     19
+    ],
+    "behavior": {
+     "behaviorId": 6,
+     "param1": 6,
+     "param2": 0
+    },
+    "layerMask": 3,
+    "enabled": true,
+    "timeoutMs": 0,
+    "requirePriorIdleMs": 0,
+    "slowReleaseOverride": "SLOW_RELEASE_OVERRIDE_INHERIT",
+    "source": "COMBO_SOURCE_DEFAULT"
+   },
+   {
+    "index": 2,
+    "name": "to_device_left",
+    "keyPositions": [
+     0,
+     10,
+     21
+    ],
+    "behavior": {
+     "behaviorId": 30,
+     "param1": 7,
+     "param2": 0
+    },
+    "layerMask": 3,
+    "enabled": true,
+    "timeoutMs": 0,
+    "requirePriorIdleMs": 0,
+    "slowReleaseOverride": "SLOW_RELEASE_OVERRIDE_INHERIT",
+    "source": "COMBO_SOURCE_DEFAULT"
+   },
+   {
+    "index": 3,
+    "name": "to_device_right",
+    "keyPositions": [
+     9,
+     20,
+     32
+    ],
+    "behavior": {
+     "behaviorId": 30,
+     "param1": 7,
+     "param2": 0
+    },
+    "layerMask": 3,
+    "enabled": true,
+    "timeoutMs": 0,
+    "requirePriorIdleMs": 0,
+    "slowReleaseOverride": "SLOW_RELEASE_OVERRIDE_INHERIT",
+    "source": "COMBO_SOURCE_DEFAULT"
+   },
+   {
+    "index": 4,
+    "name": "tab",
+    "keyPositions": [
+     12,
+     13
+    ],
+    "behavior": {
+     "behaviorId": 9,
+     "param1": 458795,
+     "param2": 0
+    },
+    "layerMask": 0,
+    "enabled": true,
+    "timeoutMs": 0,
+    "requirePriorIdleMs": 0,
+    "slowReleaseOverride": "SLOW_RELEASE_OVERRIDE_INHERIT",
+    "source": "COMBO_SOURCE_DEFAULT"
+   },
+   {
+    "index": 5,
+    "name": "lclick",
+    "keyPositions": [
+     17,
+     18
+    ],
+    "behavior": {
+     "behaviorId": 1,
+     "param1": 1,
+     "param2": 0
+    },
+    "layerMask": 0,
+    "enabled": true,
+    "timeoutMs": 0,
+    "requirePriorIdleMs": 0,
+    "slowReleaseOverride": "SLOW_RELEASE_OVERRIDE_INHERIT",
+    "source": "COMBO_SOURCE_DEFAULT"
+   }
+  ]
+ }
+}

@@ -34,11 +34,11 @@ interface Screen {
 }
 
 const SCREENS: Screen[] = [
-  { name: 'keymap', tab: 'Keymap', select: (page) => page.getByRole('button', { name: /^Key 40:/ }).click() },
+  { name: 'keymap', tab: 'Keymap', select: (page) => page.getByRole('button', { name: /^Key 33:/ }).click() },
   {
     name: 'encoders',
     tab: 'Encoders',
-    select: (page) => page.getByRole('button', { name: /^Left encoder, Layer 3, Clockwise:/ }).click(),
+    select: (page) => page.getByRole('button', { name: /^Left encoder, Num, Clockwise:/ }).click(),
   },
   {
     name: 'trackball',

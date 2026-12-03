@@ -23,7 +23,7 @@ export const defaultConnectors = (): Connector[] => [
   {
     id: 'demo',
     label: 'Open the demo keyboard',
-    description: 'A simulated dax6. Changes are lost on reload.',
+    description: 'A simulated daxs. Changes are lost on reload.',
     open: openDemoKeyboard,
   },
 ]

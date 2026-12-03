@@ -69,7 +69,7 @@ Every change reaches the keyboard at once and stays in its memory until you choo
    trackball. With both halves plugged in the browser lists two ports; only the central answers.
 3. Choose **Connect over USB**.
 
-No keyboard at hand? Choose **Open the demo keyboard** on the same page: a simulated dax6 whose
+No keyboard at hand? Choose **Open the demo keyboard** on the same page: a simulated daxs whose
 changes are lost on reload.
 
 ## Firmware
