@@ -26,16 +26,16 @@ async function createMode(user: ReturnType<typeof userEvent.setup>, name: string
 }
 
 describe('pointer modes', () => {
-  it('makes a mode off unless called, at ×1, which a key then calls by name', async () => {
+  it('makes a mode off unless called, at Pointer’s speed, which a key then calls by name', async () => {
     const user = await connect('Trackball')
     await rail().findByRole('button', { name: /^Pointer/ })
     const precision = within(await createMode(user, 'Precision'))
-    expect(rail().getByRole('button', { name: /^Precision/ }).textContent).toBe('Precision×1 · when called')
-    expect(precision.getByText('Nothing turns it on yet: no key calls it.')).toBeDefined()
-    const divisor = within(screen.getByRole('region', { name: 'Precision' })).getByRole('spinbutton', { name: 'Divide by' })
-    await user.clear(divisor)
-    await user.type(divisor, '3{Enter}')
-    await vi.waitFor(() => expect(rail().getByRole('button', { name: /^Precision/ }).textContent).toBe('Precision×0.333 · when called'))
+    expect(rail().getByRole('button', { name: /^Precision/ }).textContent).toBe('Precision1400 CPI · when called')
+    expect(precision.getByText('Nothing calls it yet, so it stays off.')).toBeDefined()
+    const speed = within(screen.getByRole('region', { name: 'Precision' })).getByRole('spinbutton', { name: 'Speed' })
+    await user.clear(speed)
+    await user.type(speed, '700{Enter}')
+    await vi.waitFor(() => expect(rail().getByRole('button', { name: /^Precision/ }).textContent).toBe('Precision700 CPI · when called'))
 
     await user.click(screen.getByRole('tab', { name: 'Keymap' }))
     await user.click(key('Key 1: Q'))
@@ -55,7 +55,7 @@ describe('pointer modes', () => {
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
     await user.click(await rail().findByRole('button', { name: /^Precision/ }))
     const shown = within(await screen.findByRole('main', { name: 'Mode Precision' }))
-    await shown.findByText('It is off unless something calls it. Keys that call it: 1 on Layer 0.')
+    await shown.findByText('Called by 1 key on Layer 0.')
     expect(shown.getByRole('button', { name: 'Delete' })).toHaveProperty('disabled', true)
     expect(shown.getByText('A key still calls it (1 on Layer 0). Give it something else first.')).toBeDefined()
 
@@ -96,15 +96,15 @@ describe('pointer modes', () => {
 
   it('names the mode a gesture is read after by the name it has now', async () => {
     const user = await connect('Trackball')
-    const main = await screen.findByRole('main', { name: 'Mode Pointer' })
-    expect(within(main).getByText(/A gesture is read before any mode but Pointer, so it keeps its size\./)).toBeDefined()
-    const field = within(main).getByRole('textbox', { name: 'Name' })
+    const inspector = await screen.findByRole('region', { name: 'Pointer' })
+    expect(within(inspector).getByText(/A gesture is read before any mode but Pointer, so it keeps its size\./)).toBeDefined()
+    const field = within(inspector).getByRole('textbox', { name: 'Name' })
     await user.clear(field)
     await user.type(field, 'Temp{Enter}')
-    const renamed = await screen.findByRole('main', { name: 'Mode Temp' })
+    const renamed = await screen.findByRole('region', { name: 'Temp' })
     expect(within(renamed).getByText(/A gesture is read before any mode but Temp, so it keeps its size\./)).toBeDefined()
     await user.click(rail().getByRole('button', { name: /^Scroll/ }))
-    expect(within(await screen.findByRole('main', { name: 'Mode Scroll' })).getByText(/before any mode but Temp,/)).toBeDefined()
+    expect(within(await screen.findByRole('region', { name: 'Scroll' })).getByText(/before any mode but Temp,/)).toBeDefined()
   })
 
   it('walks the rail with Up and Down past the row that makes a mode', async () => {
@@ -217,14 +217,14 @@ describe('pointer modes', () => {
     await user.keyboard('{Escape}')
 
     // A rename writes the cleaned name too, and refuses one that is another mode's once cleaned.
-    const field = within(screen.getByRole('main', { name: 'Mode Café' })).getByRole('textbox', { name: 'Name' })
+    const field = within(screen.getByRole('region', { name: 'Café' })).getByRole('textbox', { name: 'Name' })
     await user.clear(field)
     await user.type(field, '\u200BDup\u200B')
     expect(field.getAttribute('aria-invalid')).toBe('true')
     await user.clear(field)
     await user.type(field, ' Fine{Enter}')
     await screen.findByRole('main', { name: 'Mode Fine' })
-    expect(rail().getByRole('button', { name: /^Fine/ }).textContent).toBe('Fine×1 · when called')
+    expect(rail().getByRole('button', { name: /^Fine/ }).textContent).toBe('Fine1400 CPI · when called')
   })
 
   it('lets an encoder turn toggle a mode, never hold one', async () => {
@@ -264,13 +264,13 @@ describe('pointer modes', () => {
       expect(inspector('Fine').getByRole('group', { name: 'Layers' })).toBeDefined()
       expect(inspector('Fine').queryByText(/Until then it is on everywhere/)).toBeNull()
       // The keyboard still holds When called: nothing was written, so nothing waits for Save.
-      expect(railText('Fine')).toBe('Fine×1 · when called')
+      expect(railText('Fine')).toBe('Fine1400 CPI · when called')
       expect(screen.getByText('All changes saved')).toBeDefined()
 
       await user.click(screen.getByRole('button', { name: 'Discard' }))
       await vi.waitFor(() => expect(shown('Fine')).toBe('When called'))
       expect(inspector('Fine').queryByRole('group', { name: 'Layers' })).toBeNull()
-      expect(within(screen.getByRole('main', { name: 'Mode Fine' })).getByText('Nothing turns it on yet: no key calls it.')).toBeDefined()
+      expect(within(screen.getByRole('main', { name: 'Mode Fine' })).getByText('Nothing calls it yet, so it stays off.')).toBeDefined()
     })
 
     it('drops the half-chosen layers on Save and on selecting another mode', async () => {
@@ -291,11 +291,11 @@ describe('pointer modes', () => {
       await savedMode(user, 'Fine')
       await user.click(byItself('Fine').getByRole('radio', { name: 'On layers' }))
       await user.click(inspector('Fine').getByRole('checkbox', { name: 'Layer 1' }))
-      await vi.waitFor(() => expect(railText('Fine')).toBe('Fine×1 · on Layer 1'))
+      await vi.waitFor(() => expect(railText('Fine')).toBe('Fine1400 CPI · on Layer 1'))
       expect(shown('Fine')).toBe('On layers')
       await screen.findByText('Unsaved changes')
       await user.click(inspector('Fine').getByRole('checkbox', { name: 'Layer 1' }))
-      await vi.waitFor(() => expect(railText('Fine')).toBe('Fine×1 · always on'))
+      await vi.waitFor(() => expect(railText('Fine')).toBe('Fine1400 CPI · always on'))
       expect(shown('Fine')).toBe('Always')
       expect(inspector('Fine').queryByRole('group', { name: 'Layers' })).toBeNull()
     })
@@ -389,63 +389,88 @@ describe('pointer modes', () => {
     expect(within(screen.getByRole('listbox', { name: 'Matching commands' })).queryAllByRole('option').map((option) => option.textContent)).toEqual(['0, Hold modeKey on Layer 0'])
   })
 
-  it('hides acceleration on a firmware without it', async () => {
-    await connect('Trackball')
-    await rail().findByRole('button', { name: /^Pointer/ })
-    expect(within(screen.getByRole('region', { name: 'Pointer' })).queryByRole('spinbutton', { name: /^Fast/ })).toBeNull()
-    expect(within(screen.getByRole('region', { name: 'Pointer' })).queryByText('Acceleration')).toBeNull()
+  it('sets one speed on a firmware without acceleration, with the sensor, and keeps Scroll’s', async () => {
+    const user = await connect('Trackball')
+    const region = within(await screen.findByRole('region', { name: 'Pointer' }))
+    expect(region.queryByRole('spinbutton', { name: 'Fast' })).toBeNull()
+    expect(screen.getByRole('slider', { name: 'Speed' }).getAttribute('aria-valuetext')).toBe('1400 CPI')
+    const speed = region.getByRole('spinbutton', { name: 'Speed' })
+    await user.clear(speed)
+    await user.type(speed, '1600{Enter}')
+    await vi.waitFor(() => expect(rail().getByRole('button', { name: /^Pointer/ }).textContent).toBe('Pointer1600 CPI · always on'))
+    expect(region.getByText(/The sensor runs at 1600 CPI for it\./)).toBeDefined()
+    // Scroll takes the sensor's counts: it was written down to stay as fast as it was.
+    expect(rail().getByRole('button', { name: /^Scroll/ }).textContent).toBe('Scroll8.6 steps/cm · on Layer 6')
+    await screen.findByText('Unsaved changes')
   })
 
-  it('turns acceleration on at ×2 for fast movement, switches its curve, keeps it on at 100 %, and turns it off at 100 %', async () => {
-    const seed = withAcceleration(withoutMacros(fromSnapshot(snapshot as DeviceSnapshot)))
-    const user = userEvent.setup()
-    render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(seed) }]} />)
-    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
-    await user.click(await screen.findByRole('tab', { name: 'Trackball' }))
-    const region = within(await screen.findByRole('region', { name: 'Pointer' }))
-    const main = within(screen.getByRole('main', { name: 'Mode Pointer' }))
-    const toggle = () => region.getByRole('checkbox', { name: 'Accelerate' }) as HTMLInputElement
-    const field = (name: RegExp) => region.getByRole('spinbutton', { name }) as HTMLInputElement
-    const enter = async (name: RegExp, value: string) => {
-      await user.clear(field(name))
-      await user.type(field(name), `${value}{Enter}`)
+  describe('on a firmware with acceleration', () => {
+    async function open() {
+      const seed = withAcceleration(withoutMacros(fromSnapshot(snapshot as DeviceSnapshot)))
+      const user = userEvent.setup()
+      render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(seed) }]} />)
+      await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+      await user.click(await screen.findByRole('tab', { name: 'Trackball' }))
+      const region = within(await screen.findByRole('region', { name: 'Pointer' }))
+      const field = (name: string) => region.getByRole('spinbutton', { name }) as HTMLInputElement
+      const enter = async (name: string, value: string) => {
+        await user.clear(field(name))
+        await user.type(field(name), `${value}{Enter}`)
+      }
+      const railText = (name: string) => rail().getByRole('button', { name: new RegExp(`^${name}`) }).textContent
+      return { user, region, field, enter, railText }
     }
-    expect(toggle().checked).toBe(false)
-    expect(region.queryByRole('spinbutton', { name: /^Fast/ })).toBeNull()
-    expect(main.queryByText(/^Acceleration:/)).toBeNull()
 
-    await user.click(toggle())
-    await vi.waitFor(() => expect(field(/^Fast$/).value).toBe('200'))
-    // The speed is the ball's, by the sensor's 1400 CPI: 5000 counts/s.
-    expect(main.getByText('Acceleration: ×1 at rest, rising smoothly to ×2 at 91 mm/s.')).toBeDefined()
-    await screen.findByText('Unsaved changes')
+    it('sets slow, fast, where it gets fast and the curve, and keeps Scroll’s speed', async () => {
+      const { user, region, field, enter, railText } = await open()
+      expect(field('Slow').value).toBe('1400')
+      expect(field('Fast').value).toBe('1400')
+      // accel_speed 5000 counts/s at the sensor's 1400 CPI.
+      expect(field('Fast from').value).toBe('9.1')
 
-    await user.click(region.getByRole('radio', { name: 'Linear' }))
-    await main.findByText('Acceleration: ×1 at rest, rising linearly to ×2 at 91 mm/s.')
-    expect((region.getByRole('radio', { name: 'Linear' }) as HTMLButtonElement).getAttribute('aria-checked')).toBe('true')
-    // A factor past what the keyboard takes stays in the field with its reason.
-    await enter(/^Fast$/, '1001')
-    expect(field(/^Fast$/).getAttribute('aria-invalid')).toBe('true')
-    await user.keyboard('{Escape}')
+      await enter('Fast', '2800')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1400–2800 CPI · always on'))
+      expect(region.getByText(/The sensor runs at 2800 CPI for it\./)).toBeDefined()
+      expect(railText('Scroll')).toBe('Scroll8.6 steps/cm · on Layer 6')
+      await enter('Fast from', '12.5')
+      await vi.waitFor(() => expect(screen.getByRole('slider', { name: 'Fast speed' }).getAttribute('aria-valuetext')).toBe('2800 CPI from 12.5 cm/s'))
+      await user.click(region.getByRole('radio', { name: 'Linear' }))
+      await vi.waitFor(() => expect(region.getByRole('radio', { name: 'Linear' }).getAttribute('aria-checked')).toBe('true'))
+      expect(field('Fast').value).toBe('2800')
 
-    // Both factors at 100 % is no acceleration, yet it stays on to be edited.
-    await enter(/^Fast$/, '100')
-    await main.findByText('Acceleration: ×1 at any speed.')
-    expect(toggle().checked).toBe(true)
+      // A speed past what the field takes stays with its reason.
+      await enter('Fast', '20001')
+      expect(field('Fast').getAttribute('aria-invalid')).toBe('true')
+      await user.keyboard('{Escape}')
 
-    // Off puts both at 100 %: on again speeds up fast movement, with the curve as it was left.
-    await enter(/^Slow$/, '50')
-    await user.click(toggle())
-    await vi.waitFor(() => expect(region.queryByRole('spinbutton', { name: /^Fast$/ })).toBeNull())
-    expect(main.queryByText(/^Acceleration:/)).toBeNull()
-    await user.click(toggle())
-    await main.findByText('Acceleration: ×1 at rest, rising linearly to ×2 at 91 mm/s.')
+      await user.click(region.getByRole('button', { name: 'No acceleration' }))
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1400 CPI · always on'))
+      expect(railText('Scroll')).toBe('Scroll8.6 steps/cm · on Layer 6')
+      expect((region.getByRole('button', { name: 'No acceleration' }) as HTMLButtonElement).disabled).toBe(true)
+    })
 
-    // A mode saved accelerating stays on too once its factors are typed back to 100 %.
-    await user.click(screen.getByRole('button', { name: 'Save' }))
-    await screen.findByText('All changes saved')
-    await enter(/^Fast$/, '100')
-    await main.findByText('Acceleration: ×1 at any speed.')
-    expect(toggle().checked).toBe(true)
+    it('writes a point moved with the arrow keys once the key is up, and Discard puts it back', async () => {
+      const { user, railText } = await open()
+      const fast = screen.getByRole('slider', { name: 'Fast speed' })
+      fast.focus()
+      await user.keyboard('{Shift>}{ArrowUp}{/Shift}')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1400–1500 CPI · always on'))
+      await user.keyboard('{ArrowRight}')
+      await vi.waitFor(() => expect(screen.getByRole('slider', { name: 'Fast speed' }).getAttribute('aria-valuetext')).toBe('1500 CPI from 9.6 cm/s'))
+      await user.click(screen.getByRole('button', { name: 'Discard' }))
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1400 CPI · always on'))
+    })
+
+    it('resets Pointer with the sensor, and keeps Scroll’s speed', async () => {
+      const { user, enter, railText } = await open()
+      await enter('Slow', '700')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer700–1400 CPI · always on'))
+      await user.click(screen.getByRole('button', { name: 'Save' }))
+      await screen.findByText('All changes saved')
+      await user.click(within(screen.getByRole('main', { name: 'Mode Pointer' })).getByRole('button', { name: 'Reset' }))
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1400 CPI · always on'))
+      expect(railText('Scroll')).toBe('Scroll8.6 steps/cm · on Layer 6')
+      await screen.findByText('Unsaved changes')
+    })
   })
 })

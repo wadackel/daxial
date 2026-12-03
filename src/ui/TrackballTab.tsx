@@ -1,13 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { pointerModeList, sensorResolution, trackballApi as api } from '../app/features'
+import { forgetReads, pointerModeList, sensorResolution, sensorSettings, trackballApi as api } from '../app/features'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { isModeSlot } from '../keymap/params'
 import {
-  ACCELERATION_OFF,
-  accelerates,
-  type AccelerationSetting,
-  type AccelerationSettings,
   conditionOf,
   DAX_POINTER_IDENTIFIER,
   type Mode,
@@ -19,6 +15,7 @@ import {
   type MouseLayerSettings,
   nameMode,
   nameProblem,
+  listPointerModes,
   type PointerModes,
   resetMode,
   resetMouseLayer,
@@ -27,17 +24,17 @@ import {
   writeMouseLayer,
 } from '../subsystems/dax-pointer'
 import { type DaxSettingsApi, DaxSettingsError, DaxSettingsErrorCode } from '../subsystems/dax-settings'
-import { hasSensorSettings } from '../subsystems/dax-trackball'
+import { DAX_TRACKBALL_IDENTIFIER, readResolution, resetResolution, writeResolution } from '../subsystems/dax-trackball'
 import { type Jump, type LayerLabel, layerLabels } from './context'
-import { accelerationWords, type SpeedUnit, speedUnit, times } from './acceleration'
-import { AccelerationPreview } from './AccelerationPreview'
-import { ArrowIcon, TrackballIcon } from './icons'
+import { reveal } from './drawer-focus'
+import { TrackballIcon } from './icons'
 import { Body, EmptyNote, Inspector, LayerPicker, NumberField, PanelToggle, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, Segmented, SelectField, Switch, TextField } from './kit'
+import { SpeedFields, SpeedGraph } from './ModeSpeed'
+import { baseOf, keepOthers, plan, rangeText, type Sensor, type SpeedTarget, type SpeedValues, type SpeedWrite } from './pointer-speed'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
-import { SensorSettings } from './SensorSettings'
 import { loadOtherBindings, slotUses } from './slot-users'
 import { cleanName, tooLongFor } from './text'
-import { SENSOR_MOVE, sentAs } from './trackball-preview'
+import { sentAs } from './trackball-preview'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -53,10 +50,10 @@ const APPLIES = 'Applies at once. Save keeps it after a restart.'
 
 const loadCallers = (session: DeviceSession) => loadOtherBindings(session, { macros: true })
 
-const ratio = (mode: ModeSettings) => times(mode.scaleMultiplier / mode.scaleDivisor)
+/** A ratio to three significant digits, for a keyboard that lists no sensor resolution to give speeds by. */
+const ratio = (mode: ModeSettings) => `×${Number((mode.scaleMultiplier / mode.scaleDivisor).toPrecision(3))}`
 
-/** The factor fast movement gets when acceleration is turned on from off. */
-const FAST_PERCENT_ON = 200
+const capital = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 
 const layerNames = (mask: number, layers: LayerLabel[]) => layers.filter((layer) => Math.floor(mask / 2 ** layer.id) % 2 === 1).map((layer) => layer.label)
 
@@ -89,34 +86,38 @@ const arrowPath = ({ x, y }: { x: number; y: number }) => {
 }
 
 /**
- * What one movement of the sensor is sent as, in the mode's own numbers. It says nothing about where
- * the pointer goes or which way a page scrolls: that depends on how the sensor is mounted and on what
- * the output codes drive, and the app knows neither.
+ * What one movement of the sensor is sent as, in the mode's own numbers, at the size of a line of text.
+ * It says nothing about where the pointer goes or which way a page scrolls: that depends on how the
+ * sensor is mounted and on what the output codes drive, and the app knows neither.
  */
-function DirectionPreview({ mode }: { mode: ModeSettings }) {
-  const arrow = { fill: 'none', stroke: '#1b1d27', strokeWidth: 3, strokeLinecap: 'round', strokeLinejoin: 'round' } as const
+function DirectionArrow({ mode }: { mode: ModeSettings }) {
   return (
-    <div className="preview" aria-hidden="true">
-      <span className="preview-box">
-        <svg viewBox="0 0 72 72" width="72" height="72">
-          <circle cx="36" cy="36" r="27" fill="#f1f2f6" stroke="#c9cdd8" strokeWidth={1.5} />
-          <path d={arrowPath(SENSOR_MOVE)} {...arrow} />
-        </svg>
-        Sensor moves
-      </span>
-      <ArrowIcon className="text-fg-subtler" />
-      <span className="preview-box">
-        <svg viewBox="0 0 72 72" width="72" height="72">
-          <rect x="8" y="12" width="56" height="48" rx="6" fill="#f1f2f6" stroke="#c9cdd8" strokeWidth={1.5} />
-          <path d="M14 36H58M36 16V56" stroke="#c9cdd8" strokeWidth={1} />
-          <text x="58" y="32" textAnchor="end" className="preview-axis">+X</text>
-          <text x="40" y="56" className="preview-axis">+Y</text>
-          <path d={arrowPath(sentAs(mode))} {...arrow} />
-        </svg>
-        Sent as
-      </span>
-    </div>
+    <svg viewBox="0 0 72 72" width="24" height="24" aria-hidden="true" className="shrink-0">
+      <rect x="3" y="3" width="66" height="66" rx="12" fill="#fff" stroke="#c9cdd8" strokeWidth={4} />
+      <path d={arrowPath(sentAs(mode))} fill="none" stroke="#1b1d27" strokeWidth={6} strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   )
+}
+
+/** The direction settings in a few words. */
+function directionWords(mode: ModeSettings) {
+  const parts = [
+    mode.xyToScrollEnabled ? 'Turned into scrolling' : '',
+    mode.xySwapEnabled && !mode.xyToScrollEnabled ? 'Axes swapped' : '',
+    mode.xInvert ? 'Left-right reversed' : '',
+    mode.yInvert ? 'Up-down reversed' : '',
+    mode.rotationDegrees ? `Rotated ${mode.rotationDegrees}°` : '',
+  ].filter(Boolean)
+  return parts.length ? parts.join(', ') : 'As the sensor reports it'
+}
+
+/** Shows an inspector section and focuses its first control, opening the inspector where a narrow window hides it. */
+function editSection(title: string) {
+  const section = document.querySelector<HTMLElement>(`.insp section[aria-label="${title}"]`)
+  const control = section?.querySelector<HTMLElement>('input:not([disabled]), button:not([disabled]), [tabindex="0"]')
+  if (!section || !control) return
+  reveal(control)
+  section.scrollIntoView?.({ block: 'nearest' })
 }
 
 /**
@@ -194,7 +195,7 @@ function NewMode(props: { modes: PointerModes; full: boolean; busy: boolean; onC
   )
 }
 
-type View = { kind: 'mode'; slot: number } | { kind: 'mouse-layer' } | { kind: 'sensor' }
+type View = { kind: 'mode'; slot: number } | { kind: 'mouse-layer' }
 
 /** What a jump to this screen asks for to show the mouse layer rather than a mode: no slot is negative. */
 export const MOUSE_LAYER_JUMP = -1
@@ -202,12 +203,8 @@ export const MOUSE_LAYER_JUMP = -1
 export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data, write } = useDeviceData(store, revision, pointerModeList)
   const { data: callers } = useDeviceData(store, revision, loadCallers)
-  const { data: cpi } = useDeviceData(store, revision, sensorResolution)
+  const { data: resolution } = useDeviceData(store, revision, sensorResolution)
   const [view, setView] = useState<View | null>(null)
-  // A mode whose acceleration was turned on or edited stays on while its factors are typed back to
-  // 100 %, which is the same as off, until it is turned off or reset, or a Save or a Discard brings a
-  // new revision.
-  const [keptOn, setKeptOn] = useState<{ slots: number[]; revision: number }>({ slots: [], revision })
   // "On layers" chosen for a mode without a layer writes nothing until one is ticked. A Save or a
   // Discard, which brings a new revision, ends it, so the control shows what the keyboard holds again.
   const [choosingLayers, setChoosingLayers] = useState<{ slot: number; revision: number } | null>(null)
@@ -230,11 +227,11 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
     )
   }
 
-  const sensor = hasSensorSettings(keyboard.subsystems)
+  const sensor: Sensor | null = resolution ? { value: resolution.value, min: resolution.min, max: resolution.max } : null
   const current: View =
     view?.kind === 'mode' && data.modes.some((mode) => mode.slot === view.slot)
       ? view
-      : view?.kind === 'mouse-layer' || (view?.kind === 'sensor' && sensor)
+      : view?.kind === 'mouse-layer'
         ? view
         : data.modes[0]
           ? { kind: 'mode', slot: data.modes[0].slot }
@@ -250,11 +247,13 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
    * Every change, making, renaming and deleting a mode included, stays in RAM until the shared Save.
    * `change` is handed the modes as the keyboard holds them when it runs.
    */
-  const run = (change: (settings: DaxSettingsApi, held: PointerModes | undefined) => Promise<void>) =>
+  const run = (change: (settings: DaxSettingsApi, held: PointerModes | undefined, sensorApi: () => DaxSettingsApi) => Promise<void>) =>
     write(async (session, current) => {
       const settings = api(session)
+      // Opened only by a change that writes the sensor, so its own changes are what mark it unsaved.
+      const sensorClient: { api: DaxSettingsApi | null } = { api: null }
       try {
-        await change(settings, current && 'modes' in current ? current : undefined)
+        await change(settings, current && 'modes' in current ? current : undefined, () => (sensorClient.api ??= sensorSettings(session)))
         return true
       } catch (error) {
         // The keyboard checks a name as the app does; a refusal means another mode took it meanwhile.
@@ -263,35 +262,55 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
       } finally {
         // A change of several writes that failed partway left the first ones in RAM, for Save to keep.
         if (settings.changed) store.markPending(DAX_POINTER_IDENTIFIER)
+        if (sensorClient.api?.changed) {
+          store.markPending(DAX_TRACKBALL_IDENTIFIER)
+          // The write reads the modes again; the sensor is another read, which every screen shows.
+          forgetReads(session)
+          await sensorResolution(session)
+        }
       }
     })
   const heldMode = (held: PointerModes | undefined, target: Mode) => held?.modes.find((each) => each.slot === target.slot) ?? target
   const change = <K extends ModeSetting>(slot: number, setting: K, value: ModeSettings[K]) => void run((settings) => writeMode(settings, slot, setting, value))
-  const keepOn = (slot: number, on: boolean) =>
-    setKeptOn((kept) => {
-      const others = kept.revision === revision ? kept.slots.filter((each) => each !== slot) : []
-      return { slots: on ? [...others, slot] : others, revision }
-    })
-  const changeAcceleration = <K extends AccelerationSetting>(slot: number, setting: K, value: AccelerationSettings[K]) => {
-    keepOn(slot, true)
-    void run((settings) => writeAcceleration(settings, slot, setting, value))
-  }
-  const speed: SpeedUnit = speedUnit(cpi?.value ?? null)
-  const accelerationOn = (target: Mode) => !!target.acceleration && (accelerates(target.acceleration) || (keptOn.revision === revision && keptOn.slots.includes(target.slot)))
-  /** On from off speeds up fast movement; off puts both factors back at 100 %. */
-  const turnAcceleration = (target: Mode, on: boolean) => {
-    keepOn(target.slot, on)
-    void run(async (settings, held) => {
-      const now = heldMode(held, target).acceleration
-      if (!now) return
-      if (on) {
-        if (!accelerates(now)) await writeAcceleration(settings, target.slot, 'fastPercent', FAST_PERCENT_ON)
-        return
+  /** Writes what a speed change asks for: the sensor first, then each mode's values. */
+  const writeSpeeds = async (settings: DaxSettingsApi, sensorApi: () => DaxSettingsApi, writes: SpeedWrite[]) => {
+    for (const each of writes) {
+      if ('sensor' in each) {
+        await writeResolution(sensorApi(), each.sensor)
+        continue
       }
-      if (now.slowPercent !== ACCELERATION_OFF) await writeAcceleration(settings, target.slot, 'slowPercent', ACCELERATION_OFF)
-      if (now.fastPercent !== ACCELERATION_OFF) await writeAcceleration(settings, target.slot, 'fastPercent', ACCELERATION_OFF)
-    })
+      for (const [key, value] of Object.entries(each.values) as [keyof SpeedValues, SpeedValues[keyof SpeedValues]][]) {
+        if (key === 'scaleMultiplier' || key === 'scaleDivisor') await writeMode(settings, each.slot, key, value as number)
+        else await writeAcceleration(settings, each.slot, key, value)
+      }
+    }
   }
+  /** Makes the mode give `target`, from the modes and the sensor as the keyboard holds them when the write runs. */
+  const setSpeed = (target: Mode, speed: SpeedTarget) =>
+    void run(async (settings, held, sensorApi) => {
+      if (!held) return
+      const cpi = await readResolution(sensorApi())
+      await writeSpeeds(settings, sensorApi, plan(heldMode(held, target), held.modes, { value: cpi.value, min: cpi.min, max: cpi.max }, speed))
+    })
+  /**
+   * Forgets what was written to the mode. The base mode's reset forgets the sensor's resolution too,
+   * which is part of its speed; the other modes then get what keeps their speeds.
+   */
+  const resetKeeping = (target: Mode) =>
+    run(async (settings, held, sensorApi) => {
+      const before = held?.modes ?? data.modes
+      const keeps = sensor !== null && conditionOf(heldMode(held, target)) === 'always'
+      const beforeCpi = keeps ? (await readResolution(sensorApi())).value : 0
+      await resetMode(settings, target.slot)
+      if (sensor !== null && baseOf(before)?.slot === target.slot) {
+        const now = await readResolution(sensorApi())
+        if (now.written) await resetResolution(sensorApi())
+      }
+      if (!keeps) return
+      const after = await listPointerModes(settings)
+      const afterCpi = (await readResolution(sensorApi())).value
+      await writeSpeeds(settings, sensorApi, keepOthers(target.slot, before, beforeCpi, after.modes, afterCpi))
+    })
   const changeMouseLayer = <K extends MouseLayerSetting>(setting: K, value: MouseLayerSettings[K]) => void run((settings) => writeMouseLayer(settings, setting, value))
   const setCondition = (target: Mode, condition: ModeCondition) => {
     const opensPicker = condition === 'layers' && target.activeLayers === 0
@@ -315,19 +334,14 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
     }).finally(() => setChoosingLayers(null))
 
   const uses = (slot: number) => slotUses({ keyboard, layers, others: callers, macros: callers?.macros, matches: isModeSlot, slot })
-  /** What turns the mode on, as sentences. */
-  const turnedOnBy = (target: Mode) => {
+  /** What calls the mode, in one line. */
+  const calledBy = (target: Mode) => {
+    if (!callers) return 'Reading what calls it…'
     const { keys, others } = uses(target.slot)
-    const own =
-      conditionOf(target) === 'always'
-        ? 'It is always on.'
-        : conditionOf(target) === 'layers'
-          ? `It is on while ${layerNames(target.activeLayers, layers).join(' or ')} is active.`
-          : 'It is off unless something calls it.'
-    const calls = [keys === '' ? '' : `Keys that call it: ${keys}.`, others.length === 0 ? '' : `${keys === '' ? 'Called' : 'Also called'} by ${others.join(', ')}.`].filter(Boolean).join(' ')
-    if (!callers) return `${own} ${calls} Reading what else calls it…`.replace(/\s+/g, ' ')
-    if (calls === '' && conditionOf(target) === 'called') return 'Nothing turns it on yet: no key calls it.'
-    return [own, calls].filter(Boolean).join(' ')
+    const byKeys = keys === '' ? [] : keys.split(', ').map((each) => each.replace(/^(\d+) on /, (_, count: string) => `${count} ${count === '1' ? 'key' : 'keys'} on `))
+    const all = [...byKeys, ...others]
+    if (all.length === 0) return conditionOf(target) === 'called' ? 'Nothing calls it yet, so it stays off.' : 'Nothing calls it.'
+    return `Called by ${all.join(', ')}.`
   }
   /** Why the mode cannot be deleted now, or '' when it can. */
   const stillCalled = (slot: number) => {
@@ -348,7 +362,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
       <Rail label="Trackball" wide>
         <RailGroup title={`Modes · ${data.modes.length} of ${total}`}>
           {data.modes.map((each) => (
-            <RailItem key={each.slot} selected={current.kind === 'mode' && current.slot === each.slot} onSelect={() => select({ kind: 'mode', slot: each.slot })} detail={`${ratio(each)} · ${conditionWords(each, layers)}`}>
+            <RailItem key={each.slot} selected={current.kind === 'mode' && current.slot === each.slot} onSelect={() => select({ kind: 'mode', slot: each.slot })} detail={`${sensor ? rangeText(each, data.modes, sensor.value) : ratio(each)} · ${conditionWords(each, layers)}`}>
               {each.name}
             </RailItem>
           ))}
@@ -370,15 +384,8 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
           <RailItem selected={current.kind === 'mouse-layer'} onSelect={() => select({ kind: 'mouse-layer' })} detail={mouseLayer.enabled ? `${layers.find((layer) => layer.id === mouseLayer.layer)?.label ?? `Layer ${mouseLayer.layer}`} while the ball moves` : 'Off'}>
             Mouse layer
           </RailItem>
-          {sensor && (
-            <RailItem selected={current.kind === 'sensor'} onSelect={() => select({ kind: 'sensor' })} detail="Resolution">
-              Sensor
-            </RailItem>
-          )}
         </RailGroup>
       </Rail>
-
-      {current.kind === 'sensor' && <SensorSettings store={store} busy={busy} revision={revision} />}
 
       {current.kind === 'mouse-layer' && (
         <main className="panel main" aria-label="Mouse layer">
@@ -431,46 +438,44 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
               Roll the ball while you change a value. To call it from a key, a combo, an encoder turn or a gesture, give it Hold Pointer Mode or Toggle Pointer Mode and choose{' '}
               <strong className="text-fg">{mode.name}</strong>.
             </ScreenHead>
-            <div className="stack max-w-[680px]">
-              <TextField
-                key={mode.slot}
-                label="Name"
-                value={mode.name}
-                disabled={busy}
-                hint={`${APPLIES} Whatever calls the mode keeps calling it.`}
-                check={(typed) => modeNameProblem(typed, mode.slot, data)}
-                onCommit={(typed) => {
-                  const name = cleanName(typed)
-                  if (name !== mode.name) void run((settings) => nameMode(settings, mode.slot, name))
-                }}
-              />
-              <Section title="What turns it on">
-                <p className="help">{turnedOnBy(mode)}</p>
-              </Section>
-              <Section title="What it does">
-                <div className="flex flex-wrap items-center gap-4">
-                  <span className="mono text-[22px] font-semibold">{ratio(mode)}</span>
-                  <DirectionPreview mode={mode} />
-                  {mode.acceleration && accelerationOn(mode) && (
-                    <>
-                      <AccelerationPreview settings={mode.acceleration} speed={speed} />
-                      <span className="sr-only">Acceleration: {accelerationWords(mode.acceleration, speed)}</span>
-                    </>
-                  )}
-                </div>
-                <p className="help">Every mode that is on applies, in this list's order: speeds multiply. {gestureOrder(data.modes)}</p>
-              </Section>
+            <div className="stack">
+              {sensor ? (
+                <SpeedGraph mode={mode} modes={data.modes} sensor={sensor} busy={busy} onSet={(speed) => setSpeed(mode, speed)} />
+              ) : (
+                <p className="help">This keyboard does not list its sensor's resolution, so its speeds cannot be shown. Update its firmware to set them here.</p>
+              )}
+              <div className="link-cards">
+                <button type="button" className="link-card" onClick={() => editSection('When it is on')}>
+                  <span className="caps">What turns it on</span>
+                  <span className="link-card-value">{capital(conditionWords(mode, layers))}</span>
+                  <span className="help">{calledBy(mode)}</span>
+                  <span className="link-card-go" aria-hidden="true">
+                    Edit →
+                  </span>
+                </button>
+                <button type="button" className="link-card" onClick={() => editSection('Direction')}>
+                  <span className="caps">Direction</span>
+                  <span className="link-card-value">
+                    <DirectionArrow mode={mode} />
+                    {directionWords(mode)}
+                  </span>
+                  <span className="help">What one move of the sensor is sent as.</span>
+                  <span className="link-card-go" aria-hidden="true">
+                    Edit →
+                  </span>
+                </button>
+              </div>
             </div>
             <div className="hstack mt-auto flex-wrap pt-2">
               {mode.builtIn ? (
-                mode.written && (
+                // The base mode's speed is the sensor's as well, so a written resolution is its to reset.
+                (mode.written || (resolution?.written && baseOf(data.modes)?.slot === mode.slot)) && (
                   <>
                     <ResetButton
                       disabled={busy}
                       onReset={() => {
                         setChoosingLayers(null)
-                        keepOn(mode.slot, false)
-                        return run((settings) => resetMode(settings, mode.slot)).then((done) => done && focusRail())
+                        return resetKeeping(mode).then((done) => done && focusRail())
                       }}
                     />
                     <span className="help">Reset brings back the values the firmware comes with. A mode that comes with the firmware cannot be deleted.</span>
@@ -484,8 +489,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
                     disabled={busy || stillCalled(mode.slot) !== ''}
                     onClick={() => {
                       const next = rowAfterDelete(data.modes, data.modes.indexOf(mode))
-                      keepOn(mode.slot, false)
-                      void run((settings) => resetMode(settings, mode.slot)).then((done) => {
+                      void resetKeeping(mode).then((done) => {
                         if (!done) return
                         select(next ? { kind: 'mode', slot: next.slot } : null)
                         focusRail()
@@ -500,38 +504,20 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
             </div>
           </main>
           <Inspector label={mode.name} title={mode.name} subtitle="Speed, acceleration, direction and when it is on" selection={mode.slot} footer={<span>{APPLIES}</span>}>
-            <Section title="Speed">
-              <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] items-end gap-2">
-                <NumberField label="Multiply by" value={mode.scaleMultiplier} {...mode.ranges.scaleMultiplier} disabled={busy} onCommit={(value) => change(mode.slot, 'scaleMultiplier', value)} />
-                <NumberField label="Divide by" value={mode.scaleDivisor} {...mode.ranges.scaleDivisor} disabled={busy} onCommit={(value) => change(mode.slot, 'scaleDivisor', value)} />
-                <span className="mono leading-[38px] font-semibold">= {ratio(mode)}</span>
-              </div>
-              <span className="help">Applies to scrolling as well as to the pointer.</span>
-            </Section>
+            <TextField
+              key={mode.slot}
+              label="Name"
+              value={mode.name}
+              disabled={busy}
+              hint="Whatever calls the mode keeps calling it."
+              check={(typed) => modeNameProblem(typed, mode.slot, data)}
+              onCommit={(typed) => {
+                const name = cleanName(typed)
+                if (name !== mode.name) void run((settings) => nameMode(settings, mode.slot, name))
+              }}
+            />
 
-            {mode.acceleration && (
-              <Section title="Acceleration">
-                <Switch label="Accelerate" checked={accelerationOn(mode)} disabled={busy} onChange={(on) => turnAcceleration(mode, on)} />
-                {accelerationOn(mode) && (
-                  <>
-                    <div className="two">
-                      <NumberField label="Slow" unit="%" value={mode.acceleration.slowPercent} {...mode.acceleration.ranges.slowPercent} disabled={busy} onCommit={(value) => changeAcceleration(mode.slot, 'slowPercent', value)} />
-                      <NumberField label="Fast" unit="%" value={mode.acceleration.fastPercent} {...mode.acceleration.ranges.fastPercent} disabled={busy} onCommit={(value) => changeAcceleration(mode.slot, 'fastPercent', value)} />
-                    </div>
-                    <Segmented
-                      label="Curve"
-                      value={mode.acceleration.curve}
-                      options={[
-                        { value: 'smooth', label: 'Smooth' },
-                        { value: 'linear', label: 'Linear' },
-                      ]}
-                      disabled={busy}
-                      onChange={(curve) => changeAcceleration(mode.slot, 'curve', curve)}
-                    />
-                  </>
-                )}
-              </Section>
-            )}
+            {sensor && <SpeedFields mode={mode} modes={data.modes} sensor={sensor} busy={busy} onSet={(speed) => setSpeed(mode, speed)} gestures={gestureOrder(data.modes)} />}
 
             <Section title="Direction">
               <Switch label="Swap left-right with up-down" checked={mode.xySwapEnabled} disabled={busy} onChange={(value) => change(mode.slot, 'xySwapEnabled', value)} />

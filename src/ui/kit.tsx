@@ -115,6 +115,8 @@ interface NumberFieldProps {
    * even when it equals `value`. Leaving the field with nothing typed still commits nothing.
    */
   borrowed?: boolean
+  /** Digits after the point it takes, 0 for whole numbers. An arrow key steps by the last of them. */
+  decimals?: number
   onCommit: (value: number) => void
 }
 
@@ -123,7 +125,7 @@ interface NumberFieldProps {
  * out of range stays with its reason; one the keyboard normalizes is replaced by the real value.
  * Up or Down steps by one, with Shift by ten; Escape puts the real value back.
  */
-export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, borrowed, onCommit }: NumberFieldProps) {
+export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, borrowed, decimals = 0, onCommit }: NumberFieldProps) {
   const id = useId()
   const [typed, setTyped] = useState<string | null>(null)
   const [focused, setFocused] = useState(false)
@@ -137,7 +139,7 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
   const parse = (text: string) => {
     // Full-width digits and minus, as an input method types them, read as the plain ones.
     const digits = text.normalize('NFKC').trim()
-    if (!/^-?\d+$/.test(digits)) return null
+    if (!(decimals === 0 ? /^-?\d+$/ : new RegExp(`^-?\\d+(\\.\\d{1,${decimals}})?$`)).test(digits)) return null
     const next = Number(digits)
     return (min === undefined || next >= min) && (max === undefined || next <= max) ? next : null
   }
@@ -147,8 +149,8 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
   }
   const step = (by: number) => {
     const from = parse(typed ?? String(value ?? '')) ?? value ?? 0
-    const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, from + by))
-    setTyped(String(next))
+    const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, from + by / 10 ** decimals))
+    setTyped(String(Number(next.toFixed(decimals))))
   }
   const changed = defaultValue !== undefined && defaultValue !== null && value !== null && defaultValue !== value
   const invalid = typed !== null && parse(typed) === null
@@ -165,7 +167,7 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
         <input
           id={id}
           type="text"
-          inputMode="numeric"
+          inputMode={decimals === 0 ? 'numeric' : 'decimal'}
           role="spinbutton"
           aria-valuemin={min}
           aria-valuemax={max}
@@ -206,7 +208,7 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
         {unit && <span>{unit}</span>}
       </div>
       {invalid ? (
-        <span className="err">{min !== undefined && max !== undefined ? `A whole number between ${min} and ${max}` : 'A whole number'}</span>
+        <span className="err">{numberProblem({ min, max, decimals })}</span>
       ) : (
         (hint || changed) && (
           <span className="help">
@@ -218,6 +220,12 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
       )}
     </div>
   )
+}
+
+/** What a number field takes, said when it refuses what was typed. */
+function numberProblem({ min, max, decimals }: { min?: number; max?: number; decimals: number }) {
+  const kind = decimals === 0 ? 'A whole number' : `A number with up to ${decimals === 1 ? 'one digit' : `${decimals} digits`} after the point`
+  return min !== undefined && max !== undefined ? `${kind} between ${min} and ${max}` : kind
 }
 
 interface TextFieldProps {
