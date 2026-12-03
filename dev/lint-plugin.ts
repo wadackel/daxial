@@ -61,6 +61,32 @@ const inputTypeKeptAsTyped = {
   }),
 }
 
+/** Inputs that hold nothing to apply: a search narrows a list, a file is read once chosen. */
+const RAW_INPUT_TYPES = new Set(['search', 'file'])
+
+const fieldFromKit = {
+  create: (context: RuleContext) => {
+    const file = context.filename.replaceAll('\\', '/')
+    if (!file.includes('/src/ui/') || file.endsWith('/src/ui/kit.tsx') || /\.test\.tsx?$/.test(file)) return {}
+    return {
+      JSXOpeningElement(node: AstNode) {
+        const name = child(node, 'name')
+        if (name?.type !== 'JSXIdentifier' || name.name !== 'input') return
+        const type = attribute(node, 'type')
+        const written = type && child(type, 'value')
+        const value = written?.type === 'JSXExpressionContainer' ? child(written, 'expression') : written
+        if (value?.type === 'Literal' && typeof value.value === 'string' && RAW_INPUT_TYPES.has(value.value.toLowerCase())) return
+        context.report({
+          node,
+          message:
+            'A field is TextField, NumberField or NameForm from src/ui/kit.tsx: Workspace holds Save back by the aria-invalid they set, ' +
+            'so a raw <input> that forgets it lets Save through while it shows a value it refused. A raw <input> is only for type="search" or type="file".',
+        })
+      },
+    }
+  },
+}
+
 const resetIsResetButton = {
   create: (context: RuleContext) => ({
     JSXText(node: AstNode) {
@@ -234,6 +260,7 @@ export default {
   rules: {
     'enter-takes-the-key-press': enterTakesTheKeyPress,
     'input-type-kept-as-typed': inputTypeKeptAsTyped,
+    'field-from-kit': fieldFromKit,
     'reset-is-reset-button': resetIsResetButton,
     'save-and-discard-through-workspace': saveAndDiscardThroughWorkspace,
     'behavior-switched-by-switch-binding': behaviorSwitchedBySwitchBinding,

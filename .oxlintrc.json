@@ -13,6 +13,7 @@
     "typescript/switch-exhaustiveness-check": "warn",
     "daxial/enter-takes-the-key-press": "error",
     "daxial/input-type-kept-as-typed": "error",
+    "daxial/field-from-kit": "error",
     "daxial/reset-is-reset-button": "error",
     "daxial/save-and-discard-through-workspace": "error",
     "daxial/behavior-switched-by-switch-binding": "error",

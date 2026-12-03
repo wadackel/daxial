@@ -16,6 +16,7 @@ import { FOCUSABLE, focusIn, REVEAL, takesText } from './drawer-focus'
 import { FieldEpoch } from './field-epoch'
 import { CloseIcon, InspectorPanelIcon, ListPanelIcon, ResetIcon } from './icons'
 import type { LayerLabel } from './context'
+import { cleanName } from './text'
 
 /**
  * A shortcut shown next to the thing it triggers. On a control it is a visual hint and stays out
@@ -303,6 +304,71 @@ export function TextField({ label, value, placeholder, disabled, hint, check, au
         {problem ?? hint ?? ''}
       </span>
     </div>
+  )
+}
+
+/**
+ * A name typed for something to be made or copied, with its button. The name is sent as `cleanName`
+ * writes it, and a name `check` refuses keeps the button off and says why, which Save sees too.
+ * After a submit that went through, the field shows `initial` again.
+ */
+export function NameForm(props: {
+  label: string
+  initial?: string
+  submit: string
+  /** Shown under the field while the name is acceptable. */
+  hint: string
+  /** Why the typed name cannot be sent, or null when it can. */
+  check: (typed: string) => string | null
+  busy: boolean
+  autoFocus?: boolean
+  /** Escape was pressed; the field shows `initial` again. */
+  onCancel: () => void
+  onSubmit: (name: string) => Promise<boolean>
+}) {
+  const id = useId()
+  const initial = props.initial ?? ''
+  const [name, setName] = useState(initial)
+  const problem = name === '' ? null : props.check(name)
+  const empty = cleanName(name) === ''
+  return (
+    <form
+      className="field px-3 pt-2 pb-1"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (empty || problem) return
+        void props.onSubmit(cleanName(name)).then((done) => done && setName(initial))
+      }}
+    >
+      <label htmlFor={id} className="label">
+        {props.label}
+      </label>
+      <div className="hstack">
+        <input
+          id={id}
+          value={name}
+          placeholder="Name"
+          autoFocus={props.autoFocus ?? true}
+          onFocus={(event) => event.currentTarget.select()}
+          disabled={props.busy}
+          aria-invalid={problem !== null}
+          aria-describedby={`${id}-hint`}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.key !== 'Escape') return
+            setName(initial)
+            props.onCancel()
+          }}
+          className="control min-w-0"
+        />
+        <button type="submit" disabled={props.busy || empty || problem !== null} className="btn primary !h-[38px] !px-3">
+          {props.submit}
+        </button>
+      </div>
+      <span id={`${id}-hint`} className={problem ? 'err' : 'help'}>
+        {problem ?? props.hint}
+      </span>
+    </form>
   )
 }
 

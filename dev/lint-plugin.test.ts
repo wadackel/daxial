@@ -23,6 +23,7 @@ const lint = (files: Record<string, string>) => {
       jsPlugins: [resolve(import.meta.dirname, 'lint-plugin.ts')],
       rules: {
         'daxial/input-type-kept-as-typed': 'error',
+        'daxial/field-from-kit': 'error',
         'daxial/reset-is-reset-button': 'error',
         'daxial/save-and-discard-through-workspace': 'error',
       },
@@ -41,6 +42,15 @@ describe('daxial lint rules', () => {
     expect(lint({ 'src/ui/kit.tsx': 'export const F = (t: string) => <input type={t} />\n' })).toEqual(['input-type-kept-as-typed'])
     const kept = '<><input type="text" inputMode="numeric" /><input /><input type="search" /><input type="range" /><input type="file" /><input type={"text"} /><input type="TEXT" /></>'
     expect(lint({ 'src/ui/kit.tsx': `export const F = () => ${kept}\n` })).toEqual([])
+  })
+
+  it('refuses a field of its own outside the kit, as the number input that kept a value the keyboard never took', { timeout: SLOW }, () => {
+    expect(lint({ 'src/ui/EncodersTab.tsx': 'export const F = () => <input value="" onChange={() => {}} />\n' })).toEqual(['field-from-kit'])
+    expect(lint({ 'src/ui/EncodersTab.tsx': 'export const F = () => <input type="text" aria-invalid={false} />\n' })).toEqual(['field-from-kit'])
+    const kept = '<><input type="search" /><input type="file" hidden /></>'
+    expect(lint({ 'src/ui/CommandPalette.tsx': `export const F = () => ${kept}\n` })).toEqual([])
+    expect(lint({ 'src/ui/kit.tsx': 'export const F = () => <input type="text" />\n' })).toEqual([])
+    expect(lint({ 'src/ui/Field.test.tsx': 'export const F = () => <input type="text" />\n' })).toEqual([])
   })
 
   it('refuses a Reset of its own, as the screens that left a refused value in their fields', { timeout: SLOW }, () => {
