@@ -46,22 +46,6 @@ describe('KeyboardStore', () => {
     expect(store.getState().keyboard!.encoders).toHaveLength(2)
   })
 
-  it('turns the speed reports and the gesture events off before it lets go of the keyboard', async () => {
-    const subsystems = defaultFakeSubsystems(seed())
-    const asked: string[] = []
-    const recorded = subsystems.map((subsystem) =>
-      subsystem.identifier === DAX_POINTER_IDENTIFIER || subsystem.identifier === 'dax_gesture'
-        ? { ...subsystem, handle: (payload: Uint8Array, notify: (payload: Uint8Array) => void) => (asked.push(`${subsystem.identifier} ${Array.from(payload).join(' ')}`), subsystem.handle(payload, notify)) }
-        : subsystem,
-    )
-    const store = new KeyboardStore()
-    await store.connect(async () => createFakeKeyboard(seed(), recorded))
-    asked.length = 0
-    await store.disconnect()
-    expect(asked).toContain('dax_pointer 1 0')
-    expect(asked).toContain('dax_gesture 1 0')
-  })
-
   it('says a keyboard that exists only in this page is simulated', async () => {
     const store = new KeyboardStore()
     await store.connect(openDemoKeyboard)

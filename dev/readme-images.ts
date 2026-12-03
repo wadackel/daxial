@@ -43,11 +43,8 @@ const SCREENS: Screen[] = [
   {
     name: 'trackball',
     tab: 'Trackball',
-    // The base speed shows a curve with its points; the modes start without curves of their own.
-    select: async (page) => {
-      await page.getByRole('button', { name: /^Base speed/ }).click()
-      await page.getByRole('slider', { name: 'Point 1' }).click()
-    },
+    // The first mode is selected already; its editor appears only once the modes are read.
+    select: (page) => page.getByRole('region', { name: 'Pointer' }).waitFor(),
   },
   {
     name: 'gestures',

@@ -7,6 +7,7 @@ import { DAX_GESTURE_IDENTIFIER } from '../subsystems/dax-gesture'
 import { DAX_MACRO_IDENTIFIER, DaxMacroApi, type MacroDetail, type MacroGlobalSettings, type MacroList, MacroSource } from '../subsystems/dax-macro'
 import { DAX_POINTER_IDENTIFIER } from '../subsystems/dax-pointer'
 import { DAX_SETTINGS_IDENTIFIER, type DaxSetting, DaxSettingKind, DaxSettingsApi, decodeBool, decodeInt32 } from '../subsystems/dax-settings'
+import { DAX_TRACKBALL_IDENTIFIER } from '../subsystems/dax-trackball'
 import { type Combo, type ComboGlobalSettings, ComboSource, RUNTIME_COMBO_IDENTIFIER, RuntimeComboApi } from '../subsystems/runtime-combo'
 import type { EncoderModel, KeyboardModel } from './model'
 import type { DeviceIdentity, DeviceSession } from './session'
@@ -15,7 +16,7 @@ import type { DeviceIdentity, DeviceSession } from './session'
  * The dax settings owners a snapshot records. The encoder bindings are left to `encoders`, which
  * the app's model already reads.
  */
-export const SNAPSHOT_SETTINGS_OWNERS = [DAX_POINTER_IDENTIFIER, DAX_GESTURE_IDENTIFIER] as const
+export const SNAPSHOT_SETTINGS_OWNERS = [DAX_TRACKBALL_IDENTIFIER, DAX_POINTER_IDENTIFIER, DAX_GESTURE_IDENTIFIER] as const
 
 type SettingKindName = 'int32' | 'bool' | 'bytes'
 

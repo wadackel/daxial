@@ -3,7 +3,8 @@ import type { DeviceSession } from '../device/session'
 import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
 import { DAX_GESTURE_IDENTIFIER, DaxGestureApi } from '../subsystems/dax-gesture'
 import { DAX_SETTINGS_IDENTIFIER, DaxSettingsApi } from '../subsystems/dax-settings'
-import { DAX_POINTER_IDENTIFIER, DaxPointerApi, listPointerModes, MissingSettingError, type PointerModes } from '../subsystems/dax-pointer'
+import { DAX_POINTER_IDENTIFIER, listPointerModes, MissingSettingError, type PointerModes } from '../subsystems/dax-pointer'
+import { DAX_TRACKBALL_IDENTIFIER } from '../subsystems/dax-trackball'
 import { RUNTIME_COMBO_IDENTIFIER, RuntimeComboApi } from '../subsystems/runtime-combo'
 import { DAX_MACRO_IDENTIFIER, DaxMacroApi } from '../subsystems/dax-macro'
 
@@ -13,11 +14,10 @@ export const trackballApi = (session: DeviceSession) => {
   return new DaxSettingsApi(channel)
 }
 
-/** The pointer subsystem's own request: the speed reports. */
-export const pointerApi = (session: DeviceSession) => {
-  const channel = session.subsystem(DAX_POINTER_IDENTIFIER)
-  if (!channel) throw new Error('This keyboard has no pointer modes.')
-  return new DaxPointerApi(channel)
+export const sensorSettings = (session: DeviceSession) => {
+  const channel = session.subsystem(DAX_SETTINGS_IDENTIFIER)
+  if (!channel || session.subsystemIndex(DAX_TRACKBALL_IDENTIFIER) === null) throw new Error('This keyboard has no runtime sensor settings.')
+  return new DaxSettingsApi(channel)
 }
 
 export const encoderApi = (session: DeviceSession) => {
@@ -137,6 +137,10 @@ export const FEATURE_CHANGES: Record<string, FeatureChanges> = {
     save: (session) => trackballApi(session).save(DAX_POINTER_IDENTIFIER),
     discard: (session) => trackballApi(session).discard(DAX_POINTER_IDENTIFIER),
   },
+  [DAX_TRACKBALL_IDENTIFIER]: {
+    save: (session) => sensorSettings(session).save(DAX_TRACKBALL_IDENTIFIER),
+    discard: (session) => sensorSettings(session).discard(DAX_TRACKBALL_IDENTIFIER),
+  },
   [DAX_ENCODER_IDENTIFIER]: {
     save: (session) => encoderApi(session).save(DAX_ENCODER_IDENTIFIER),
     discard: (session) => encoderApi(session).discard(DAX_ENCODER_IDENTIFIER),
@@ -167,5 +171,4 @@ export const FEATURE_RELEASE: Record<string, (session: DeviceSession) => Promise
     await gestures.setEvents(false).catch(() => undefined)
     await gestures.cancelCapture().catch(() => undefined)
   },
-  [DAX_POINTER_IDENTIFIER]: (session) => pointerApi(session).setSpeedReports(false),
 }

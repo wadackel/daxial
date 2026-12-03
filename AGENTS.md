@@ -39,32 +39,18 @@ names it. Firmware, sensor, devicetree and hardware work is about that keyboard 
   the next answer replaces it. Only `useDeviceData` calls `store.read` (lint:
   `no-restricted-properties`); a copy a component reads for itself goes stale after a write, Save or
   Discard made elsewhere. A read that keeps no copy, such as listening for gesture events, says so
-  in the comment that turns the rule off for its line. So does a request a screen sends every time
-  it opens, without being asked, and the one that undoes it as the screen closes: the Trackball
-  screen turning the speed reports on and off. A `use` there would clear what the error banner says
-  each time the screen opens. A request the person asked for, and the one that undoes it as the
-  screen closes (the Gestures screen's live view, a capture left waiting), stays a `use`.
+  in the comment that turns the rule off for its line.
 - **Every write to the keyboard is RAM until saved**: the keymap, and every feature screen. No
   screen holds an edit back to write it later.
-- **The pointer modes, the speed curves, the mouse layer, the encoder bindings and the gesture
+- **The sensor resolution, the pointer modes, the mouse layer, the encoder bindings and the gesture
   settings are RAM until saved, a reset included.** They are typed dax settings, listed and written
   through `dax_settings` by owner and key; a pointer mode is a slot of the `dax_pointer` owner, and
-  the mouse layer and the base speed curves are settings of that owner (`mouse_layer_*`,
-  `base_*_curve`, slot 0, part of no mode). The keys and their forms are at the top of
-  `proto/modules/dax/settings/settings.proto`. The fake keyboard takes each owner's keys, forms
-  and defaults from the snapshot it is seeded from (`settingsOwnersOf`; the encoder bindings from
-  `encoderSettings`, with the counts the keyboard gives: daxs has one encoder, dax6 two); only what
-  the firmware does with a value is code. A refusal carries a code (`DaxSettingsError.code`),
-  never read from its sentence.
-- **A speed is a curve in absolute units, not a ratio** (`src/subsystems/speed-curve.ts`): from the
-  ball's speed in tenths of a cm/s to CPI, or to tenths of a scroll step per inch. A mode's
-  `pointer_curve` and `scroll_curve` are empty while it leaves the speed to the other modes and
-  the base curves. The graph draws the firmware's own interpolation (PCHIP, flat outside the
-  points, the formula in settings.proto), checked against the firmware's cases in
-  `speed-curve.test.ts`. The sensor's resolution is no setting: the firmware picks it from the
-  highest point of every pointer curve. While the Trackball screen is open the keyboard reports the
-  ball's speed (`DaxPointerApi`); the screen turns the reports off when it is left, and the store on
-  every disconnect (`FEATURE_RELEASE`).
+  the mouse layer is one setting of that owner (`mouse_layer_*`, slot 0, part of no mode). The
+  keys and their forms are at the top of `proto/modules/dax/settings/settings.proto`. The fake
+  keyboard takes each owner's keys, forms and defaults from the snapshot it is seeded from
+  (`settingsOwnersOf`; the encoder bindings from `encoderSettings`, with the counts the keyboard
+  gives: daxs has one encoder, dax6 two); only what the firmware does with a value is code. A
+  refusal carries a code (`DaxSettingsError.code`), never read from its sentence.
 - **An encoder binding is a slot per layer id, sensor and direction**, not per layer position:
   the firmware plays a sensor by layer id. The slot is `(layer id × sensors + sensor) × 2 +
   direction` (`encoderSlot`), so added layers move no slot. The encoders list a turn for every layer
@@ -156,8 +142,7 @@ mist palette, Manrope for the interface and JetBrains Mono for key names and num
 - **A screen changes what it shows through the `write` that `useDeviceData` returns.** It reads the
   data again after the write, refused or not, so a screen cannot forget to. For a `sharedRead` it
   shows the store's copy, which every other screen shows too. Only a request that
-  changes nothing a screen reads, such as turning gesture events on, goes to `store.use` directly;
-  one the screen sends every time it opens goes to `store.read`, as above.
+  changes nothing a screen reads, such as turning gesture events on, goes to `store.use` directly.
 - **A write carries the change, not the record the screen showed.** The binding editor hands out
   an edit (`BindingEdit`), and a gesture, a combo, a key or an encoder turn is changed from what the
   keyboard holds when the write runs: the data `write` hands its operation, `store.editKeyBindings`,
@@ -337,9 +322,9 @@ Found on hardware; each has a guard or a test, so check here before "simplifying
   no answer at all (`StudioApi.setLayerName`, `KeyboardStore`).
 - Studio notifications raised while no program holds the serial port open pile up in the firmware's
   256-byte transmit buffer, and the firmware waits forever once it is full, which stops the whole
-  keyboard. So the app must turn gesture events and speed reports off before it lets go of the port,
-  and a firmware module must not notify at boot. The store does that on every disconnect
-  (`FEATURE_RELEASE`), and the Gestures and Trackball screens when they are left; closing the browser tab with the live view on does not. On macOS
+  keyboard. So the app must turn gesture events off before it lets go of the port, and a firmware
+  module must not notify at boot. The store does that on every disconnect (`FEATURE_RELEASE`), and the
+  Gestures screen when it is left; closing the browser tab with the live view on does not. On macOS
   over USB a closed tab does not stop the keyboard: a notification raised while the port is closed is
   taken by the host and thrown away (one raised with the port closed never arrived when the port
   was opened again). The buffer fills when the USB link carries nothing at all, as at boot before a

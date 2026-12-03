@@ -41,7 +41,7 @@ async function connect(connector: Connector = fake()) {
   return user
 }
 
-/** A connected app on the Trackball screen's base speed, and how many requests the settings registry has had so far. */
+/** A connected app on the Trackball screen, and how many requests the settings registry has had so far. */
 async function connectCounting() {
   const model = withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))
   const subsystems = defaultFakeSubsystems(model)
@@ -65,14 +65,14 @@ async function connectCounting() {
   await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
   await screen.findByRole('heading', { name: 'dax6' })
   await user.click(screen.getByRole('tab', { name: 'Trackball' }))
-  await user.click(await screen.findByRole('button', { name: /^Base speed/ }))
-  const base = await screen.findByRole('main', { name: 'Base speed' })
-  await within(base).findByRole('slider', { name: 'Point 1' })
+  await user.click(await screen.findByRole('button', { name: /^Sensor/ }))
+  const sensor = await screen.findByRole('main', { name: 'Sensor' })
+  await within(sensor).findByRole('spinbutton', { name: 'Resolution' })
   const settled = async () => {
     await store.settled()
     return requests
   }
-  return { user, base, settled }
+  return { user, sensor, settled }
 }
 
 afterEach(cleanup)
@@ -232,136 +232,83 @@ describe('App', () => {
     )
   })
 
-  it('changes the base pointer speed within its range, and resets it to the firmware default until Discard', async () => {
+  it('changes the sensor resolution within its range, and resets it to the firmware default until Discard', async () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
-    await user.click(await screen.findByRole('button', { name: /^Base speed/ }))
-    const shown = () => within(screen.getByRole('main', { name: 'Base speed' }))
-    const speed = () => within(screen.getByRole('region', { name: 'Base speed' })).getByRole('spinbutton', { name: 'Speed' })
-    // The firmware's default: flat at today's 1400 CPI.
-    expect((await within(await screen.findByRole('main', { name: 'Base speed' })).findByRole('slider', { name: 'Point 1' })).getAttribute('aria-valuetext')).toBe('1400 CPI at 0.0 cm/s')
-    await user.click(shown().getByRole('slider', { name: 'Point 1' }))
-    expect(speed()).toHaveProperty('value', '1400')
+    await user.click(await screen.findByRole('button', { name: /^Sensor/ }))
+    const sensor = await screen.findByRole('main', { name: 'Sensor' })
+    const cpi = await within(sensor).findByRole('spinbutton', { name: 'Resolution' })
+    expect(cpi).toHaveProperty('value', '1400')
 
-    await user.clear(speed())
-    await user.type(speed(), '99{Enter}')
-    expect(speed().getAttribute('aria-invalid')).toBe('true')
-    await user.clear(speed())
-    await user.type(speed(), '1800{Enter}')
+    await user.clear(cpi)
+    await user.type(cpi, '800{Enter}')
     await screen.findByText('Unsaved changes')
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await screen.findByText('All changes saved')
-    await vi.waitFor(() => expect(speed()).toHaveProperty('value', '1800'))
-    expect(screen.getByRole('button', { name: /^Base speed\s*1800 CPI/ })).toBeDefined()
+    await vi.waitFor(() => expect(within(screen.getByRole('main', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '800'))
 
+    const shown = () => within(screen.getByRole('main', { name: 'Sensor' }))
     // A reset waits for Save like any other edit, so it asks nothing and Discard takes it back.
     await user.click(shown().getByRole('button', { name: 'Reset' }))
     await screen.findByText('Unsaved changes')
-    await vi.waitFor(() => expect(speed()).toHaveProperty('value', '1400'))
+    await vi.waitFor(() => expect(shown().getByRole('spinbutton')).toHaveProperty('value', '1400'))
     await user.click(screen.getByRole('button', { name: 'Discard' }))
     await screen.findByText('All changes saved')
-    await vi.waitFor(() => expect(speed()).toHaveProperty('value', '1800'))
+    await vi.waitFor(() => expect(shown().getByRole('spinbutton')).toHaveProperty('value', '800'))
 
     await user.click(shown().getByRole('button', { name: 'Reset' }))
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await screen.findByText('All changes saved')
-    await vi.waitFor(() => expect(speed()).toHaveProperty('value', '1400'))
+    await vi.waitFor(() => expect(shown().getByRole('spinbutton')).toHaveProperty('value', '1400'))
     // Nothing is written any more, so there is nothing left to reset.
     expect(shown().queryByRole('button', { name: 'Reset' })).toBeNull()
   })
 
-  it('writes nothing while a point is dragged, and once when it is let go', async () => {
-    const { base, settled } = await connectCounting()
-    const point = within(base).getByRole('slider', { name: 'Point 1' })
-    const graph = within(base).getByRole('group', { name: 'Pointer speed of the base speed' })
-    const before = await settled()
-    const pointerSettings = (snapshot as DeviceSnapshot).settings!.find(({ owner }) => owner === 'dax_pointer')!.settings.reduce((count, setting) => count + setting.defaults.length, 0)
-    fireEvent.pointerDown(point, { pointerId: 1, clientX: 46, clientY: 200 })
-    for (const clientY of [180, 160, 140, 120]) fireEvent.pointerMove(graph, { pointerId: 1, clientX: 46, clientY })
-    expect(await settled()).toBe(before)
-    fireEvent.pointerUp(graph, { pointerId: 1 })
+  it('writes the sensor resolution from the slider on release', async () => {
+    const { sensor } = await connectCounting()
+    const slider = within(sensor).getByRole('slider', { name: 'Resolution' })
+    fireEvent.change(slider, { target: { value: '900' } })
+    await vi.waitFor(() => expect(within(screen.getByRole('main', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '900'))
     await screen.findByText('Unsaved changes')
-    // The write, and the read back that follows every write: the pointer settings come in pages of 16.
-    expect(await settled()).toBe(before + 1 + Math.ceil(pointerSettings / 16))
-    expect(within(screen.getByRole('main', { name: 'Base speed' })).getByRole('slider', { name: 'Point 1' }).getAttribute('aria-valuetext')).not.toBe('1400 CPI at 0.0 cm/s')
   })
 
-  it('moves a point with the arrow keys, adds and deletes points, flattens the curve and steps back with Undo', async () => {
-    const { user, base } = await connectCounting()
-    const point = (index: number) => within(screen.getByRole('main', { name: 'Base speed' })).getByRole('slider', { name: `Point ${index}` })
-    const inspector = () => within(screen.getByRole('region', { name: 'Base speed' }))
-    point(1).focus()
-    await user.keyboard('{Shift>}{ArrowUp}{/Shift}')
-    await vi.waitFor(() => expect(point(1).getAttribute('aria-valuetext')).toBe('1500 CPI at 0.0 cm/s'))
-    await user.click(inspector().getByRole('button', { name: 'Add a point' }))
-    await vi.waitFor(() => expect(point(2).getAttribute('aria-valuetext')).toBe('1500 CPI at 10.0 cm/s'))
-    // The new point is selected, and its fields nudge it by a step.
-    await user.click(inspector().getByRole('button', { name: 'Speed: up by 10 CPI' }))
-    await vi.waitFor(() => expect(point(2).getAttribute('aria-valuetext')).toBe('1510 CPI at 10.0 cm/s'))
-    await user.click(inspector().getByRole('button', { name: 'At ball speed: up by 0.5 cm/s' }))
-    await vi.waitFor(() => expect(point(2).getAttribute('aria-valuetext')).toBe('1510 CPI at 10.5 cm/s'))
-    expect(within(base).getByRole('button', { name: 'No acceleration' })).toHaveProperty('disabled', false)
+  it('writes nothing while the slider moves, and once when it is let go', async () => {
+    const { sensor, settled } = await connectCounting()
+    const slider = within(sensor).getByRole('slider', { name: 'Resolution' })
+    const before = await settled()
+    for (const value of ['900', '1000', '1100', '1200', '1300']) fireEvent.input(slider, { target: { value } })
+    expect(await settled()).toBe(before)
+    fireEvent.change(slider, { target: { value: '1300' } })
+    await vi.waitFor(() => expect(within(screen.getByRole('main', { name: 'Sensor' })).getByRole('spinbutton')).toHaveProperty('value', '1300'))
+    // The write and the read back that follows every write.
+    expect(await settled()).toBe(before + 2)
+  })
 
-    await user.click(within(screen.getByRole('main', { name: 'Base speed' })).getByRole('button', { name: 'Undo' }))
-    await vi.waitFor(() => expect(point(2).getAttribute('aria-valuetext')).toBe('1510 CPI at 10.0 cm/s'))
-    await user.click(within(screen.getByRole('main', { name: 'Base speed' })).getByRole('button', { name: 'No acceleration' }))
-    await vi.waitFor(() => expect(within(screen.getByRole('main', { name: 'Base speed' })).queryByRole('slider', { name: 'Point 2' })).toBeNull())
-    await user.click(within(screen.getByRole('main', { name: 'Base speed' })).getByRole('button', { name: 'Undo' }))
-    await vi.waitFor(() => expect(point(2).getAttribute('aria-valuetext')).toBe('1510 CPI at 10.0 cm/s'))
-
-    // Undo steps back only the curve shown: the scroll curve has nothing to undo.
-    await user.click(within(screen.getByRole('main', { name: 'Base speed' })).getByRole('radio', { name: 'Scroll' }))
-    expect(within(screen.getByRole('main', { name: 'Base speed' })).getByRole('button', { name: 'Undo' })).toHaveProperty('disabled', true)
-    await user.click(within(screen.getByRole('main', { name: 'Base speed' })).getByRole('radio', { name: 'Pointer' }))
-    expect(within(screen.getByRole('main', { name: 'Base speed' })).getByRole('button', { name: 'Undo' })).toHaveProperty('disabled', false)
-
-    point(2).focus()
-    await user.click(inspector().getByRole('button', { name: 'Delete point' }))
-    await vi.waitFor(() => expect(within(screen.getByRole('main', { name: 'Base speed' })).queryByRole('slider', { name: 'Point 2' })).toBeNull())
-
-    // Discard takes every edit back, and leaves nothing to step back to.
+  it('puts the slider back to what the keyboard holds on discard', async () => {
+    const { user, sensor } = await connectCounting()
+    const slider = within(sensor).getByRole('slider', { name: 'Resolution' })
+    for (const value of ['900', '2000']) fireEvent.input(slider, { target: { value } })
+    expect(slider).toHaveProperty('value', '2000')
     await user.click(screen.getByRole('button', { name: 'Discard' }))
-    await screen.findByText('All changes saved')
-    await vi.waitFor(() => expect(point(1).getAttribute('aria-valuetext')).toBe('1400 CPI at 0.0 cm/s'))
-    expect(within(screen.getByRole('main', { name: 'Base speed' })).getByRole('button', { name: 'Undo' })).toHaveProperty('disabled', true)
+    await vi.waitFor(() => {
+      const region = within(screen.getByRole('main', { name: 'Sensor' }))
+      expect(region.getByRole('slider')).toHaveProperty('value', (region.getByRole('spinbutton') as HTMLInputElement).value)
+    })
   })
 
-  it('gives a mode a curve of its own starting from the base one, keeps it saved, and shows it in the list', async () => {
+  it('keeps a saved trackball speed and shows it as a ratio', async () => {
     const user = await connect()
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
     await user.click(await screen.findByRole('button', { name: /^Scroll/ }))
-    const main = () => within(screen.getByRole('main', { name: 'Mode Scroll' }))
-    expect(screen.getByRole('button', { name: /^Scroll\s*base speed · on Layer 6/ })).toBeDefined()
-    await user.click(main().getByRole('radio', { name: 'Scroll' }))
-    // Without a curve of its own, the mode shows the base one dashed, with no point to move.
-    expect(main().queryByRole('slider')).toBeNull()
-    await user.click(main().getByRole('checkbox', { name: 'Own scroll speed' }))
-    await vi.waitFor(() => expect(main().getByRole('slider', { name: 'Point 1' }).getAttribute('aria-valuetext')).toBe('21.9 steps/in at 0.0 cm/s'))
-    main().getByRole('slider', { name: 'Point 1' }).focus()
-    await user.keyboard('{ArrowDown}')
-    await vi.waitFor(() => expect(main().getByRole('slider', { name: 'Point 1' }).getAttribute('aria-valuetext')).toBe('21.4 steps/in at 0.0 cm/s'))
+    const scroll = await screen.findByRole('region', { name: 'Scroll' })
+    expect(within(scroll).getByText(/×0\.0156/)).toBeDefined()
+    const divisor = within(scroll).getByRole('spinbutton', { name: 'Divide by' })
+    await user.clear(divisor)
+    await user.type(divisor, '32{Enter}')
     await screen.findByText('Unsaved changes')
     await user.click(screen.getByRole('button', { name: 'Save' }))
     await screen.findByText('All changes saved')
-    expect(screen.getByRole('button', { name: /^Scroll\s*21\.4 steps\/in · on Layer 6/ })).toBeDefined()
-    // The base speed stays as it was.
-    expect(screen.getByRole('button', { name: /^Base speed\s*1400 CPI/ })).toBeDefined()
-
-    // Turning it off leaves the speed to the base curve again.
-    await user.click(main().getByRole('checkbox', { name: 'Own scroll speed' }))
-    await vi.waitFor(() => expect(main().queryByRole('slider')).toBeNull())
-  })
-
-  it('shows where the ball\'s speed falls on the curve, and turns the reports off when the screen is left', async () => {
-    const user = await connect()
-    await user.click(screen.getByRole('tab', { name: 'Trackball' }))
-    await user.click(await screen.findByRole('button', { name: /^Base speed/ }))
-    // The fake keyboard plays a roll as the reports are turned on.
-    await screen.findByText('Ball at 8.0 cm/s gives 1400 CPI.')
-    expect(document.querySelectorAll('.curve-live')).toHaveLength(3)
-    await user.click(within(screen.getByRole('main', { name: 'Base speed' })).getByRole('radio', { name: 'Scroll' }))
-    expect(screen.getByText('Ball at 8.0 cm/s gives 1400 CPI, from the base pointer speed.')).toBeDefined()
-    expect(document.querySelectorAll('.curve-live')).toHaveLength(0)
+    expect(within(screen.getByRole('region', { name: 'Scroll' })).getByText(/×0\.031/)).toBeDefined()
   })
 
   it('shows the gesture sets with their layers and gestures, and reverts a tuning change on discard', async () => {

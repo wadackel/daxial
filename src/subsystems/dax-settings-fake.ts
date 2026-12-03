@@ -34,8 +34,6 @@ export interface FakeSettingsOwner {
 export interface FakeDaxSettings extends FakeSubsystem {
   /** Stores bytes in a slot without checking them, as a firmware of another version would have. */
   storeRaw(owner: string, key: string, slot: number, value: Uint8Array): void
-  /** What a slot holds as the firmware reads it: what was written, else its default; null for neither. */
-  shown(owner: string, key: string, slot: number): Uint8Array | null
 }
 
 const PAGE_SIZE = 16
@@ -175,7 +173,6 @@ export function createFakeDaxSettings(owners: FakeSettingsOwner[]): FakeDaxSetti
     restart: () => {
       for (const entry of slots) entry.live = entry.saved
     },
-    shown: (owner, key, slot) => shownBy(owner)(key, slot),
     storeRaw: (owner, key, slot, value) => {
       const entry = find(owner, key, slot)
       if (!entry) throw new Error(`no setting ${owner}/${key}/${slot}`)

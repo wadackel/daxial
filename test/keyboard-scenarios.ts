@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { comboApi, encoderApi, FEATURE_CHANGES, FEATURE_RELEASE, gestureApi, macroApi, pointerApi, trackballApi } from '../src/app/features'
+import { comboApi, encoderApi, FEATURE_CHANGES, FEATURE_RELEASE, gestureApi, macroApi, sensorSettings, trackballApi } from '../src/app/features'
 import { type KeyboardModel, loadKeyboard } from '../src/device/model'
 import { DeviceSession } from '../src/device/session'
 import { type DeviceSnapshot, fromSnapshot, readFeatures } from '../src/device/snapshot'
@@ -8,30 +8,18 @@ import { applyImport, planImport } from '../src/app/settings-import'
 import { StudioRequestError } from '../src/rpc/studio'
 import type { Transport } from '../src/rpc/transport'
 import { DAX_GESTURE_IDENTIFIER, encodeGesture, type Gesture, type GestureDirection } from '../src/subsystems/dax-gesture'
-import {
-  BASE_CURVE_KEYS,
-  CURVE_KEYS,
-  DAX_POINTER_IDENTIFIER,
-  listPointerModes,
-  nameMode,
-  resetBaseSpeed,
-  resetMode,
-  resetMouseLayer,
-  writeBaseCurve,
-  writeMode,
-  writeModeCurve,
-  writeMouseLayer,
-} from '../src/subsystems/dax-pointer'
-import { type Curve, decodeCurve, encodeCurve } from '../src/subsystems/speed-curve'
+import { DAX_POINTER_IDENTIFIER, listPointerModes, nameMode, POINTER_KEYS, resetMode, resetMouseLayer, writeMode, writeMouseLayer } from '../src/subsystems/dax-pointer'
 import {
   DAX_SETTINGS_IDENTIFIER,
   type DaxSetting,
   DaxSettingsApi,
   DaxSettingsError,
   DaxSettingsErrorCode,
+  decodeInt32,
   encodeBool,
   encodeInt32,
 } from '../src/subsystems/dax-settings'
+import { DAX_TRACKBALL_CPI_KEY, DAX_TRACKBALL_IDENTIFIER, readResolution, resetResolution, type SensorResolution, writeResolution } from '../src/subsystems/dax-trackball'
 import { encoderSettings } from '../src/subsystems/fakes'
 import { DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, ENCODER_SENSOR_NAME_KEY, type EncoderModel, type EncoderTurn, encoderSlot, loadEncoders, writeEncoderBinding } from '../src/subsystems/dax-encoder'
 import { DAX_SYSTEM_IDENTIFIER } from '../src/subsystems/dax-system'
@@ -63,6 +51,7 @@ export const FEATURE_SUBSYSTEMS = [
   DAX_ENCODER_IDENTIFIER,
   DAX_POINTER_IDENTIFIER,
   DAX_SETTINGS_IDENTIFIER,
+  DAX_TRACKBALL_IDENTIFIER,
   DAX_GESTURE_IDENTIFIER,
   RUNTIME_COMBO_IDENTIFIER,
   DAX_MACRO_IDENTIFIER,
@@ -158,6 +147,16 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
 
     const settingsApi = () => new DaxSettingsApi(session.subsystem(DAX_SETTINGS_IDENTIFIER)!)
 
+    /** A resolution away from the default, so a value that survives a restart cannot be the default showing through. */
+    const otherResolution = (cpi: SensorResolution) => ((cpi.defaultValue ?? cpi.value) === cpi.min ? cpi.max : cpi.min)
+
+    /** Puts the resolution back as the scenario found it, and saves that. */
+    const restoreResolution = async (cpi: SensorResolution) => {
+      const api = sensorSettings(session)
+      await (cpi.written ? writeResolution(api, cpi.value) : resetResolution(api)).catch(() => undefined)
+      await api.save(DAX_TRACKBALL_IDENTIFIER).catch(() => undefined)
+    }
+
     /** The firmware's number of layers, which Studio splits into those listed and those it could add. */
     const layerCount = () => model.keymap.layers.length + model.keymap.availableLayers
 
@@ -179,29 +178,17 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       await api.save(DAX_ENCODER_IDENTIFIER).catch(() => undefined)
     }
 
-    /** A pointer setting of slot 0 as listed, so a scenario can put it back as it found it. */
-    const pointerSetting = async (key: string) => (await settingsApi().list(DAX_POINTER_IDENTIFIER)).find((setting) => setting.key === key && setting.slot === 0)!
+    /** The first pointer mode's speed as listed, so a scenario can put it back as it found it. */
+    const pointerSpeed = async () =>
+      (await settingsApi().list(DAX_POINTER_IDENTIFIER)).find((setting) => setting.key === POINTER_KEYS.scaleMultiplier && setting.slot === 0)!
 
-    /** Drops what a scenario left unsaved, puts each setting back as found, and saves that. */
-    const restorePointerSettings = async (...found: DaxSetting[]) => {
+    /** Drops what a scenario left unsaved, puts the speed back as found, and saves that. */
+    const restorePointerSpeed = async (found: DaxSetting) => {
       const api = trackballApi(session)
       await api.discard(DAX_POINTER_IDENTIFIER).catch(() => undefined)
-      for (const each of found) {
-        await (each.written ? api.write(DAX_POINTER_IDENTIFIER, each.key, each.slot, each.value) : api.reset(DAX_POINTER_IDENTIFIER, each.key, each.slot)).catch(() => undefined)
-      }
+      await (found.written ? api.write(DAX_POINTER_IDENTIFIER, found.key, found.slot, found.value) : api.reset(DAX_POINTER_IDENTIFIER, found.key, found.slot)).catch(() => undefined)
       await api.save(DAX_POINTER_IDENTIFIER).catch(() => undefined)
     }
-
-    /** A pointer curve that rises from slow moves to fast ones, as #193 asks of the base curve; one a value higher stands apart from it. */
-    const rising = (low = 900): Curve => [
-      { x: 20, y: low },
-      { x: 150, y: low * 2 },
-    ]
-    const precision: Curve = [
-      { x: 10, y: 300 },
-      { x: 120, y: 600 },
-    ]
-    const slowScroll: Curve = [{ x: 0, y: 50 }]
 
     /** A gesture slot nothing was written to and that has no default, so a reset leaves it exactly as found. */
     const blankGestureSlot = async () =>
@@ -476,81 +463,21 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     /** The modes as listed: Pointer and Scroll come with the firmware, and the rest are made at runtime. */
     const pointerModes = async () => (await listPointerModes(trackballApi(session))).modes
 
-    it('applies a mode curve and a base curve at once, reports them as unsaved, and reverts them on discard', async ({ skip }) => {
+    it('applies a pointer setting at once, reports it as unsaved, and reverts it on discard', async ({ skip }) => {
       need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
       const api = trackballApi(session)
-      const before = await listPointerModes(api)
-      expect(before.modes.length).toBeGreaterThan(0)
-      // Every mode starts with both curves unchanged, Pointer and Scroll included; the base curves are flat.
-      for (const mode of before.modes.filter((each) => !each.written)) expect(mode.curves).toEqual({ pointer: null, scroll: null })
-      if (!before.base.written.pointer && !before.base.written.scroll) for (const curve of Object.values(before.base.curves)) expect(curve).toHaveLength(1)
-      const [first] = before.modes
+      const modes = await pointerModes()
+      expect(modes.length).toBeGreaterThan(0)
+      const [first] = modes
       try {
-        await writeModeCurve(api, first.slot, 'pointer', precision)
-        await writeBaseCurve(api, 'pointer', rising())
-        const edited = await listPointerModes(api)
-        expect(edited.modes[0]).toMatchObject({ curves: { pointer: precision, scroll: before.modes[0].curves.scroll }, written: true })
-        // Changing the base curve leaves the mode's own as it was.
-        expect(edited.base).toMatchObject({ curves: { pointer: rising(), scroll: before.base.curves.scroll }, written: { pointer: true, scroll: before.base.written.scroll } })
-        expect(await pointerSetting(BASE_CURVE_KEYS.pointer)).toMatchObject({ unsaved: true })
-        await writeModeCurve(api, first.slot, 'pointer', null)
-        expect((await pointerModes())[0].curves.pointer).toBeNull()
-        await resetBaseSpeed(api)
-        const reset = (await listPointerModes(api)).base
-        expect(reset.written).toEqual({ pointer: false, scroll: false })
-        if (!before.base.written.pointer && !before.base.written.scroll) expect(reset).toEqual(before.base)
+        await writeMode(api, first.slot, 'scaleMultiplier', first.scaleMultiplier + 1)
+        expect((await pointerModes())[0]).toMatchObject({ scaleMultiplier: first.scaleMultiplier + 1, written: true })
+        expect(await pointerSpeed()).toMatchObject({ unsaved: true })
       } finally {
         await api.discard(DAX_POINTER_IDENTIFIER)
       }
-      expect(await listPointerModes(api)).toEqual(before)
-      expect(await pointerSetting(BASE_CURVE_KEYS.pointer)).toMatchObject({ unsaved: false })
-    })
-
-    it('refuses a curve the firmware cannot use', async ({ skip }) => {
-      need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
-      const api = settingsApi()
-      const { INVALID } = DaxSettingsErrorCode
-      const point = (x: number, y: number) => ({ x, y })
-      const refused: [string, Curve | Uint8Array][] = [
-        ['x that does not rise', [point(50, 900), point(50, 1800)]],
-        ['seven points', Array.from({ length: 7 }, (_, index) => point(index * 10, 1000))],
-        ['a pointer speed under 100 CPI', [point(0, 99)]],
-        ['a pointer speed over 4826 CPI', [point(0, 4827)]],
-        ['a ball speed over 200 cm/s', [point(2001, 1000)]],
-        ['part of a point', Uint8Array.of(0, 0, 0x78)],
-      ]
-      for (const [what, curve] of refused) {
-        const bytes = curve instanceof Uint8Array ? curve : encodeCurve(curve)
-        expect(await refusal(api.write(DAX_POINTER_IDENTIFIER, BASE_CURVE_KEYS.pointer, 0, bytes)), what).toBe(INVALID)
-        expect(await refusal(api.write(DAX_POINTER_IDENTIFIER, CURVE_KEYS.pointer, 0, bytes)), what).toBe(INVALID)
-      }
-      expect(await refusal(api.write(DAX_POINTER_IDENTIFIER, CURVE_KEYS.scroll, 0, encodeCurve([point(0, 4)])))).toBe(INVALID)
-      expect(await refusal(api.write(DAX_POINTER_IDENTIFIER, CURVE_KEYS.scroll, 0, encodeCurve([point(0, 2001)])))).toBe(INVALID)
-      // The edges are taken: six points, the lowest and the highest speeds.
-      try {
-        const six = Array.from({ length: 6 }, (_, index) => point(index * 400, index === 5 ? 4826 : 100 + index))
-        expect(await refusal(api.write(DAX_POINTER_IDENTIFIER, CURVE_KEYS.pointer, 0, encodeCurve(six)))).toBe('accepted')
-        expect(await refusal(api.write(DAX_POINTER_IDENTIFIER, CURVE_KEYS.scroll, 0, encodeCurve([point(0, 5), point(2000, 2000)])))).toBe('accepted')
-      } finally {
-        await trackballApi(session).discard(DAX_POINTER_IDENTIFIER)
-      }
-      expect((await settingsApi().list(DAX_POINTER_IDENTIFIER)).filter((setting) => setting.unsaved)).toEqual([])
-    })
-
-    it('turns the speed reports on and off when asked, and turns them off on release', async ({ skip }) => {
-      need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
-      const api = pointerApi(session)
-      // Hardware reports only while the ball moves, and nobody rolls it here; the fake plays a roll.
-      const reports: number[] = []
-      const stop = api.onSpeedReport((report) => reports.push(report.speed))
-      try {
-        await api.setSpeedReports(true)
-        await api.setSpeedReports(false)
-      } finally {
-        stop()
-        await FEATURE_RELEASE[DAX_POINTER_IDENTIFIER](session)
-      }
-      for (const speed of reports) expect(speed).toBeLessThanOrEqual(2000)
+      expect(await pointerModes()).toEqual(modes)
+      expect(await pointerSpeed()).toMatchObject({ unsaved: false })
     })
 
     it('keeps making, renaming and deleting a pointer mode in RAM, and takes each back on discard', async ({ skip }) => {
@@ -563,8 +490,8 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       try {
         await nameMode(api, slot, 'contract')
         const made = await listPointerModes(api)
-        // A new mode starts off unless called, with both curves unchanged and no direction change.
-        expect(made.modes.find((mode) => mode.slot === slot)).toMatchObject({ name: 'contract', builtIn: false, calledOnly: true, curves: { pointer: null, scroll: null }, rotationDegrees: 0 })
+        // A new mode starts off unless called, at ×1, with no direction change.
+        expect(made.modes.find((mode) => mode.slot === slot)).toMatchObject({ name: 'contract', builtIn: false, calledOnly: true, scaleMultiplier: 1, scaleDivisor: 1, rotationDegrees: 0 })
         expect(made.free).not.toContain(slot)
         // A name another mode shows, or one the firmware gives another mode, is refused.
         const other = before.free.find((each) => each !== slot)
@@ -575,8 +502,8 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
           expect(await refusal(nameMode(api, slot, builtIn.name))).toBe(DaxSettingsErrorCode.INVALID)
         }
         await nameMode(api, slot, 'contract renamed')
-        await writeModeCurve(api, slot, 'scroll', slowScroll)
-        expect((await pointerModes()).find((mode) => mode.slot === slot)).toMatchObject({ name: 'contract renamed', curves: { pointer: null, scroll: slowScroll } })
+        await writeMode(api, slot, 'scaleDivisor', 3)
+        expect((await pointerModes()).find((mode) => mode.slot === slot)).toMatchObject({ name: 'contract renamed', scaleDivisor: 3 })
         await resetMode(api, slot)
         const deleted = await listPointerModes(api)
         expect(deleted.free).toContain(slot)
@@ -611,54 +538,45 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     it.runIf(flashWrites)('brings the devicetree values back on a pointer reset, and the saved edit back on discard', async ({ skip }) => {
       need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
       const api = trackballApi(session)
-      const found = [await pointerSetting(CURVE_KEYS.pointer), await pointerSetting(BASE_CURVE_KEYS.pointer)]
-      const devicetree = decodeCurve(found[1].defaultValue, 'pointer')
-      expect(devicetree).not.toBeNull()
+      const found = await pointerSpeed()
+      const devicetree = decodeInt32(found.defaultValue)!
+      const edited = devicetree + 1
       try {
-        await writeModeCurve(api, 0, 'pointer', precision)
-        await writeBaseCurve(api, 'pointer', rising())
+        await writeMode(api, 0, 'scaleMultiplier', edited)
         await api.save(DAX_POINTER_IDENTIFIER)
         await resetMode(api, 0)
-        await resetBaseSpeed(api)
-        const reset = await listPointerModes(api)
-        expect(reset.modes[0]).toMatchObject({ curves: { pointer: null }, written: false })
-        expect(reset.base).toMatchObject({ curves: { pointer: devicetree }, written: { pointer: false } })
-        expect(await pointerSetting(BASE_CURVE_KEYS.pointer)).toMatchObject({ unsaved: true })
+        expect((await pointerModes())[0]).toMatchObject({ scaleMultiplier: devicetree, written: false })
+        expect(await pointerSpeed()).toMatchObject({ unsaved: true })
         await api.discard(DAX_POINTER_IDENTIFIER)
-        const back = await listPointerModes(api)
-        expect(back.modes[0]).toMatchObject({ curves: { pointer: precision }, written: true })
-        expect(back.base).toMatchObject({ curves: { pointer: rising() }, written: { pointer: true } })
-        expect(await pointerSetting(BASE_CURVE_KEYS.pointer)).toMatchObject({ unsaved: false })
+        expect((await pointerModes())[0]).toMatchObject({ scaleMultiplier: edited, written: true })
+        expect(await pointerSpeed()).toMatchObject({ unsaved: false })
       } finally {
-        await restorePointerSettings(...found)
+        await restorePointerSpeed(found)
       }
     })
 
     it.runIf(flashWrites)('keeps a saved pointer setting and a made mode across a restart, and drops what was not saved', async ({ skip }) => {
       need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER, DAX_SYSTEM_IDENTIFIER)
       if (!restart) return skip()
-      const found = [await pointerSetting(CURVE_KEYS.pointer), await pointerSetting(BASE_CURVE_KEYS.pointer), await pointerSetting(BASE_CURVE_KEYS.scroll)]
+      const found = await pointerSpeed()
       const before = await listPointerModes(trackballApi(session))
       const [first] = before.modes
       const made = before.free[0]
+      const edited = first.scaleMultiplier + 1
       try {
-        await writeModeCurve(trackballApi(session), 0, 'pointer', precision)
-        await writeBaseCurve(trackballApi(session), 'pointer', rising())
-        await writeBaseCurve(trackballApi(session), 'scroll', slowScroll)
+        await writeMode(trackballApi(session), 0, 'scaleMultiplier', edited)
         if (made !== undefined) {
           await nameMode(trackballApi(session), made, 'contract')
-          await writeModeCurve(trackballApi(session), made, 'scroll', slowScroll)
+          await writeMode(trackballApi(session), made, 'scaleDivisor', 3)
         }
         await trackballApi(session).save(DAX_POINTER_IDENTIFIER)
         // Left unsaved, so the restart is seen to happen: it must be gone afterwards.
         await writeMode(trackballApi(session), 0, 'xInvert', !first.xInvert)
-        await writeBaseCurve(trackballApi(session), 'pointer', rising(1000))
         await restartKeyboard()
-        const after = await listPointerModes(trackballApi(session))
-        expect(after.modes[0]).toMatchObject({ curves: { pointer: precision }, xInvert: first.xInvert })
-        expect(after.base).toEqual({ curves: { pointer: rising(), scroll: slowScroll }, written: { pointer: true, scroll: true } })
-        if (made !== undefined) expect(after.modes.find((mode) => mode.slot === made)).toMatchObject({ name: 'contract', curves: { pointer: null, scroll: slowScroll }, calledOnly: true })
-        expect(await pointerSetting(BASE_CURVE_KEYS.pointer)).toMatchObject({ written: true, unsaved: false })
+        const after = await pointerModes()
+        expect(after[0]).toMatchObject({ scaleMultiplier: edited, xInvert: first.xInvert })
+        if (made !== undefined) expect(after.find((mode) => mode.slot === made)).toMatchObject({ name: 'contract', scaleDivisor: 3, calledOnly: true })
+        expect(await pointerSpeed()).toMatchObject({ written: true, unsaved: false })
       } finally {
         if (made !== undefined) {
           const api = trackballApi(session)
@@ -666,30 +584,69 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
           await resetMode(api, made).catch(() => undefined)
           await api.save(DAX_POINTER_IDENTIFIER).catch(() => undefined)
         }
-        await restorePointerSettings(...found)
+        await restorePointerSpeed(found)
       }
       // A reboot waits up to 5 s for the port to go and 60 s for the keyboard to come back.
     }, 90_000)
 
-    it.runIf(flashWrites)('keeps a saved gesture across a restart, and drops what was not saved', async ({ skip }) => {
-      need(skip, DAX_GESTURE_IDENTIFIER, DAX_SETTINGS_IDENTIFIER, DAX_SYSTEM_IDENTIFIER)
+    it('applies a sensor resolution at once, reports it as unsaved, and reverts it on discard', async ({ skip }) => {
+      need(skip, DAX_TRACKBALL_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+      const api = sensorSettings(session)
+      const cpi = await readResolution(api)
+      expect(cpi).toMatchObject({ unsaved: false })
+      expect(cpi.value).toBeGreaterThanOrEqual(cpi.min)
+      expect(cpi.value).toBeLessThanOrEqual(cpi.max)
+      const next = cpi.value === cpi.min ? cpi.max : cpi.min
+      try {
+        await writeResolution(api, next)
+        expect(await readResolution(api)).toMatchObject({ value: next, written: true, unsaved: true })
+      } finally {
+        await api.discard(DAX_TRACKBALL_IDENTIFIER)
+      }
+      expect(await readResolution(api)).toEqual(cpi)
+    })
+
+    it.runIf(flashWrites)('brings the default resolution back on reset, and the saved one back on discard', async ({ skip }) => {
+      need(skip, DAX_TRACKBALL_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+      const api = sensorSettings(session)
+      const cpi = await readResolution(api)
+      const next = otherResolution(cpi)
+      try {
+        await writeResolution(api, next)
+        await api.save(DAX_TRACKBALL_IDENTIFIER)
+        await resetResolution(api)
+        expect(await readResolution(api)).toMatchObject({ value: cpi.defaultValue ?? cpi.value, written: false, unsaved: true })
+        await api.discard(DAX_TRACKBALL_IDENTIFIER)
+        expect(await readResolution(api)).toMatchObject({ value: next, written: true, unsaved: false })
+      } finally {
+        await restoreResolution(cpi)
+      }
+    })
+
+    it.runIf(flashWrites)('keeps a saved resolution and gesture across a restart, and drops what was not saved', async ({ skip }) => {
+      need(skip, DAX_TRACKBALL_IDENTIFIER, DAX_GESTURE_IDENTIFIER, DAX_SETTINGS_IDENTIFIER, DAX_SYSTEM_IDENTIFIER)
+      const cpi = await readResolution(sensorSettings(session))
       const config = await gestureApi(session).load()
       const slot = await blankGestureSlot()
       const first = config.slots.find((gesture) => gesture !== null)
       if (!restart || slot === undefined || !first) return skip()
       const gesture: Gesture = { ...first, pattern: ['up', 'down', 'up'] }
       try {
+        await writeResolution(sensorSettings(session), otherResolution(cpi))
         await gestureApi(session).setSlot(slot, gesture)
+        await sensorSettings(session).save(DAX_TRACKBALL_IDENTIFIER)
         await gestureApi(session).save()
         // Left unsaved, so the restart is seen to happen: it must be gone afterwards.
         await gestureApi(session).setTuning('strokeSize', config.tuning.strokeSize + 10)
         await restartKeyboard()
+        expect(await readResolution(sensorSettings(session))).toMatchObject({ value: otherResolution(cpi), written: true, unsaved: false })
         const restarted = await gestureApi(session).load()
         expect(restarted.slots[slot]).toEqual(gesture)
         expect(restarted.tuning.strokeSize).toBe(config.tuning.strokeSize)
         const stored = (await settingsApi().list(DAX_GESTURE_IDENTIFIER)).find((setting) => setting.key === 'gesture' && setting.slot === slot)
         expect(stored).toMatchObject({ written: true, unsaved: false })
       } finally {
+        await restoreResolution(cpi)
         // A discard first: if the restart never happened, the tuning edit must not be saved with the reset.
         await gestureApi(session).discard().catch(() => undefined)
         if (slot !== undefined) await settingsApi().reset(DAX_GESTURE_IDENTIFIER, 'gesture', slot).catch(() => undefined)
@@ -699,18 +656,15 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     }, 90_000)
 
     it('refuses what a setting cannot hold, and lists every setting past one page', async ({ skip }) => {
-      need(skip, DAX_POINTER_IDENTIFIER, DAX_GESTURE_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+      need(skip, DAX_TRACKBALL_IDENTIFIER, DAX_GESTURE_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
       const api = settingsApi()
+      const cpi = await readResolution(sensorSettings(session))
       const config = await gestureApi(session).load()
       const first = config.slots.find((gesture) => gesture !== null)
       expect(first).toBeDefined()
       const { INVALID, NOT_FOUND, READ_ONLY } = DaxSettingsErrorCode
-      expect(await refusal(api.write(DAX_POINTER_IDENTIFIER, 'rotation', 0, encodeInt32(361)))).toBe(INVALID)
-      expect(await refusal(api.write(DAX_POINTER_IDENTIFIER, 'rotation', 0, encodeBool(true)))).toBe(INVALID)
-      expect(await refusal(api.write(DAX_POINTER_IDENTIFIER, BASE_CURVE_KEYS.pointer, 1, encodeCurve(precision)))).toBe(NOT_FOUND)
-      // The settings a ratio and the sensor's resolution were are gone.
-      expect(await refusal(api.write(DAX_POINTER_IDENTIFIER, 'scale_mul', 0, encodeInt32(1)))).toBe(NOT_FOUND)
-      expect(await refusal(api.list('dax_trackball'))).toBe(NOT_FOUND)
+      expect(await refusal(api.write(DAX_TRACKBALL_IDENTIFIER, DAX_TRACKBALL_CPI_KEY, 0, encodeInt32(cpi.max + 1)))).toBe(INVALID)
+      expect(await refusal(api.write(DAX_TRACKBALL_IDENTIFIER, DAX_TRACKBALL_CPI_KEY, 0, encodeBool(true)))).toBe(INVALID)
       expect(await refusal(api.write(DAX_GESTURE_IDENTIFIER, 'eager', 0, Uint8Array.of(2)))).toBe(INVALID)
       expect(await refusal(api.write(DAX_GESTURE_IDENTIFIER, 'profile_name', 0, new TextEncoder().encode('renamed')))).toBe(READ_ONLY)
       expect(await refusal(api.reset(DAX_GESTURE_IDENTIFIER, 'profile_name', 0))).toBe(READ_ONLY)
@@ -782,35 +736,9 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       expect(made.file.layers.map((layer) => layer.id)).toEqual(model.keymap.layers.map((layer) => layer.id))
       // Every owner the keyboard carries is in the file: a missing one would be left as it is by an import.
       const owners = (made.file.settings ?? []).map(({ owner }) => owner)
-      for (const owner of [DAX_POINTER_IDENTIFIER, DAX_ENCODER_IDENTIFIER, DAX_GESTURE_IDENTIFIER]) {
+      for (const owner of [DAX_TRACKBALL_IDENTIFIER, DAX_POINTER_IDENTIFIER, DAX_ENCODER_IDENTIFIER, DAX_GESTURE_IDENTIFIER]) {
         expect(owners.includes(owner), owner).toBe(session.subsystemIndex(owner) !== null && session.subsystem(DAX_SETTINGS_IDENTIFIER) !== null)
       }
-    })
-
-    it('refuses a settings file made before the speed curves, naming the settings this keyboard lacks', async ({ skip }) => {
-      need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
-      const made = settingsFileOf(await readHeldSettings(session), { name: session.identity.name, behaviors: model.behaviors })
-      if (!('file' in made)) throw new Error(made.problems.join(' '))
-      // Such a file has the sensor's resolution and each mode's ratio where this one has curves.
-      const curveKeys: string[] = [...Object.values(CURVE_KEYS), ...Object.values(BASE_CURVE_KEYS)]
-      const old: SettingsFile = {
-        ...made.file,
-        settings: [
-          { owner: 'dax_trackball', settings: [{ key: 'cpi', slot: 0, written: false, value: 1400 }] },
-          ...(made.file.settings ?? []).map((group) => {
-            if (group.owner !== DAX_POINTER_IDENTIFIER) return group
-            const slots = group.settings.filter((setting) => setting.key === 'name').map((setting) => setting.slot)
-            const ratios = slots.flatMap((slot) => ['scale_mul', 'scale_div'].map((key) => ({ key, slot, written: false, value: 1 })))
-            return { ...group, settings: [...group.settings.filter((setting) => !curveKeys.includes(setting.key)), ...ratios] }
-          }),
-        ],
-      }
-      const planned = planImport(old, { name: session.identity.name, behaviors: model.behaviors, held: await readHeldSettings(session) })
-      const problems = 'problems' in planned ? planned.problems : []
-      expect(problems).toContain('The file has settings of dax_trackball, which this keyboard does not have.')
-      expect(problems).toContain('The file has the setting dax_pointer scale_mul[0], which this keyboard does not have or cannot change.')
-      expect(problems).toContain('This keyboard has the setting dax_pointer base_pointer_curve[0], which the file does not have.')
-      expect(problems).toContain('This keyboard has the setting dax_pointer pointer_curve[0], which the file does not have.')
     })
 
     it('takes back a settings file made from it after edits to its layers, keys, settings, macros and combos, in RAM until a discard', async () => {
@@ -828,8 +756,8 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
         await session.studio.removeLayer(count >= 3 ? 1 : count - 1)
         const settings = session.subsystem(DAX_SETTINGS_IDENTIFIER) ? settingsApi() : null
         if (settings && session.subsystemIndex(DAX_POINTER_IDENTIFIER) !== null) {
-          await writeBaseCurve(settings, 'pointer', rising())
-          await writeModeCurve(settings, 0, 'scroll', slowScroll)
+          const speed = await pointerSpeed()
+          await settings.write(DAX_POINTER_IDENTIFIER, speed.key, 0, encodeInt32(decodeInt32(speed.value) === speed.max ? speed.min : speed.max))
         }
         if (session.subsystem(DAX_MACRO_IDENTIFIER)) await macroApi(session).createMacro('import contract')
         if (session.subsystem(RUNTIME_COMBO_IDENTIFIER)) {

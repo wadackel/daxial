@@ -449,8 +449,10 @@ describe('driving the keymap from the keyboard', () => {
     await user.keyboard('z')
     await screen.findByText('Unsaved changes')
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
-    await user.click(within(await screen.findByRole('main', { name: 'Mode Pointer' })).getByRole('checkbox', { name: 'Own pointer speed' }))
-    await within(screen.getByRole('main', { name: 'Mode Pointer' })).findByRole('slider', { name: 'Point 1' })
+    const divisor = within(await screen.findByRole('region', { name: 'Pointer' })).getByRole('spinbutton', { name: 'Divide by' })
+    await user.clear(divisor)
+    await user.type(divisor, '3{Enter}')
+    await vi.waitFor(() => expect(within(screen.getByRole('region', { name: 'Pointer' })).getByText('= ×0.333')).toBeDefined())
 
     await user.click(screen.getByRole('button', { name: 'Commands' }))
     await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'debug text{Enter}')
@@ -458,9 +460,9 @@ describe('driving the keymap from the keyboard', () => {
     const text = () => dialog.querySelector('pre')?.textContent ?? ''
     await vi.waitFor(() => expect(text()).toMatch(/^daxial debug text\n/))
     expect(text()).toContain('pending             dax_pointer\n')
-    expect(text()).toContain('pointer_curve[0]  bytes  = 0x00007805  → 1400 CPI at 0.0 cm/s  no default  [written unsaved]')
-    expect(text()).toContain('base_scroll_curve[0]  bytes  = 0x0000db00  → 21.9 steps/in at 0.0 cm/s  default 0x0000db00')
+    expect(text()).toContain('scale_div[0]  int32  = 3  default 1  range 1..32767  [written unsaved]')
     expect(text()).toMatch(/^\* {3}1 {2}Key Press#1 0x0007001d 0x00000000 \(Z\)$/m)
+    expect(text()).toContain('## Settings: dax_trackball\ncpi[0]')
     // An owner without typed settings answers NOT_FOUND, which is no failure and no section.
     expect(text()).not.toContain('## Settings: dax_combo')
     expect(text()).not.toContain('failed:')
@@ -482,7 +484,7 @@ describe('driving the keymap from the keyboard', () => {
     const file = JSON.parse(text()) as { keyboard: string; layers: { id: number; bindings: { behavior: string; param1: number }[] }[] }
     expect(file.keyboard).toBe('dax6')
     expect(file.layers[0].bindings[1]).toEqual({ behavior: 'Key Press', param1: 0x0007001d, param2: 0 })
-    expect(text()).toContain('"key": "base_pointer_curve"')
+    expect(text()).toContain('"key": "scale_div"')
     expect(text()).not.toContain((snapshot as DeviceSnapshot).identity.serialNumber)
     expect(within(dialog).getByText(/The keyboard has unsaved changes/)).toBeDefined()
     expect(within(dialog).getByRole('button', { name: 'Download .json' })).toHaveProperty('disabled', false)

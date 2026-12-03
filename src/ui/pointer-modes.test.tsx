@@ -26,21 +26,16 @@ async function createMode(user: ReturnType<typeof userEvent.setup>, name: string
 }
 
 describe('pointer modes', () => {
-  it('makes a mode off unless called, at the base speed, which a key then calls by name', async () => {
+  it('makes a mode off unless called, at ×1, which a key then calls by name', async () => {
     const user = await connect('Trackball')
     await rail().findByRole('button', { name: /^Pointer/ })
     const precision = within(await createMode(user, 'Precision'))
-    expect(rail().getByRole('button', { name: /^Precision/ }).textContent).toBe('Precisionbase speed · when called')
-    expect(screen.getByText('Nothing turns it on yet: no key calls it.')).toBeDefined()
-    // Its own curve starts as a copy of the base one; a point set lower makes it a slower mode.
-    await user.click(precision.getByRole('checkbox', { name: 'Own pointer speed' }))
-    const point = await precision.findByRole('slider', { name: 'Point 1' })
-    await user.click(point)
-    const speed = within(screen.getByRole('region', { name: 'Precision' })).getByRole('spinbutton', { name: 'Speed' })
-    await user.clear(speed)
-    await user.type(speed, '600{Enter}')
-    await vi.waitFor(() => expect(rail().getByRole('button', { name: /^Precision/ }).textContent).toBe('Precision600 CPI · when called'))
-    expect(rail().getByRole('button', { name: /^Base speed/ }).textContent).toBe('Base speed1400 CPI')
+    expect(rail().getByRole('button', { name: /^Precision/ }).textContent).toBe('Precision×1 · when called')
+    expect(precision.getByText('Nothing turns it on yet: no key calls it.')).toBeDefined()
+    const divisor = within(screen.getByRole('region', { name: 'Precision' })).getByRole('spinbutton', { name: 'Divide by' })
+    await user.clear(divisor)
+    await user.type(divisor, '3{Enter}')
+    await vi.waitFor(() => expect(rail().getByRole('button', { name: /^Precision/ }).textContent).toBe('Precision×0.333 · when called'))
 
     await user.click(screen.getByRole('tab', { name: 'Keymap' }))
     await user.click(key('Key 1: Q'))
@@ -60,7 +55,7 @@ describe('pointer modes', () => {
     await user.click(screen.getByRole('tab', { name: 'Trackball' }))
     await user.click(await rail().findByRole('button', { name: /^Precision/ }))
     const shown = within(await screen.findByRole('main', { name: 'Mode Precision' }))
-    await screen.findByText('It is off unless something calls it. Keys that call it: 1 on Layer 0.')
+    await shown.findByText('It is off unless something calls it. Keys that call it: 1 on Layer 0.')
     expect(shown.getByRole('button', { name: 'Delete' })).toHaveProperty('disabled', true)
     expect(shown.getByText('A key still calls it (1 on Layer 0). Give it something else first.')).toBeDefined()
 
@@ -99,20 +94,31 @@ describe('pointer modes', () => {
     expect(rail().getByRole('button', { name: /^Scroll/ }).getAttribute('aria-current')).toBe('true')
   })
 
+  it('names the mode a gesture is read after by the name it has now', async () => {
+    const user = await connect('Trackball')
+    const main = await screen.findByRole('main', { name: 'Mode Pointer' })
+    expect(within(main).getByText(/A gesture is read before any mode but Pointer, so it keeps its size\./)).toBeDefined()
+    const field = within(main).getByRole('textbox', { name: 'Name' })
+    await user.clear(field)
+    await user.type(field, 'Temp{Enter}')
+    const renamed = await screen.findByRole('main', { name: 'Mode Temp' })
+    expect(within(renamed).getByText(/A gesture is read before any mode but Temp, so it keeps its size\./)).toBeDefined()
+    await user.click(rail().getByRole('button', { name: /^Scroll/ }))
+    expect(within(await screen.findByRole('main', { name: 'Mode Scroll' })).getByText(/before any mode but Temp,/)).toBeDefined()
+  })
+
   it('walks the rail with Up and Down past the row that makes a mode', async () => {
     const user = await connect('Trackball')
     await user.click(await rail().findByRole('button', { name: /^Scroll/ }))
     await user.keyboard('{ArrowDown}')
-    expect(document.activeElement).toBe(rail().getByRole('button', { name: /^Base speed/ }))
-    expect(rail().getByRole('button', { name: /^Base speed/ }).getAttribute('aria-current')).toBe('true')
+    expect(document.activeElement).toBe(rail().getByRole('button', { name: /^Mouse layer/ }))
+    expect(rail().getByRole('button', { name: /^Mouse layer/ }).getAttribute('aria-current')).toBe('true')
     await user.keyboard('{ArrowUp}')
     expect(document.activeElement).toBe(rail().getByRole('button', { name: /^Scroll/ }))
     expect(rail().getByRole('button', { name: /^Scroll/ }).getAttribute('aria-current')).toBe('true')
     // Tab still reaches it, and Down from it goes on to the next row that selects.
     await user.tab()
     expect(document.activeElement).toBe(rail().getByRole('button', { name: '+ New mode' }))
-    await user.keyboard('{ArrowDown}')
-    expect(rail().getByRole('button', { name: /^Base speed/ }).getAttribute('aria-current')).toBe('true')
     await user.keyboard('{ArrowDown}')
     expect(rail().getByRole('button', { name: /^Mouse layer/ }).getAttribute('aria-current')).toBe('true')
   })
@@ -211,14 +217,14 @@ describe('pointer modes', () => {
     await user.keyboard('{Escape}')
 
     // A rename writes the cleaned name too, and refuses one that is another mode's once cleaned.
-    const field = within(screen.getByRole('region', { name: 'Café' })).getByRole('textbox', { name: 'Name' })
+    const field = within(screen.getByRole('main', { name: 'Mode Café' })).getByRole('textbox', { name: 'Name' })
     await user.clear(field)
     await user.type(field, '\u200BDup\u200B')
     expect(field.getAttribute('aria-invalid')).toBe('true')
     await user.clear(field)
     await user.type(field, ' Fine{Enter}')
     await screen.findByRole('main', { name: 'Mode Fine' })
-    expect(rail().getByRole('button', { name: /^Fine/ }).textContent).toBe('Finebase speed · when called')
+    expect(rail().getByRole('button', { name: /^Fine/ }).textContent).toBe('Fine×1 · when called')
   })
 
   it('lets an encoder turn toggle a mode, never hold one', async () => {
@@ -258,13 +264,13 @@ describe('pointer modes', () => {
       expect(inspector('Fine').getByRole('group', { name: 'Layers' })).toBeDefined()
       expect(inspector('Fine').queryByText(/Until then it is on everywhere/)).toBeNull()
       // The keyboard still holds When called: nothing was written, so nothing waits for Save.
-      expect(railText('Fine')).toBe('Finebase speed · when called')
+      expect(railText('Fine')).toBe('Fine×1 · when called')
       expect(screen.getByText('All changes saved')).toBeDefined()
 
       await user.click(screen.getByRole('button', { name: 'Discard' }))
       await vi.waitFor(() => expect(shown('Fine')).toBe('When called'))
       expect(inspector('Fine').queryByRole('group', { name: 'Layers' })).toBeNull()
-      expect(within(screen.getByRole('region', { name: 'Fine' })).getByText('Nothing turns it on yet: no key calls it.')).toBeDefined()
+      expect(within(screen.getByRole('main', { name: 'Mode Fine' })).getByText('Nothing turns it on yet: no key calls it.')).toBeDefined()
     })
 
     it('drops the half-chosen layers on Save and on selecting another mode', async () => {
@@ -285,11 +291,11 @@ describe('pointer modes', () => {
       await savedMode(user, 'Fine')
       await user.click(byItself('Fine').getByRole('radio', { name: 'On layers' }))
       await user.click(inspector('Fine').getByRole('checkbox', { name: 'Layer 1' }))
-      await vi.waitFor(() => expect(railText('Fine')).toBe('Finebase speed · on Layer 1'))
+      await vi.waitFor(() => expect(railText('Fine')).toBe('Fine×1 · on Layer 1'))
       expect(shown('Fine')).toBe('On layers')
       await screen.findByText('Unsaved changes')
       await user.click(inspector('Fine').getByRole('checkbox', { name: 'Layer 1' }))
-      await vi.waitFor(() => expect(railText('Fine')).toBe('Finebase speed · always on'))
+      await vi.waitFor(() => expect(railText('Fine')).toBe('Fine×1 · always on'))
       expect(shown('Fine')).toBe('Always')
       expect(inspector('Fine').queryByRole('group', { name: 'Layers' })).toBeNull()
     })

@@ -37,7 +37,7 @@
   <tr>
     <td width="50%">
       <img src="https://wadackel.github.io/daxial/readme/trackball.png" alt="The Trackball screen">
-      <p><b>Trackball</b><br>The speed as a curve from how fast the ball rolls, for every mode a key calls, such as a slow one for fine positioning, and the mouse layer.</p>
+      <p><b>Trackball</b><br>Pointer modes a key calls, such as a slow one for fine positioning, the mouse layer and the sensor's resolution.</p>
     </td>
     <td width="50%">
       <img src="https://wadackel.github.io/daxial/readme/gestures.png" alt="The Gestures screen">
@@ -83,7 +83,7 @@ when the firmware carries the module behind it:
 |---|---|---|
 | Keymap | ZMK Studio itself | - |
 | Encoders | [zmk-dax-modules](https://github.com/wadackel/zmk-dax-modules) | `dax_encoder` and `dax_settings` |
-| Trackball | zmk-dax-modules | `dax_pointer` (its speed reports too) and `dax_settings` |
+| Trackball | zmk-dax-modules | `dax_pointer`, `dax_trackball` (the sensor CPI) and `dax_settings` |
 | Gestures | zmk-dax-modules | `dax_gesture` and `dax_settings` |
 | Combos | zmk-dax-modules | `dax_combo` |
 | Macros | zmk-dax-modules | `dax_macro` |

@@ -69,15 +69,15 @@ describe('what each screen puts where', () => {
     expect(within(screen.getByRole('main')).getByRole('textbox', { name: 'Layer name' })).toBeDefined()
   })
 
-  it('lists the trackball modes in the rail, with the base speed and the mouse layer as items for every mode', async () => {
+  it('lists the trackball modes in the rail, with the mouse layer and the sensor as items for every mode', async () => {
     const user = await connect('Trackball')
     const rail = await screen.findByRole('navigation', { name: 'Trackball' })
     expect(within(rail).getAllByRole('button').map((button) => button.textContent)).toEqual([
-      'Pointerbase speed · always on',
-      'Scrollbase speed · on Layer 6',
+      'Pointer×1 · always on',
+      'Scroll×0.0156 · on Layer 6',
       '+ New mode',
-      'Base speed1400 CPI',
       'Mouse layerOff',
+      'SensorResolution',
     ])
     // The mouse layer is one setting of the whole trackball, not part of a mode.
     expect(within(screen.getByRole('region', { name: 'Pointer' })).queryByText(/layer while the ball moves/)).toBeNull()
