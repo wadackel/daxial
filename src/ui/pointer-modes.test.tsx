@@ -9,10 +9,10 @@ import { withoutMacros } from '../../test/seeds'
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { ErrorCode, RequestSchema as SettingsRequestSchema, ResponseSchema as SettingsResponseSchema } from '../gen/dax/settings/settings_pb.js'
-import { DAX_POINTER_IDENTIFIER, POINTER_KEYS } from '../subsystems/dax-pointer'
+import { ACCELERATION_KEYS, DAX_POINTER_IDENTIFIER, POINTER_KEYS } from '../subsystems/dax-pointer'
 import { DAX_SETTINGS_IDENTIFIER } from '../subsystems/dax-settings'
 import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
-import { createFakeKeyboard } from '../transport/fake-keyboard'
+import { createFakeDevice, createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
 import { connect, fake, key, keys } from './regressions-helpers'
 
@@ -409,66 +409,224 @@ describe('pointer modes', () => {
   })
 
   describe('on a firmware with acceleration', () => {
-    async function open() {
+    async function open(wrap: (subsystem: FakeSubsystem) => FakeSubsystem = (subsystem) => subsystem) {
       const seed = withoutMacros(fromSnapshot(daxs as DeviceSnapshot))
+      // One keyboard behind every connection, so a reconnect finds what was written, as a reload does.
+      const device = createFakeDevice(seed, defaultFakeSubsystems(seed).map(wrap))
       const user = userEvent.setup()
-      render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => createFakeKeyboard(seed) }]} />)
+      render(<App store={new KeyboardStore()} connectors={[{ ...fake, open: async () => device.connect() }]} />)
       await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
       await user.click(await screen.findByRole('tab', { name: 'Trackball' }))
-      const region = within(await screen.findByRole('region', { name: 'Pointer' }))
-      const field = (name: string) => region.getByRole('spinbutton', { name }) as HTMLInputElement
+      const inspector = (name = 'Pointer') => within(screen.getByRole('region', { name }))
+      await screen.findByRole('region', { name: 'Pointer' })
+      const field = (name: string, mode?: string) => inspector(mode).getByRole('spinbutton', { name }) as HTMLInputElement
       const enter = async (name: string, value: string) => {
         await user.clear(field(name))
         await user.type(field(name), `${value}{Enter}`)
       }
       const railText = (name: string) => rail().getByRole('button', { name: new RegExp(`^${name}`) }).textContent
-      return { user, region, field, enter, railText }
+      const choice = (mode?: string) => inspector(mode).getAllByRole('radio', { checked: true }).find((radio) => radio.closest('[aria-label="Acceleration"]'))?.textContent
+      const choose = (name: string, mode?: string) => user.click(within(inspector(mode).getByRole('radiogroup', { name: 'Acceleration' })).getByRole('radio', { name }))
+      const reload = async () => {
+        await user.click(screen.getByRole('button', { name: 'Disconnect' }))
+        // What was written stays in the keyboard's RAM, as it does when a page is reloaded.
+        await user.click(within(await screen.findByRole('alertdialog', { name: 'Unsaved changes' })).getByRole('button', { name: 'Disconnect anyway' }))
+        await user.click(await screen.findByRole('button', { name: /Fake keyboard/ }))
+        await user.click(await screen.findByRole('tab', { name: 'Trackball' }))
+        await screen.findByRole('region', { name: 'Pointer' })
+      }
+      return { user, inspector, field, enter, railText, choice, choose, reload }
     }
 
-    it('sets slow, fast, where it gets fast and the curve, and keeps Scroll’s speed', async () => {
-      const { user, region, field, enter, railText } = await open()
-      expect(field('Slow').value).toBe('1800')
-      expect(field('Fast').value).toBe('1800')
-      // accel_speed 5000 counts/s at the sensor's 1800 CPI.
-      expect(field('Fast from').value).toBe('7.1')
+    it('opens a mode that never accelerated with Acceleration Off and one speed', async () => {
+      const { user, inspector, field, choice } = await open()
+      expect(choice()).toBe('Off')
+      expect(field('Speed').value).toBe('1800')
+      expect(inspector().queryByRole('spinbutton', { name: 'Fast' })).toBeNull()
+      expect(screen.getAllByRole('slider').map((point) => point.getAttribute('aria-label'))).toEqual(['Speed'])
+      await user.click(rail().getByRole('button', { name: /^Scroll/ }))
+      await screen.findByRole('region', { name: 'Scroll' })
+      expect(choice('Scroll')).toBe('Off')
+      expect(field('Speed', 'Scroll').value).toBe('11.1')
+    })
 
+    it('changes the speed of a mode with Off in one edit, field or point, and it does not accelerate', async () => {
+      const { user, enter, railText, choice } = await open()
+      await enter('Speed', '1200')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1200 CPI · always on'))
+      expect(choice()).toBe('Off')
+      expect(railText('Scroll')).toBe('Scroll11.1 steps/cm · on Scroll')
+      screen.getByRole('slider', { name: 'Speed' }).focus()
+      await user.keyboard('{ArrowUp}')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1210 CPI · always on'))
+      expect(choice()).toBe('Off')
+    })
+
+    it('switches acceleration on at twice Slow, brings back the Fast it had, and keeps Slow when switched off', async () => {
+      const { user, field, enter, railText, choice, choose } = await open()
+      await choose('Smooth')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–3600 CPI · always on'))
+      expect(field('Slow').value).toBe('1800')
+      expect(field('Fast').value).toBe('3600')
+      // Fast from stays where it was: accel_speed 5000 counts/s at 1800 CPI.
+      expect(field('Fast from').value).toBe('7.1')
       await enter('Fast', '2800')
       await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–2800 CPI · always on'))
-      expect(region.getByText(/The sensor runs at 2800 CPI for it\./)).toBeDefined()
+      await enter('Fast from', '12.5')
+      await vi.waitFor(() => expect(field('Fast from').value).toBe('12.5'))
+
+      await choose('Off')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800 CPI · always on'))
+      expect(field('Speed').value).toBe('1800')
+      expect(railText('Scroll')).toBe('Scroll11.1 steps/cm · on Scroll')
+      // Leaving the screen keeps the Fast to bring back.
+      await user.click(screen.getByRole('tab', { name: 'Keymap' }))
+      await user.click(screen.getByRole('tab', { name: 'Trackball' }))
+      await screen.findByRole('region', { name: 'Pointer' })
+      await choose('Linear')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–2800 CPI · always on'))
+      expect(choice()).toBe('Linear')
+      expect(field('Fast from').value).toBe('12.5')
+
+      // A Discard forgets it.
+      await choose('Off')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800 CPI · always on'))
+      await user.click(screen.getByRole('button', { name: 'Discard' }))
+      await vi.waitFor(() => expect(choice()).toBe('Off'))
+      await choose('Smooth')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–3600 CPI · always on'))
+    })
+
+    it('switches on to a flat curve when the Fast to bring back equals Slow', async () => {
+      const { field, enter, railText, choice, choose } = await open()
+      await choose('Smooth')
+      await enter('Fast', '2800')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–2800 CPI · always on'))
+      await choose('Off')
+      await enter('Speed', '2800')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer2800 CPI · always on'))
+      await choose('Smooth')
+      await vi.waitFor(() => expect(choice()).toBe('Smooth'))
+      expect(field('Slow').value).toBe('2800')
+      expect(field('Fast').value).toBe('2800')
+      // Nor when it is too close to Slow to feel, which the keyboard's factors read as Off.
+      await choose('Off')
+      await enter('Speed', '2790')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer2790 CPI · always on'))
+      await choose('Linear')
+      await vi.waitFor(() => expect(choice()).toBe('Linear'))
+      expect(field('Slow').value).toBe('2790')
+    })
+
+    it('forgets the Fast to bring back on a Reset', async () => {
+      const { user, enter, railText, choose } = await open()
+      await choose('Smooth')
+      await enter('Fast', '2800')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–2800 CPI · always on'))
+      await choose('Off')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800 CPI · always on'))
+      await enter('Speed', '1500')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1500 CPI · always on'))
+      await user.click(within(screen.getByRole('main', { name: 'Mode Pointer' })).getByRole('button', { name: 'Reset' }))
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800 CPI · always on'))
+      await choose('Smooth')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–3600 CPI · always on'))
+    })
+
+    it('keeps Smooth and a flat curve when Fast is set equal to Slow, and reads Off after a reload', async () => {
+      const { field, enter, railText, choice, choose, reload } = await open()
+      await choose('Smooth')
+      await enter('Fast', '1800')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800 CPI · always on'))
+      expect(choice()).toBe('Smooth')
+      expect(field('Slow').value).toBe('1800')
+      expect(field('Fast').value).toBe('1800')
+      expect(screen.getAllByRole('slider').map((point) => point.getAttribute('aria-label'))).toEqual(['Slow speed', 'Fast speed'])
+      // The next edit of Fast accelerates again rather than switching it off.
+      await enter('Fast', '2400')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–2400 CPI · always on'))
+      expect(choice()).toBe('Smooth')
+      await enter('Fast', '1800')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800 CPI · always on'))
+      await reload()
+      expect(choice()).toBe('Off')
+      expect(field('Speed').value).toBe('1800')
+    })
+
+    it('stays Off when the keyboard refuses switching acceleration on', async () => {
+      const refusal = toBinary(SettingsResponseSchema, create(SettingsResponseSchema, { responseType: { case: 'error', value: { code: ErrorCode.INVALID, message: 'Busy' } } }))
+      const refusingFactors = (subsystem: FakeSubsystem): FakeSubsystem =>
+        subsystem.identifier !== DAX_SETTINGS_IDENTIFIER
+          ? subsystem
+          : {
+              ...subsystem,
+              handle: (payload, notify) => {
+                const request = fromBinary(SettingsRequestSchema, payload).requestType
+                return request.case === 'write' && request.value.key === ACCELERATION_KEYS.slowPercent ? refusal : subsystem.handle(payload, notify)
+              },
+            }
+      const { field, choice, choose } = await open(refusingFactors)
+      await choose('Smooth')
+      await screen.findByText(/The keyboard refused that value/)
+      // The writes before the refused one stay in RAM, as for any change of several writes; the choice
+      // shows what the keyboard holds, with no fields of a curve it never took.
+      await vi.waitFor(() => expect(choice()).toBe('Off'))
+      expect(field('Speed')).toBeDefined()
+    })
+
+    it('shows equal Slow and Fast as typed and leaves no acceleration', async () => {
+      const { field, enter, railText, choose, reload, choice } = await open()
+      await choose('Smooth')
+      await enter('Slow', '1137')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1137–3600 CPI · always on'))
+      await enter('Fast', '1137')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1137 CPI · always on'))
+      expect(field('Slow').value).toBe('1137')
+      expect(field('Fast').value).toBe('1137')
+      await reload()
+      expect(choice()).toBe('Off')
+      expect(railText('Pointer')).toBe('Pointer1137 CPI · always on')
+    })
+
+    it('sets slow, fast, where it gets fast and the curve, and keeps Scroll’s speed', async () => {
+      const { user, inspector, field, enter, railText, choose } = await open()
+      await choose('Smooth')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–3600 CPI · always on'))
+      await enter('Fast', '2800')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–2800 CPI · always on'))
+      expect(inspector().getByText(/The sensor runs at 2800 CPI for it\./)).toBeDefined()
       expect(railText('Scroll')).toBe('Scroll11.1 steps/cm · on Scroll')
       await enter('Fast from', '12.5')
       await vi.waitFor(() => expect(screen.getByRole('slider', { name: 'Fast speed' }).getAttribute('aria-valuetext')).toBe('2800 CPI from 12.5 cm/s'))
-      await user.click(region.getByRole('radio', { name: 'Linear' }))
-      await vi.waitFor(() => expect(region.getByRole('radio', { name: 'Linear' }).getAttribute('aria-checked')).toBe('true'))
+      await choose('Linear')
+      await vi.waitFor(() => expect(within(inspector().getByRole('radiogroup', { name: 'Acceleration' })).getByRole('radio', { name: 'Linear' }).getAttribute('aria-checked')).toBe('true'))
       expect(field('Fast').value).toBe('2800')
 
       // A speed past what the field takes stays with its reason.
       await enter('Fast', '20001')
       expect(field('Fast').getAttribute('aria-invalid')).toBe('true')
       await user.keyboard('{Escape}')
-
-      await user.click(region.getByRole('button', { name: 'No acceleration' }))
-      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800 CPI · always on'))
-      expect(railText('Scroll')).toBe('Scroll11.1 steps/cm · on Scroll')
-      expect((region.getByRole('button', { name: 'No acceleration' }) as HTMLButtonElement).disabled).toBe(true)
     })
 
     it('writes a point moved with the arrow keys once the key is up, and Discard puts it back', async () => {
-      const { user, railText } = await open()
+      const { user, railText, choose } = await open()
+      await choose('Smooth')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–3600 CPI · always on'))
       const fast = screen.getByRole('slider', { name: 'Fast speed' })
       fast.focus()
-      await user.keyboard('{Shift>}{ArrowUp}{/Shift}')
-      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–1900 CPI · always on'))
+      await user.keyboard('{Shift>}{ArrowDown}{/Shift}')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800–3500 CPI · always on'))
       await user.keyboard('{ArrowRight}')
-      await vi.waitFor(() => expect(screen.getByRole('slider', { name: 'Fast speed' }).getAttribute('aria-valuetext')).toBe('1900 CPI from 7.6 cm/s'))
+      await vi.waitFor(() => expect(screen.getByRole('slider', { name: 'Fast speed' }).getAttribute('aria-valuetext')).toBe('3500 CPI from 7.6 cm/s'))
       await user.click(screen.getByRole('button', { name: 'Discard' }))
       await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer1800 CPI · always on'))
     })
 
     it('resets Pointer with the sensor, and keeps Scroll’s speed', async () => {
-      const { user, enter, railText } = await open()
-      await enter('Slow', '700')
-      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer700–1800 CPI · always on'))
+      const { user, enter, railText, choose } = await open()
+      await choose('Smooth')
+      await enter('Slow', '900')
+      await vi.waitFor(() => expect(railText('Pointer')).toBe('Pointer900–3600 CPI · always on'))
       await user.click(screen.getByRole('button', { name: 'Save' }))
       await screen.findByText('All changes saved')
       await user.click(within(screen.getByRole('main', { name: 'Mode Pointer' })).getByRole('button', { name: 'Reset' }))

@@ -4,6 +4,7 @@ import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { DeviceSession } from '../device/session'
 import { isModeSlot } from '../keymap/params'
 import {
+  type AccelerationCurve,
   conditionOf,
   type Mode,
   type ModeCondition,
@@ -29,8 +30,8 @@ import { type Jump, type LayerLabel, layerLabels } from './context'
 import { reveal } from './drawer-focus'
 import { TrackballIcon } from './icons'
 import { Body, EmptyNote, Inspector, LayerPicker, Main, NameForm, NumberField, Rail, RailGroup, RailItem, ResetButton, Section, Segmented, SelectField, Switch, TextField } from './kit'
-import { SpeedFields, SpeedGraph } from './ModeSpeed'
-import { baseOf, keepOthers, plan, rangeText, type Sensor, type SpeedTarget, type SpeedValues, type SpeedWrite } from './pointer-speed'
+import { type FastBeforeOff, SpeedFields, SpeedGraph } from './ModeSpeed'
+import { baseOf, keepOthers, plan, rangeText, readsOff, type Sensor, type SpeedTarget, type SpeedValues, type SpeedWrite } from './pointer-speed'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
 import { loadOtherBindings, slotUses } from './slot-users'
 import { cleanName, tooLongFor } from './text'
@@ -44,6 +45,12 @@ interface Props {
   revision: number
   /** A mode to show, by slot, asked for from outside the screen. */
   jump?: Jump
+  /**
+   * By slot, the Fast and Fast from each mode had before its acceleration was switched off in this
+   * visit. Kept off the screen, so it outlives leaving it; a Reset of the mode forgets its own.
+   */
+  fastBeforeOff: ReadonlyMap<number, FastBeforeOff> | null
+  onFastBeforeOff: (next: ReadonlyMap<number, FastBeforeOff>) => void
 }
 
 const APPLIES = 'Applies at once. Save keeps it after a restart.'
@@ -173,13 +180,16 @@ type View = { kind: 'mode'; slot: number } | { kind: 'mouse-layer' }
 /** What a jump to this screen asks for to show the mouse layer rather than a mode: no slot is negative. */
 export const MOUSE_LAYER_JUMP = -1
 
-export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
+export function TrackballTab({ keyboard, store, busy, revision, jump, fastBeforeOff, onFastBeforeOff }: Props) {
   const { data, write } = useDeviceData(store, revision, pointerModeList)
   const { data: callers } = useDeviceData(store, revision, loadCallers)
   const { data: resolution } = useDeviceData(store, revision, sensorResolution)
   const [view, setView] = useState<View | null>(null)
   // "On layers" chosen for a mode without a layer writes nothing until one is ticked.
   const [choosingLayers, setChoosingLayers] = useUntilSettled<{ slot: number }>(revision)
+  // By slot, the curve last chosen for a mode, shown while its factors read as Off: Fast set equal to
+  // Slow leaves 100 and 100, and the fields stay until Acceleration is switched off.
+  const [heldCurves, setHeldCurves] = useUntilSettled<ReadonlyMap<number, AccelerationCurve>>(revision)
   const [jumped, setJumped] = useState(0)
   if (jump && jump.nonce !== jumped) {
     setJumped(jump.nonce)
@@ -254,16 +264,32 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
       }
     }
   }
+  const bySlot = <T,>(map: ReadonlyMap<number, T> | null, slot: number, value: T | null) => {
+    const next = new Map(map ?? [])
+    if (value === null) next.delete(slot)
+    else next.set(slot, value)
+    return next
+  }
+  const rememberFast = (slot: number, before: FastBeforeOff | null) => onFastBeforeOff(bySlot(fastBeforeOff, slot, before))
+  const heldOn = new Set(heldCurves?.keys())
   /** Makes the mode give `target`, from the modes and the sensor as the keyboard holds them when the write runs. */
-  const setSpeed = (target: Mode, speed: SpeedTarget) =>
+  const setSpeed = (target: Mode, speed: SpeedTarget) => {
+    const before = heldCurves
+    const after = bySlot(before, target.slot, speed.off ? null : speed.curve)
+    // An edit made with acceleration on holds its curve before the write, so a Fast set equal to Slow keeps
+    // its fields through the answer. Switching on from Off waits for the keyboard to take it: held now,
+    // the fields of a curve it may refuse would show while the write runs.
+    if (speed.off || before?.has(target.slot) || !readsOff(target)) setHeldCurves(after)
     void run(async (settings, held, sensorApi) => {
       if (!held) return
       const cpi = await readResolution(sensorApi())
-      await writeSpeeds(settings, sensorApi, plan(heldMode(held, target), held.modes, { value: cpi.value, min: cpi.min, max: cpi.max }, speed))
-    })
+      await writeSpeeds(settings, sensorApi, plan(heldMode(held, target), held.modes, { value: cpi.value, min: cpi.min, max: cpi.max }, speed, heldOn))
+    }).then((done) => setHeldCurves(done ? after : before))
+  }
   /**
    * Forgets what was written to the mode. The base mode's reset forgets the sensor's resolution too,
-   * which is part of its speed; the other modes then get what keeps their speeds.
+   * which is part of its speed; the other modes then get what keeps their speeds. What the screen kept
+   * for the mode goes too once the reset went through, so no value from before it comes back.
    */
   const resetKeeping = (target: Mode) =>
     run(async (settings, held, sensorApi) => {
@@ -278,7 +304,13 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
       if (!keeps) return
       const after = await listPointerModes(settings)
       const afterCpi = (await readResolution(sensorApi())).value
-      await writeSpeeds(settings, sensorApi, keepOthers(target.slot, before, beforeCpi, after.modes, afterCpi))
+      await writeSpeeds(settings, sensorApi, keepOthers(target.slot, before, beforeCpi, after.modes, afterCpi, heldOn))
+    }).then((done) => {
+      if (done) {
+        setHeldCurves(bySlot(heldCurves, target.slot, null))
+        rememberFast(target.slot, null)
+      }
+      return done
     })
   const changeMouseLayer = <K extends MouseLayerSetting>(setting: K, value: MouseLayerSettings[K]) => void run((settings) => writeMouseLayer(settings, setting, value))
   const setCondition = (target: Mode, condition: ModeCondition) => {
@@ -331,7 +363,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
       <Rail label="Trackball" wide>
         <RailGroup title={`Modes · ${data.modes.length} of ${total}`}>
           {data.modes.map((each) => (
-            <RailItem key={each.slot} selected={current.kind === 'mode' && current.slot === each.slot} onSelect={() => select({ kind: 'mode', slot: each.slot })} detail={`${sensor ? rangeText(each, data.modes, sensor.value) : ratio(each)} · ${conditionWords(each, layers)}`}>
+            <RailItem key={each.slot} selected={current.kind === 'mode' && current.slot === each.slot} onSelect={() => select({ kind: 'mode', slot: each.slot })} detail={`${sensor ? rangeText(each, data.modes, sensor.value, heldOn) : ratio(each)} · ${conditionWords(each, layers)}`}>
               {each.name}
             </RailItem>
           ))}
@@ -412,7 +444,7 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
           >
             <div className="stack">
               {sensor ? (
-                <SpeedGraph mode={mode} modes={data.modes} sensor={sensor} busy={busy} onSet={(speed) => setSpeed(mode, speed)} />
+                <SpeedGraph mode={mode} modes={data.modes} sensor={sensor} busy={busy} held={heldCurves?.get(mode.slot)} heldOn={heldOn} onSet={(speed) => setSpeed(mode, speed)} />
               ) : (
                 <p className="help">This keyboard does not list its sensor's resolution, so its speeds cannot be shown. Update its firmware to set them here.</p>
               )}
@@ -489,7 +521,19 @@ export function TrackballTab({ keyboard, store, busy, revision, jump }: Props) {
               }}
             />
 
-            {sensor && <SpeedFields mode={mode} modes={data.modes} sensor={sensor} busy={busy} onSet={(speed) => setSpeed(mode, speed)} gestures={gestureOrder(data.modes)} />}
+            {sensor && (
+              <SpeedFields
+                mode={mode}
+                modes={data.modes}
+                sensor={sensor}
+                busy={busy}
+                held={heldCurves?.get(mode.slot)}
+                fastBeforeOff={fastBeforeOff?.get(mode.slot)}
+                onFastBeforeOff={(before) => rememberFast(mode.slot, before)}
+                onSet={(speed) => setSpeed(mode, speed)}
+                gestures={gestureOrder(data.modes)}
+              />
+            )}
 
             <Section title="Direction">
               <Switch label="Swap left-right with up-down" checked={mode.xySwapEnabled} disabled={busy} onChange={(value) => change(mode.slot, 'xySwapEnabled', value)} />
