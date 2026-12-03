@@ -21,7 +21,7 @@ import {
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
 import { ClockIcon, GripIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
-import { Body, EmptyNote, Inspector, NumberField, PanelToggle, Rail, RailGroup, RailItem, type Removed, ResetButton, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
+import { Body, EmptyNote, Inspector, NameForm, NumberField, PanelToggle, Rail, RailGroup, RailItem, type Removed, ResetButton, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
 import { dropIndex, movedIndex } from './reorder'
 import { walkItems } from './walk'
@@ -177,7 +177,6 @@ const DEFAULT_NAME_TAKEN = 'Another macro has the name this one comes with. Rena
 /** Like the combos list, a row that starts a new one. A macro needs its name first, so the row opens a field. */
 function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; busy: boolean; startOpen: boolean; onCreate: (name: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(props.startOpen)
-  const [name, setName] = useState('')
   const opener = useRef<HTMLButtonElement>(null)
   // Closing the field with Escape gives the focus back to the row that opened it.
   const closed = useRef(false)
@@ -186,8 +185,6 @@ function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; bus
     closed.current = false
     opener.current?.focus()
   }, [open])
-  const cleaned = cleanName(name)
-  const problem = cleaned === '' ? null : props.taken.includes(cleaned) ? TAKEN : tooLongFor(props.maxBytes)(name)
   if (props.full) return <span className="help px-3 pt-2">The keyboard holds no more macros. Delete one to make room.</span>
   if (!open) {
     return (
@@ -197,48 +194,24 @@ function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; bus
     )
   }
   return (
-    <form
-      className="field px-3 pt-2"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (cleaned === '' || problem) return
-        void props.onCreate(cleaned).then((created) => {
-          if (!created) return
-          setName('')
-          setOpen(false)
-        })
+    <NameForm
+      label="New macro"
+      submit="Create"
+      hint="Applies at once. Save keeps it after a restart."
+      check={(typed) => (props.taken.includes(cleanName(typed)) ? TAKEN : tooLongFor(props.maxBytes)(typed))}
+      busy={props.busy}
+      autoFocus={!props.startOpen}
+      onCancel={() => {
+        if (props.startOpen) return
+        closed.current = true
+        setOpen(false)
       }}
-    >
-      <label htmlFor="new-macro-name" className="label">
-        New macro
-      </label>
-      <div className="hstack">
-        <input
-          id="new-macro-name"
-          value={name}
-          placeholder="Name"
-          autoFocus={!props.startOpen}
-          disabled={props.busy}
-          aria-invalid={problem !== null}
-          aria-describedby="new-macro-hint"
-          onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape') return
-            setName('')
-            if (props.startOpen) return
-            closed.current = true
-            setOpen(false)
-          }}
-          className="control min-w-0"
-        />
-        <button type="submit" disabled={props.busy || cleaned === '' || problem !== null} className="btn primary !h-[38px] !px-3">
-          Create
-        </button>
-      </div>
-      <span id="new-macro-hint" className={problem ? 'err' : 'help'}>
-        {problem ?? 'Applies at once. Save keeps it after a restart.'}
-      </span>
-    </form>
+      onSubmit={async (name) => {
+        const created = await props.onCreate(name)
+        if (created) setOpen(false)
+        return created
+      }}
+    />
   )
 }
 

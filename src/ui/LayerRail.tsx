@@ -2,10 +2,10 @@ import { useEffect, useEffectEvent, useRef, useState } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import type { LayerLabel } from './context'
 import { GripIcon, MoreIcon } from './icons'
-import { Kbd, Rail, RailGroup, RailItem } from './kit'
+import { Kbd, NameForm, Rail, RailGroup, RailItem } from './kit'
 import { useFocusRailRow } from './rail-focus'
 import { dropIndex } from './reorder'
-import { cleanName, fitBytes, tooLongFor } from './text'
+import { fitBytes, tooLongFor } from './text'
 
 interface Props {
   keyboard: ConnectedKeyboard
@@ -157,7 +157,6 @@ export function LayerRail({ keyboard, store, busy, layers, layerId, unsaved, onS
               </div>
               {duplicating === each.id && (
                 <NameForm
-                  id="duplicate-layer-name"
                   label={`Duplicate ${each.label}`}
                   initial={copyName(each.label, maxName)}
                   submit="Duplicate"
@@ -319,7 +318,6 @@ function NewLayer(props: { maxName: number; busy: boolean; onCreate: (name: stri
   }
   return (
     <NameForm
-      id="new-layer-name"
       label="New layer"
       initial=""
       submit="Create"
@@ -339,55 +337,3 @@ function NewLayer(props: { maxName: number; busy: boolean; onCreate: (name: stri
   )
 }
 
-function NameForm(props: {
-  id: string
-  label: string
-  initial: string
-  submit: string
-  hint: string
-  check: (text: string) => string | null
-  busy: boolean
-  onCancel: () => void
-  onSubmit: (name: string) => Promise<boolean>
-}) {
-  const [name, setName] = useState(props.initial)
-  const problem = name === '' ? null : props.check(name)
-  const empty = cleanName(name) === ''
-  return (
-    <form
-      className="field px-3 pt-2 pb-1"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (empty || problem) return
-        void props.onSubmit(cleanName(name))
-      }}
-    >
-      <label htmlFor={props.id} className="label">
-        {props.label}
-      </label>
-      <div className="hstack">
-        <input
-          id={props.id}
-          value={name}
-          placeholder="Name"
-          autoFocus
-          onFocus={(event) => event.currentTarget.select()}
-          disabled={props.busy}
-          aria-invalid={problem !== null}
-          aria-describedby={`${props.id}-hint`}
-          onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape') props.onCancel()
-          }}
-          className="control min-w-0"
-        />
-        <button type="submit" disabled={props.busy || empty || problem !== null} className="btn primary !h-[38px] !px-3">
-          {props.submit}
-        </button>
-      </div>
-      <span id={`${props.id}-hint`} className={problem ? 'err' : 'help'}>
-        {problem ?? props.hint}
-      </span>
-    </form>
-  )
-}

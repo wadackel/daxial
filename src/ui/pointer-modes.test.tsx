@@ -17,6 +17,9 @@ import { connect, fake, key, keys } from './regressions-helpers'
 
 afterEach(cleanup)
 
+/** What a field says under it, as a screen reader reads it with the field. */
+const describing = (field: HTMLElement) => document.getElementById(field.getAttribute('aria-describedby') ?? '')?.textContent
+
 const rail = () => within(screen.getByRole('navigation', { name: 'Trackball' }))
 
 async function createMode(user: ReturnType<typeof userEvent.setup>, name: string) {
@@ -194,7 +197,7 @@ describe('pointer modes', () => {
     await createMode(user, 'Dup')
     await user.click(rail().getByRole('button', { name: '+ New mode' }))
     const name = screen.getByRole('textbox', { name: 'New mode' })
-    const hint = () => document.getElementById('new-mode-hint')?.textContent
+    const hint = () => describing(screen.getByRole('textbox', { name: 'New mode' }))
     const tries: [string, string | undefined][] = [
       ['Dup ', 'Another mode has that name, or the firmware gives it to another mode.'],
       ['\u200B', 'Give the mode a name.'],
@@ -213,7 +216,7 @@ describe('pointer modes', () => {
     await screen.findByRole('main', { name: 'Mode Café' })
     await user.click(rail().getByRole('button', { name: '+ New mode' }))
     await user.type(screen.getByRole('textbox', { name: 'New mode' }), 'Caf\u00E9')
-    expect(document.getElementById('new-mode-hint')?.textContent).toBe('Another mode has that name, or the firmware gives it to another mode.')
+    expect(describing(screen.getByRole('textbox', { name: 'New mode' }))).toBe('Another mode has that name, or the firmware gives it to another mode.')
     await user.keyboard('{Escape}')
 
     // A rename writes the cleaned name too, and refuses one that is another mode's once cleaned.

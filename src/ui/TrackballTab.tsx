@@ -28,7 +28,7 @@ import { DAX_TRACKBALL_IDENTIFIER, readResolution, resetResolution, writeResolut
 import { type Jump, type LayerLabel, layerLabels } from './context'
 import { reveal } from './drawer-focus'
 import { TrackballIcon } from './icons'
-import { Body, EmptyNote, Inspector, LayerPicker, NumberField, PanelToggle, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, Segmented, SelectField, Switch, TextField } from './kit'
+import { Body, EmptyNote, Inspector, LayerPicker, NameForm, NumberField, PanelToggle, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, Segmented, SelectField, Switch, TextField } from './kit'
 import { SpeedFields, SpeedGraph } from './ModeSpeed'
 import { baseOf, keepOthers, plan, rangeText, type Sensor, type SpeedTarget, type SpeedValues, type SpeedWrite } from './pointer-speed'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
@@ -132,7 +132,6 @@ function modeNameProblem(typed: string, slot: number | null, { modes, reserved }
 /** A mode needs its name first, so the row opens a field, as New macro does. */
 function NewMode(props: { modes: PointerModes; full: boolean; busy: boolean; onCreate: (name: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(false)
-  const [name, setName] = useState('')
   const opener = useRef<HTMLButtonElement>(null)
   // Closing the field with Escape gives the focus back to the row that opened it.
   const closed = useRef(false)
@@ -141,7 +140,6 @@ function NewMode(props: { modes: PointerModes; full: boolean; busy: boolean; onC
     closed.current = false
     opener.current?.focus()
   }, [open])
-  const problem = name === '' ? null : modeNameProblem(name, null, props.modes)
   if (props.full) return <span className="help px-3 pt-2">The keyboard holds no more modes. Delete one to make room.</span>
   if (!open) {
     return (
@@ -151,47 +149,22 @@ function NewMode(props: { modes: PointerModes; full: boolean; busy: boolean; onC
     )
   }
   return (
-    <form
-      className="field px-3 pt-2"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (name === '' || problem) return
-        void props.onCreate(cleanName(name)).then((created) => {
-          if (!created) return
-          setName('')
-          setOpen(false)
-        })
+    <NameForm
+      label="New mode"
+      submit="Create"
+      hint="It starts off unless something calls it, at the speed of the modes that are always on, so making it changes nothing yet."
+      check={(typed) => modeNameProblem(typed, null, props.modes)}
+      busy={props.busy}
+      onCancel={() => {
+        closed.current = true
+        setOpen(false)
       }}
-    >
-      <label htmlFor="new-mode-name" className="label">
-        New mode
-      </label>
-      <div className="hstack">
-        <input
-          id="new-mode-name"
-          value={name}
-          placeholder="Name"
-          autoFocus
-          disabled={props.busy}
-          aria-invalid={problem !== null}
-          aria-describedby="new-mode-hint"
-          onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape') return
-            setName('')
-            closed.current = true
-            setOpen(false)
-          }}
-          className="control min-w-0"
-        />
-        <button type="submit" disabled={props.busy || name === '' || problem !== null} className="btn primary !h-[38px] !px-3">
-          Create
-        </button>
-      </div>
-      <span id="new-mode-hint" className={problem ? 'err' : 'help'}>
-        {problem ?? 'It starts off unless something calls it, at the speed of the modes that are always on, so making it changes nothing yet.'}
-      </span>
-    </form>
+      onSubmit={async (name) => {
+        const created = await props.onCreate(name)
+        if (created) setOpen(false)
+        return created
+      }}
+    />
   )
 }
 
