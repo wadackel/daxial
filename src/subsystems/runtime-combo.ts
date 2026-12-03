@@ -1,4 +1,5 @@
 import * as combo from '../gen/dax/combo/combo_pb.js'
+import { cleanName } from '../rpc/clean-name'
 import type { BindingValue } from '../keymap/params'
 import { leavesNothing, type OneofCall, oneofCaller, type SubsystemChannel, SubsystemError, type UnsavedBy } from './channel'
 
@@ -154,7 +155,8 @@ export class RuntimeComboApi {
   }
 
   /** An empty name shows the firmware default's name again, where the slot has one. */
-  async setComboName(index: number, name: string): Promise<void> {
+  async setComboName(index: number, typed: string): Promise<void> {
+    const name = cleanName(typed)
     if (byteLength(name) > COMBO_LIMITS.nameBytes) {
       throw fail(`a name can be at most ${COMBO_LIMITS.nameBytes} bytes`)
     }

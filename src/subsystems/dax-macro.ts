@@ -1,5 +1,6 @@
 import type { MessageInitShape } from '@bufbuild/protobuf'
 import * as macro from '../gen/dax/macro/macro_pb.js'
+import { cleanName } from '../rpc/clean-name'
 import { leavesNothing, type OneofCall, oneofCaller, type SubsystemChannel, SubsystemError, type UnsavedBy } from './channel'
 
 export const DAX_MACRO_IDENTIFIER = 'dax_macro'
@@ -156,13 +157,15 @@ export class DaxMacroApi {
   }
 
   /** Resolves to the slot the keyboard gave the new macro. */
-  async createMacro(name: string): Promise<number> {
+  async createMacro(typed: string): Promise<number> {
+    const name = cleanName(typed)
     checkName(name)
     return (await this.call({ case: 'createMacro', value: { name } }, 'status')).affectedCount
   }
 
   /** The macro keeps its slot, so whatever plays it keeps playing it. */
-  async renameMacro(slot: number, name: string): Promise<void> {
+  async renameMacro(slot: number, typed: string): Promise<void> {
+    const name = cleanName(typed)
     checkName(name)
     await this.call({ case: 'renameMacro', value: { slot, name } }, 'status')
   }

@@ -41,6 +41,14 @@ describe('the pointer modes', () => {
     expect(mouseLayer).toMatchObject({ enabled: false, layer: 0, activationDelayMs: 100, deactivationDelayMs: 500, written: false, ranges: { layer: { min: 0, max: 9 } } })
   })
 
+  it('writes a mode name as a name field would, so one that looks like another mode is that mode', async () => {
+    const api = connect()
+    await nameMode(api, 2, 'Cafe\u0301\u200B ')
+    expect((await listPointerModes(api)).modes[2]!.name).toBe('Café')
+    // Only whitespace and a zero-width space: the same as Scroll once cleaned, so the keyboard refuses it.
+    expect(await code(nameMode(api, 3, ' Scroll\u200B'))).toBe(DaxSettingsErrorCode.INVALID)
+  })
+
   it('makes a mode by naming a free slot, which starts off unless called, at ×1', async () => {
     const api = connect()
     await nameMode(api, 2, 'Precision')
