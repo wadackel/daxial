@@ -19,7 +19,8 @@
     "identify": "tsx dev/identify.ts",
     "check:proto": "tsx dev/check-proto.ts",
     "check:layout": "tsx dev/layout-check.ts",
-    "readme-images": "tsx dev/readme-images.ts"
+    "readme-images": "tsx dev/readme-images.ts",
+    "sync:proto": "tsx dev/sync-proto.ts"
   },
   "dependencies": {
     "@bufbuild/protobuf": "^2.16.0",
