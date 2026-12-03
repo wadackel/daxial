@@ -15,9 +15,11 @@ owner plugged in, and `pnpm identify` names it. Firmware, sensor, devicetree and
   it remembers is a copy of what the keyboard confirmed:
   - `pendingParts` (`pending` in the store's state): the features edited in
     this visit. The firmware has no way to say, across features, whether
-    anything is unsaved, so every feature screen marks its own edits. Within
-    a feature the firmware can answer: "not saved yet" on a macro is the
-    keyboard's own `unsaved` for its slot.
+    anything is unsaved, so every subsystem request says what it leaves for Save
+    (`unsaved` in its client's `oneofCaller`, one entry for each request the `.proto`
+    has) and the store marks it as soon as the keyboard took the request. No screen marks
+    its own edits. Within a feature the firmware can answer: "not saved yet" on a macro
+    is the keyboard's own `unsaved` for its slot.
   - `savedLayerNames`: the firmware does not count a renamed layer as unsaved
     and a discard does not undo it.
   - `savedKeymap`: the firmware says whether the keymap is unsaved, not which

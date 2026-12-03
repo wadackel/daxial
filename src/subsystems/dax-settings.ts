@@ -1,5 +1,5 @@
 import * as settings from '../gen/dax/settings/settings_pb.js'
-import { type OneofCall, oneofCaller, type SubsystemChannel, SubsystemError } from './channel'
+import { leavesNothing, type OneofCall, oneofCaller, type SubsystemChannel, SubsystemError } from './channel'
 
 /** The typed settings of every dax feature, by owner (the feature's subsystem identifier) and key. */
 export const DAX_SETTINGS_IDENTIFIER = 'dax_settings'
@@ -71,6 +71,8 @@ export class DaxSettingsApi {
       prefix: PREFIX,
       request: settings.RequestSchema,
       response: settings.ResponseSchema,
+      // A setting waits for Save under its owner, which is the subsystem a screen saves.
+      unsaved: { list: leavesNothing, write: ({ owner }) => owner ?? '', reset: ({ owner }) => owner ?? '', save: leavesNothing, discard: leavesNothing },
       refusal: ({ code, message }) => new DaxSettingsError(code, message),
     })
   }
