@@ -22,6 +22,7 @@ const lint = (files: Record<string, string>) => {
       plugins: [],
       jsPlugins: [resolve(import.meta.dirname, 'lint-plugin.ts')],
       rules: {
+        'daxial/enter-takes-the-key-press': 'error',
         'daxial/input-type-kept-as-typed': 'error',
         'daxial/field-from-kit': 'error',
         'daxial/reset-is-reset-button': 'error',
@@ -42,6 +43,16 @@ describe('daxial lint rules', () => {
     expect(lint({ 'src/ui/kit.tsx': 'export const F = (t: string) => <input type={t} />\n' })).toEqual(['input-type-kept-as-typed'])
     const kept = '<><input type="text" inputMode="numeric" /><input /><input type="search" /><input type="range" /><input type="file" /><input type={"text"} /><input type="TEXT" /></>'
     expect(lint({ 'src/ui/kit.tsx': `export const F = () => ${kept}\n` })).toEqual([])
+  })
+
+  it('asks a handler that acts on Enter or Space to take the key press, as the command that clicked its dialog shut', { timeout: SLOW }, () => {
+    const handler = (test: string, act = 'run()') => `export const h = (event: KeyboardEvent, run: () => void) => {\n  if (${test}) ${act}\n}\n`
+    for (const test of ["event.key === 'Enter'", "['Enter', ' '].includes(event.key)", "event.code === 'Space'", "[' ', 'x'].includes(event.key)", "['NumpadEnter'].includes(event.code)"]) {
+      expect(lint({ 'src/ui/Handler.tsx': handler(test) }), test).toEqual(['enter-takes-the-key-press'])
+      expect(lint({ 'src/ui/Handler.tsx': handler(test, '{\n    event.preventDefault()\n    run()\n  }') }), test).toEqual([])
+    }
+    expect(lint({ 'src/ui/Handler.tsx': handler("['Escape', 'q'].includes(event.key)") })).toEqual([])
+    expect(lint({ 'src/ui/Handler.tsx': handler("event.code === 'KeyA'") })).toEqual([])
   })
 
   it('refuses a field of its own outside the kit, as the number input that kept a value the keyboard never took', { timeout: SLOW }, () => {

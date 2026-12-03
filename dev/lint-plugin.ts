@@ -216,17 +216,21 @@ const actsOn = (comparison: AstNode, negated: boolean): AstNode[] => {
   return whole ? [whole] : []
 }
 
-/** The keys whose press goes on to click the focused button once its keydown is over. */
+/** The keys whose press goes on to click the focused button once its keydown is over, by `key` and by `code`. */
 const ACTIVATING = new Set(['Enter', ' '])
+const ACTIVATING_CODES = new Set(['Enter', 'NumpadEnter', 'Space'])
 
 const enterTakesTheKeyPress = {
   create: (context: RuleContext) => {
     const file = context.filename.replaceAll('\\', '/')
     if (!file.includes('/src/') || /\.test\.tsx?$/.test(file)) return {}
-    // `event.key`, or the `key` the window handlers make of it, lowercased when it is one character.
-    const isKey = (node: AstNode | null | undefined) =>
-      (node?.type === 'MemberExpression' && child(node, 'property')?.name === 'key') || (node?.type === 'Identifier' && node.name === 'key')
-    const isActivating = (node: AstNode | null | undefined) => node?.type === 'Literal' && ACTIVATING.has(node.value as string)
+    // `event.key`, or the `key` the window handlers make of it, lowercased when it is one character; or `event.code`.
+    const keysOf = (node: AstNode | null | undefined) => {
+      if (node?.type === 'MemberExpression' && child(node, 'property')?.name === 'code') return ACTIVATING_CODES
+      if ((node?.type === 'MemberExpression' && child(node, 'property')?.name === 'key') || (node?.type === 'Identifier' && node.name === 'key')) return ACTIVATING
+      return null
+    }
+    const activates = (keys: Set<string> | null, node: AstNode | null | undefined) => keys !== null && node?.type === 'Literal' && keys.has(node.value as string)
     const check = (node: AstNode, acts: AstNode[]) => {
       if (acts.some(callsPreventDefault)) return
       context.report({
@@ -240,11 +244,21 @@ const enterTakesTheKeyPress = {
       BinaryExpression(node: AstNode) {
         if (!['===', '==', '!==', '!='].includes(node.operator as string)) return
         const [left, right] = [child(node, 'left'), child(node, 'right')]
-        if (!((isKey(left) && isActivating(right)) || (isKey(right) && isActivating(left)))) return
+        if (!activates(keysOf(left), right) && !activates(keysOf(right), left)) return
         check(node, actsOn(node, (node.operator as string).startsWith('!')))
       },
+      // `['Enter', ' '].includes(event.key)`
+      CallExpression(node: AstNode) {
+        const callee = child(node, 'callee')
+        const list = callee?.type === 'MemberExpression' ? child(callee, 'object') : null
+        if (child(callee ?? node, 'property')?.name !== 'includes' || list?.type !== 'ArrayExpression') return
+        const keys = keysOf((node.arguments as AstNode[])[0])
+        if (!(list.elements as AstNode[]).some((each) => activates(keys, each))) return
+        const parent = node.parent
+        check(node, actsOn(node, parent?.type === 'UnaryExpression' && parent.operator === '!'))
+      },
       SwitchCase(node: AstNode) {
-        if (!isActivating(child(node, 'test')) || !isKey(child(node.parent!, 'discriminant'))) return
+        if (!activates(keysOf(child(node.parent!, 'discriminant')), child(node, 'test'))) return
         // A case falls through to the ones below it until one leaves the switch.
         const cases = (node.parent!.cases as AstNode[]).slice((node.parent!.cases as AstNode[]).indexOf(node))
         const leaves = (each: AstNode) => ['BreakStatement', 'ReturnStatement', 'ThrowStatement'].includes((each.consequent as AstNode[]).at(-1)?.type ?? '')
