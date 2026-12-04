@@ -42,7 +42,7 @@ answer.
 | `src/keys/`, `src/keymap/` | Keycode table, behavior parameter rules, key legends |
 | `src/app/` | `KeyboardStore`: the connection and everything the screens show |
 | `src/ui/` | React screens |
-| `dev/` | Node-only tooling; nothing under `src/` imports it |
+| `dev/` | Node-only tooling |
 | `test/keyboard-scenarios.ts` | The contract run against both the fake keyboard and hardware |
 
 ## Merging
