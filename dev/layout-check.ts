@@ -1,9 +1,10 @@
 /**
  * Opens every screen of the built app on the demo keyboard in the narrow windows the app supports,
  * with its list and its inspector laid over, and fails when something runs past its place: the page
- * or a panel that scrolls sideways, content or text cut off at a panel or the window, or a
- * placeholder too long for its box. It also makes a mode with the longest name a person can type and
- * looks at its screen and at a key that calls it. CI runs it on every change.
+ * or a panel that scrolls sideways, content or text cut off at a panel or the window, a placeholder
+ * too long for its box, or an element placed beyond a panel that scrolls, which stretches the page.
+ * It also gives a mode, a macro, a combo and the first layer the longest name each takes and looks
+ * at every screen again. CI runs it on every change.
  *
  * usage: pnpm build && pnpm check:layout [dist dir, default dist]
  */
@@ -30,6 +31,16 @@ function findOverflow() {
     // A visually hidden element is 1 px wide and clipped; it is there for screen readers.
     return rect.width > 1 && rect.height > 1 && getComputedStyle(el).visibility !== 'hidden'
   }
+  // An absolutely placed element, a visually hidden one included, is laid out against its nearest
+  // placed ancestor. A panel that scrolls between the two does not hold it, so it can stretch the page.
+  const escapedScroller = (el: Element) => {
+    for (let at = el.parentElement; at && at !== document.body; at = at.parentElement) {
+      const style = getComputedStyle(at)
+      if (style.position !== 'static') return null
+      if (style.overflowY === 'auto' || style.overflowY === 'scroll') return at
+    }
+    return null
+  }
   const root = document.documentElement
   if (root.scrollWidth > root.clientWidth) problems.push(`the page scrolls sideways (${root.scrollWidth} > ${root.clientWidth})`)
   const canvas = document.createElement('canvas').getContext('2d')!
@@ -49,8 +60,10 @@ function findOverflow() {
     }
   }
   for (const el of document.body.querySelectorAll('*')) {
-    if (!shown(el)) continue
     const style = getComputedStyle(el)
+    const escaped = style.position === 'absolute' ? escapedScroller(el) : null
+    if (escaped) problems.push(`${name(el)} is placed against an ancestor beyond ${name(escaped)}, which scrolls; make that panel position: relative`)
+    if (!shown(el)) continue
     if ((style.overflowX === 'auto' || style.overflowX === 'scroll') && el.scrollWidth > el.clientWidth + 1) {
       problems.push(`${name(el)} scrolls sideways (${el.scrollWidth} > ${el.clientWidth})`)
     }
