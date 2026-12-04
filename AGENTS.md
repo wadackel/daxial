@@ -1,29 +1,10 @@
 # daxial development guide
 
-One web app that edits dax-series ZMK keyboards live over ZMK Studio RPC. The demo keyboard is a
-daxs, the keyboard the owner uses and the first to get new firmware; `fixtures/` hold a daxs and a
-dax6 (two encoders), and most tests still play the dax6. The keyboard on USB is whichever dax the
-owner plugged in, and `pnpm identify` names it. Firmware, sensor, devicetree and hardware work is
-about that keyboard and its `wadackel/zmk-config-<name>`, not dax6 by default.
+Firmware, sensor, devicetree and hardware work is about the keyboard on USB (`pnpm identify` names
+it) and its `wadackel/zmk-config-<name>`, not dax6 by default.
 
-The rules for screens are in `src/ui/AGENTS.md`.
-
-## Rules that are easy to break
-
-- **The keyboard is the source of truth.** The store remembers only what the firmware cannot tell
-  it (`pending`, `savedLayerNames`, `savedKeymap`, `reconciled`, each documented in
-  `src/app/keyboard-store.ts`). Before adding another, check that the firmware really cannot answer.
-- **What several screens show has one copy, the store's** (`sharedRead` in `src/app/features.ts`).
-  Nothing hands a list from one screen to another.
-- **Every write to the keyboard is RAM until saved.** No screen holds an edit back to write it later.
-- **Every layer setting names layers by id** (a combo's layer mask, a pointer mode's layers, a
-  gesture set's layers, the mouse layer), so it stays with its layer when layers move, are deleted
-  or are added.
-- **A subsystem refusal is told apart by its `code`**, never by its sentence.
-- **No per-keyboard branches in `src/`.** Name, serial, layout, behaviors and custom subsystems all
-  come from the connected keyboard.
-- **Do not copy code from `cormoran/dya-studio`** (AGPL-3.0). Its protocol libraries and the
-  `.proto` files are MIT; the app is not.
+Do not copy code from `cormoran/dya-studio` (AGPL-3.0). Its protocol libraries and the `.proto`
+files are MIT; the app is not.
 
 ## Verifying a change
 
@@ -92,10 +73,9 @@ When a screen no longer reaches the state a README picture shows (the key, the e
 gesture or the macro step `dev/readme-images.ts` selects), CI fails: change the script in the same
 change.
 
-## Firmware behavior the code works around
+## Firmware behavior that can stop the keyboard
 
-Found on hardware. The code carries a guard and a comment for each; these are what only this page
-records.
+Found on hardware.
 
 - Studio notifications raised while no program holds the serial port open pile up in the firmware's
   256-byte transmit buffer, and the firmware waits forever once it is full, which stops the whole
@@ -106,5 +86,3 @@ records.
   nothing at all, as at boot before a host configured it; a sleeping host was not tried.
 - A settings reset reassigns behavior local ids. Never store a behavior id outside the keyboard;
   read it from the connected keyboard each time.
-- The keyboard resolves a combo's stored binding when the combo is read, so a binding saved before
-  a restart is still there after it.

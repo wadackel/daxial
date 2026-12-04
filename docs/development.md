@@ -1,6 +1,6 @@
 # Development
 
-Node, pnpm and jactionlint as pinned in `mise.toml`. The rules the code keeps, and why, are in
+Node, pnpm and jactionlint as pinned in `mise.toml`. What no check or code comment carries is in
 [`AGENTS.md`](../AGENTS.md).
 
 ## Commands
