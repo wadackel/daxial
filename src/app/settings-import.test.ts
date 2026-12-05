@@ -142,6 +142,27 @@ describe('importing settings', () => {
     expect(keyboard().keymap).toBe(before)
   })
 
+  it('loads a file that gives the firmware macros each other names, though a reset gives each its own name back', async () => {
+    const { store, exported } = await connected(daxs)
+    const file = await exported()
+    const names = file.macros!.macros.map((macro) => macro.name)
+    const changed: SettingsFile = { ...file, macros: { ...file.macros!, macros: file.macros!.macros.map((macro, index) => ({ ...macro, name: names[names.length - 1 - index] })) } }
+    expect(await store.importSettings(changed)).toEqual({ keptNames: [] })
+    expect(store.getState().error).toBeNull()
+    expect((await exported()).macros!.macros.map((macro) => macro.name)).toEqual(names.toReversed())
+  })
+
+  it('refuses a pointer mode name that is empty once cleaned, or that another mode has, before writing anything', async () => {
+    const { store, keyboard, exported } = await connected(daxs)
+    const file = await exported()
+    const named = (slot: number, value: string) => ({ ...file, settings: file.settings!.map((group) => (group.owner !== 'dax_pointer' ? group : { ...group, settings: group.settings.map((setting) => (setting.key === 'name' && setting.slot === slot ? { ...setting, written: true, value } : setting)) })) })
+    const pointer = file.settings!.find(({ owner }) => owner === 'dax_pointer')!.settings.find((setting) => setting.key === 'name' && setting.slot === 0)!.value as string
+    const before = keyboard().keymap
+    expect(await store.importSettings(named(7, ' ​'))).toEqual({ problems: ["The file's dax_pointer name[7] is empty, and a mode needs a name."] })
+    expect(await store.importSettings(named(2, `${pointer} `))).toEqual({ problems: ["The file's dax_pointer name[2] is the name of mode 0."] })
+    expect(keyboard().keymap).toBe(before)
+  })
+
   it('says the keyboard holds no unsaved changes when it holds none', async () => {
     const { store, exported } = await connected()
     expect(await store.checkImport(await exported())).toEqual({ problems: [], unsaved: false })
