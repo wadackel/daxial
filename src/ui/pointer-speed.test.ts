@@ -1,6 +1,25 @@
-import { describe, expect, it } from 'vitest'
+import { fc, it } from '@fast-check/vitest'
+import { describe, expect } from 'vitest'
 import type { Acceleration, Mode } from '../subsystems/dax-pointer'
-import { afterWrites, factorAt, fractionOf, keepOthers, percentsOf, plan, rangeText, type SpeedTarget, solve, speedAt, stackOf, targetOf, withValues } from './pointer-speed'
+import {
+  afterWrites,
+  factorAt,
+  fractionOf,
+  keepOthers,
+  percentsOf,
+  perInchOf,
+  plan,
+  rangeText,
+  roundCm,
+  shownIn,
+  type SpeedTarget,
+  solve,
+  speedAt,
+  stackOf,
+  targetOf,
+  unitOf,
+  withValues,
+} from './pointer-speed'
 
 const acceleration = (slowPercent = 100, fastPercent = 100, fastSpeed = 5000): Acceleration => ({
   slowPercent,
@@ -38,6 +57,33 @@ const dax6 = () => [
 const sensor = { value: 1400, min: 608, max: 4826 }
 
 const apply = afterWrites
+
+/** The mode's speed as the screen hands it back for the fields left alone: each speed rounded as it shows it. */
+const asShown = (mode: Mode, modes: Mode[], cpi: number): SpeedTarget => {
+  const unit = unitOf(stackOf(mode, modes))
+  const target = targetOf(mode, modes, cpi)
+  return { ...target, slow: perInchOf(unit, shownIn(unit, target.slow)), fast: perInchOf(unit, shownIn(unit, target.fast)) }
+}
+
+/** Whether the mode now shows `target` as it was typed: each speed in its unit, and the fast point to a tenth of a cm/s. */
+const showsTyped = (mode: Mode, modes: Mode[], cpi: number, target: SpeedTarget) => {
+  const unit = unitOf(stackOf(mode, modes))
+  const got = targetOf(mode, modes, cpi)
+  const shown = (each: SpeedTarget) => [shownIn(unit, each.slow), shownIn(unit, each.fast), roundCm(each.fastCm)]
+  return expect(shown(got)).toEqual(shown(target))
+}
+
+/**
+ * How far apart, in CPI, the closest whole percents leave Slow and Fast when the scale splits what they
+ * miss of the ratio between them. Past half a CPI, no scale shows both as typed.
+ */
+const percentsMiss = ({ slow, fast }: { slow: number; fast: number }) => {
+  const percents = percentsOf(fast / slow)
+  return (Math.abs(percents.fast / percents.slow / (fast / slow) - 1) * slow * fast) / (slow + fast)
+}
+
+const speeds = fc.integer({ min: sensor.min, max: sensor.max })
+const typed = fc.record({ slow: speeds, fast: speeds, fastCm: fc.integer({ min: 5, max: 1000 }).map((tenths) => tenths / 10), curve: fc.constantFrom('smooth' as const, 'linear' as const), off: fc.constant(false) })
 
 describe('factorAt', () => {
   it('follows the firmware: slow at rest, fast from the fast speed on, and the curve between', () => {
@@ -239,6 +285,53 @@ describe('plan', () => {
   it('writes nothing for the speed a mode already gives', () => {
     const modes = dax6()
     expect(plan(modes[2], modes, sensor, targetOf(modes[2], modes, 1400))).toEqual([])
+  })
+
+  it('lands on a typed Fast many times Slow, and planning what it then shows writes nothing', () => {
+    const modes = dax6()
+    const target: SpeedTarget = { slow: 509, fast: 3633, fastCm: 19.8, curve: 'smooth', off: false }
+    const now = apply(modes, 1400, plan(modes[0], modes, sensor, target))
+    expect(now.cpi).toBe(3633)
+    showsTyped(now.modes[0], now.modes, now.cpi, target)
+    const on = { ...sensor, value: now.cpi }
+    expect(plan(now.modes[0], now.modes, on, targetOf(now.modes[0], now.modes, now.cpi))).toEqual([])
+    expect(plan(now.modes[0], now.modes, on, asShown(now.modes[0], now.modes, now.cpi))).toEqual([])
+    // An edit of the curve alone leaves the sensor and the other modes.
+    const writes = plan(now.modes[0], now.modes, on, { ...asShown(now.modes[0], now.modes, now.cpi), curve: 'linear' })
+    expect(writes).toEqual([{ slot: 0, values: { curve: 'linear' } }])
+  })
+
+  it('shows Fast where the mode reaches its whole fast speed, a little past the ball speed asked for', () => {
+    // Scroll takes few counts from this Pointer: 200.6 counts/s at 3.4 cm/s, written as 201.
+    const modes = [
+      mode(0, 'Pointer', { scaleMultiplier: 21, scaleDivisor: 160, acceleration: acceleration(338, 762, 6210) }),
+      mode(1, 'Scroll', { xyToScrollEnabled: true, activeLayers: 1 << 6, scaleMultiplier: 331, scaleDivisor: 2270, yInvert: true }),
+    ]
+    const target: SpeedTarget = { slow: perInchOf(unitOf(stackOf(modes[1], modes)), 926), fast: perInchOf(unitOf(stackOf(modes[1], modes)), 211), fastCm: 3.4, curve: 'linear', off: false }
+    const now = apply(modes, 1143, plan(modes[1], modes, { ...sensor, value: 1143 }, target))
+    showsTyped(now.modes[1], now.modes, now.cpi, target)
+  })
+
+  it.prop([typed.filter((target) => percentsMiss(target) < 0.25), speeds])('lands on any speed the sensor reaches, as typed', (target, cpi) => {
+    const modes = dax6()
+    const now = apply(modes, cpi, plan(modes[0], modes, { ...sensor, value: cpi }, target))
+    showsTyped(now.modes[0], now.modes, now.cpi, target)
+  })
+
+  it.prop([typed, typed, fc.constantFrom(0, 1, 2), speeds])('writes nothing for the speed a mode shows, after any edit', (pointer, other, slot, cpi) => {
+    let now = { modes: dax6(), cpi }
+    for (const [at, target] of [
+      [0, pointer],
+      [slot, other],
+    ] as const) {
+      const on = now.modes.find((each) => each.slot === at)!
+      now = apply(now.modes, now.cpi, plan(on, now.modes, { ...sensor, value: now.cpi }, target))
+    }
+    for (const each of now.modes) {
+      const on = { ...sensor, value: now.cpi }
+      expect(plan(each, now.modes, on, targetOf(each, now.modes, now.cpi))).toEqual([])
+      expect(plan(each, now.modes, on, asShown(each, now.modes, now.cpi))).toEqual([])
+    }
   })
 })
 

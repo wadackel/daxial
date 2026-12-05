@@ -212,20 +212,34 @@ export function solve(mode: Mode, modes: Mode[], cpi: number, target: SpeedTarge
   // At rest every factor is its slowest, whatever the mode scales by.
   const atRest = target.slow / others(kept, 0)
   const fastSpeed = clamp(Math.round(rateInto(stack, mode.slot, cpi, target.fastCm)), mode.acceleration.ranges.fastSpeed.min, mode.acceleration.ranges.fastSpeed.max)
+  // A whole fast speed is reached a little before or after the ball speed asked for: the fast speed shows there.
+  const reachedCm = cmAt(stack, mode.slot, cpi, fastSpeed)
   // A mode after this one may follow the speed this one gives it: settle that by trying.
-  let atSpeed = target.fast / others(kept, target.fastCm)
+  let ratio = target.fast / others(kept, reachedCm) / atRest
   let values = kept
   for (let round = 0; round < 6; round++) {
-    const percents = percentsOf(atSpeed / atRest)
-    const { mul, div } = fractionOf(atRest / (percents.slow / 100), tolerance)
+    const percents = percentsOf(ratio)
+    const { mul, div } = fractionOf(atRest / (percents.slow / 100))
     values = { scaleMultiplier: mul, scaleDivisor: div, slowPercent: percents.slow, fastPercent: percents.fast, fastSpeed, curve: target.curve }
     const solved = replace(stack, withValues(mode, values))
-    // Only the ratio is settled here: matching the fast speed itself would undo the fraction's rounding.
-    const next = atSpeed * (target.fast / speedAt(solved, cpi, target.fastCm)) * (speedAt(solved, cpi, 0) / target.slow)
-    if (Math.abs(next - atSpeed) / atSpeed < 1e-6) break
-    atSpeed = next
+    // Only what the rest of the stack makes of the percents is settled here. Chasing what whole
+    // percents miss of the ratio would swing between the pairs on either side of it.
+    const rest = speedAt(solved, cpi, reachedCm) / speedAt(solved, cpi, 0) / (percents.fast / percents.slow)
+    const next = target.fast / target.slow / rest
+    if (Math.abs(next - ratio) / ratio < 1e-6) break
+    ratio = next
   }
-  return values
+  // Whole percents miss the ratio a little. Fitted to Slow alone, the scale would put all of that on
+  // Fast, and a Fast many times Slow would then show a unit off what was typed: split it between them.
+  const solved = replace(stack, withValues(mode, values))
+  const landed = [speedAt(solved, cpi, 0), speedAt(solved, cpi, reachedCm)]
+  const share = (target.slow + target.fast) / (landed[0] + landed[1])
+  // A shorter fraction misses each speed by the same share, the faster one by most: it may take half of
+  // what the percents leave of the unit there, so both still show as typed.
+  const missed = Math.max(Math.abs(landed[0] * share - target.slow), Math.abs(landed[1] * share - target.fast))
+  const slack = Math.max(0, (0.5 * 10 ** -unit.decimals) / unit.per - missed)
+  const { mul, div } = fractionOf((values.scaleMultiplier / values.scaleDivisor) * share, typed ? slack / 2 / Math.max(target.slow, target.fast) : undefined)
+  return { ...values, scaleMultiplier: mul, scaleDivisor: div }
 }
 
 /** A sensor resolution the keyboard takes, and what it holds. */
@@ -261,6 +275,12 @@ const keptOf = (mode: Mode, modes: Mode[], cpi: number, heldOn: ReadonlySet<numb
   return heldOn.has(mode.slot) ? { ...target, off: false } : target
 }
 
+/** Two speeds the screen shows the same, each rounded as it shows it. */
+const shownSame = (unit: SpeedUnit, a: SpeedTarget, b: SpeedTarget) =>
+  a.off === b.off &&
+  shownIn(unit, a.slow) === shownIn(unit, b.slow) &&
+  (a.off || (shownIn(unit, a.fast) === shownIn(unit, b.fast) && roundCm(a.fastCm) === roundCm(b.fastCm) && a.curve === b.curve))
+
 const changed = (before: SpeedValues, after: SpeedValues): Partial<SpeedValues> =>
   Object.fromEntries(Object.entries(after).filter(([key, value]) => before[key as keyof SpeedValues] !== value)) as Partial<SpeedValues>
 
@@ -270,8 +290,13 @@ const changed = (before: SpeedValues, after: SpeedValues): Partial<SpeedValues> 
  * moves no other. One whose own acceleration is off keeps it off: it keeps its speed at rest and takes
  * on the acceleration of the modes under it, as Off means. A mode in `heldOn` is one the screen shows
  * with acceleration on though its factors read as Off (Fast set equal to Slow): it keeps its flat curve.
+ * A target the screen shows the same as the speed the mode gives writes nothing.
  */
 export function plan(mode: Mode, modes: Mode[], sensor: Sensor, target: SpeedTarget, heldOn: ReadonlySet<number> = new Set()): SpeedWrite[] {
+  // Solved again from the speeds as the screen rounds them, the speed the mode already gives would
+  // still move the sensor and the other modes a little.
+  const shown = { ...targetOf(mode, modes, sensor.value), off: readsOff(mode) && !heldOn.has(mode.slot) }
+  if (shownSame(unitOf(stackOf(mode, modes)), shown, target)) return []
   const writes: SpeedWrite[] = []
   const keep = conditionOf(mode) === 'always' ? modes.filter((other) => other.slot !== mode.slot).map((other) => ({ other, target: keptOf(other, modes, sensor.value, heldOn) })) : []
   let nextCpi = sensor.value
