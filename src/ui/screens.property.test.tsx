@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { fc, it } from '@fast-check/vitest'
+import { it } from '@fast-check/vitest'
 import { afterEach, describe, expect, vi } from 'vitest'
 import { generatedKeyboard } from '../../test/generated-keyboard'
 import { KeyboardStore } from '../app/keyboard-store'
