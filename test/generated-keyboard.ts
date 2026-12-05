@@ -21,11 +21,11 @@ const nameOf = fc.oneof(fc.constant(''), fc.string({ unit: fc.constantFrom(...NA
 
 const byteLength = (text: string) => new TextEncoder().encode(text).length
 
-/** `name` cut to fewer than `limit` bytes, as a firmware that keeps a name in a buffer of that size holds it. */
+/** `name` cut, a character at a time from its end, to fewer than `limit` bytes: a name the firmware's buffer of that size holds. */
 const fitting = (name: string, limit: number) => {
-  let fitted = name
-  while (byteLength(fitted) >= limit) fitted = [...fitted].slice(0, -1).join('')
-  return fitted
+  const characters = Array.from(new Intl.Segmenter().segment(name), ({ segment }) => segment)
+  while (byteLength(characters.join('')) >= limit) characters.pop()
+  return characters.join('')
 }
 
 const subarray = <T>(items: readonly T[], minLength = 0) => fc.subarray([...items], { minLength: Math.min(minLength, items.length) })
