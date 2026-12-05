@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import daxs from '../../fixtures/daxs.snapshot.json' with { type: 'json' }
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { firmwareDeclarations } from '../../test/declarations'
 import { describeKeyboard, FEATURE_SUBSYSTEMS } from '../../test/keyboard-scenarios'
@@ -39,6 +40,8 @@ const fakeKeyboard = (keyboard: KeyboardSeed, subsystems: (keyboard: KeyboardSee
 }
 
 describeKeyboard('fake keyboard seeded from the dax6 snapshot', fakeKeyboard(seed()))
+
+describeKeyboard('fake keyboard seeded from the daxs snapshot', fakeKeyboard(fromSnapshot(daxs as DeviceSnapshot)))
 
 // Reversed, so every subsystem sits at another index: the app must find each one by its identifier.
 // Renamed, so the contract checks it as a keyboard with no snapshot of its own.

@@ -22,6 +22,7 @@ export class DeviceSession {
   readonly identity: DeviceIdentity
   private readonly subsystemIndexes: Map<string, number>
   private readonly subsystemListeners = new Map<number, Set<(payload: Uint8Array) => void>>()
+  private readonly unsavedListeners = new Set<(part: string) => void>()
 
   private constructor(client: RpcClient, identity: DeviceIdentity, subsystemIndexes: Map<string, number>) {
     this.client = client
@@ -68,6 +69,9 @@ export class DeviceSession {
     if (index === undefined) return null
     return {
       call: (payload) => this.studio.callCustom(index, payload),
+      unsaved: (part) => {
+        for (const listener of this.unsavedListeners) listener(part)
+      },
       onNotification: (listener) => {
         const listeners = this.subsystemListeners.get(index) ?? new Set()
         this.subsystemListeners.set(index, listeners)
@@ -75,6 +79,12 @@ export class DeviceSession {
         return () => listeners.delete(listener)
       },
     }
+  }
+
+  /** Every part of the keyboard a subsystem request left waiting for Save, as the keyboard takes it. */
+  onUnsaved(listener: (part: string) => void): () => void {
+    this.unsavedListeners.add(listener)
+    return () => this.unsavedListeners.delete(listener)
   }
 
   close(): Promise<void> {

@@ -13,11 +13,10 @@ import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
 import { defaultFakeSubsystems, type FakeSubsystem } from '../subsystems/fakes'
 import { RUNTIME_COMBO_IDENTIFIER } from '../subsystems/runtime-combo'
 import { createFakeRuntimeCombo } from '../subsystems/runtime-combo-fake'
-import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
 import { createMacro } from './macro-test-helpers'
-import { fake, connect, keys, key } from './regressions-helpers'
+import { fake, connect, keys, key, withMacros } from './regressions-helpers'
 
 afterEach(cleanup)
 
@@ -424,8 +423,8 @@ describe('a macro from the firmware defaults', () => {
 
   async function demoMacros() {
     const user = userEvent.setup()
-    render(<App store={new KeyboardStore()} connectors={[{ id: 'demo', label: 'Demo', description: 'In memory', open: openDemoKeyboard }]} />)
-    await user.click(screen.getByRole('button', { name: /Demo/ }))
+    render(<App store={new KeyboardStore()} connectors={[withMacros]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard with macros/ }))
     await screen.findByRole('heading', { name: 'dax6' })
     await user.click(screen.getByRole('tab', { name: 'Macros' }))
     await screen.findByRole('heading', { name: 'Macros · 1 of 8' })
@@ -490,6 +489,27 @@ describe('a macro from the firmware defaults', () => {
     expect((await screen.findByRole('alert')).textContent).toContain('Another macro has the name this one comes with.')
     expect(row('renamed')).toBeDefined()
     expect(row('esc_lang2').textContent).toContain('0 steps')
+  })
+
+  it('walks the rail with Up and Down past the row that makes a macro', async () => {
+    const user = await demoMacros()
+    const timing = () => within(screen.getByRole('navigation', { name: 'Macros' })).getByRole('button', { name: /Timing/ })
+    row('esc_lang2').focus()
+    await user.keyboard('{ArrowDown}')
+    expect(document.activeElement).toBe(timing())
+    expect(timing().getAttribute('aria-current')).toBe('true')
+    await user.keyboard('{ArrowUp}')
+    expect(document.activeElement).toBe(row('esc_lang2'))
+    expect(row('esc_lang2').getAttribute('aria-current')).toBe('true')
+  })
+
+  it('moves the kind of step with the arrow keys, as a radio group', async () => {
+    const user = await demoMacros()
+    await user.click(await screen.findByRole('button', { name: /^Step 2:/ }))
+    const group = screen.getByRole('radiogroup', { name: 'Kind of step' })
+    within(group).getByRole('radio', { name: 'Tap' }).focus()
+    await user.keyboard('{ArrowRight}')
+    await vi.waitFor(() => expect(within(screen.getByRole('radiogroup', { name: 'Kind of step' })).getByRole('radio', { name: 'Press' }).getAttribute('aria-checked')).toBe('true'))
   })
 
   it('is marked once it is edited, until the edit is discarded', async () => {

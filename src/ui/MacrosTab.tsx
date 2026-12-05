@@ -6,7 +6,6 @@ import { bindingPhrase, type DescribeContext } from '../keymap/describe'
 import { type BindingValue, isMacroSlot, normalizeBinding } from '../keymap/params'
 import { HID_PAGE_KEYBOARD, keycodeLabel } from '../keys/keycodes'
 import {
-  DAX_MACRO_IDENTIFIER,
   type DaxMacroApi,
   MACRO_LIMITS,
   type MacroDetail,
@@ -18,10 +17,12 @@ import {
   packKeyTaps,
   unpackKeyTaps,
 } from '../subsystems/dax-macro'
+import { useUntilSettled } from './until-settled'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
 import { ClockIcon, GripIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
-import { Body, EmptyNote, Inspector, NumberField, PanelToggle, Rail, RailGroup, RailItem, type Removed, ResetButton, ScreenHead, Section, Segmented, TextField, UndoToast } from './kit'
+import { Body, EmptyNote, Inspector, Main, NameForm, NumberField, Rail, RailGroup, RailItem, type Removed, ResetButton, Section, Segmented, TextField, UndoToast } from './kit'
+import { rowAfterDelete, useFocusRailRow } from './rail-focus'
 import { dropIndex, movedIndex } from './reorder'
 import { walkItems } from './walk'
 import { cleanName, tooLongFor } from './text'
@@ -176,7 +177,6 @@ const DEFAULT_NAME_TAKEN = 'Another macro has the name this one comes with. Rena
 /** Like the combos list, a row that starts a new one. A macro needs its name first, so the row opens a field. */
 function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; busy: boolean; startOpen: boolean; onCreate: (name: string) => Promise<boolean> }) {
   const [open, setOpen] = useState(props.startOpen)
-  const [name, setName] = useState('')
   const opener = useRef<HTMLButtonElement>(null)
   // Closing the field with Escape gives the focus back to the row that opened it.
   const closed = useRef(false)
@@ -185,8 +185,6 @@ function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; bus
     closed.current = false
     opener.current?.focus()
   }, [open])
-  const cleaned = cleanName(name)
-  const problem = cleaned === '' ? null : props.taken.includes(cleaned) ? TAKEN : tooLongFor(props.maxBytes)(name)
   if (props.full) return <span className="help px-3 pt-2">The keyboard holds no more macros. Delete one to make room.</span>
   if (!open) {
     return (
@@ -196,48 +194,24 @@ function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; bus
     )
   }
   return (
-    <form
-      className="field px-3 pt-2"
-      onSubmit={(event) => {
-        event.preventDefault()
-        if (cleaned === '' || problem) return
-        void props.onCreate(cleaned).then((created) => {
-          if (!created) return
-          setName('')
-          setOpen(false)
-        })
+    <NameForm
+      label="New macro"
+      submit="Create"
+      hint="Applies at once. Save keeps it after a restart."
+      check={(typed) => (props.taken.includes(cleanName(typed)) ? TAKEN : tooLongFor(props.maxBytes)(typed))}
+      busy={props.busy}
+      autoFocus={!props.startOpen}
+      onCancel={() => {
+        if (props.startOpen) return
+        closed.current = true
+        setOpen(false)
       }}
-    >
-      <label htmlFor="new-macro-name" className="label">
-        New macro
-      </label>
-      <div className="hstack">
-        <input
-          id="new-macro-name"
-          value={name}
-          placeholder="Name"
-          autoFocus={!props.startOpen}
-          disabled={props.busy}
-          aria-invalid={problem !== null}
-          aria-describedby="new-macro-hint"
-          onChange={(event) => setName(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key !== 'Escape') return
-            setName('')
-            if (props.startOpen) return
-            closed.current = true
-            setOpen(false)
-          }}
-          className="control min-w-0"
-        />
-        <button type="submit" disabled={props.busy || cleaned === '' || problem !== null} className="btn primary !h-[38px] !px-3">
-          Create
-        </button>
-      </div>
-      <span id="new-macro-hint" className={problem ? 'err' : 'help'}>
-        {problem ?? 'Applies at once. Save keeps it after a restart.'}
-      </span>
-    </form>
+      onSubmit={async (name) => {
+        const created = await props.onCreate(name)
+        if (created) setOpen(false)
+        return created
+      }}
+    />
   )
 }
 
@@ -250,8 +224,9 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   const [selected, setSelected] = useState<number | null>(null)
   const [editing, setEditing] = useState<number | null>(null)
   const [timing, setTiming] = useState(false)
-  const [removed, setRemoved] = useState<Removed | null>(null)
+  const [removed, setRemoved] = useUntilSettled<Removed>(revision)
   const [jumped, setJumped] = useState(0)
+  const focusRail = useFocusRailRow()
   if (jump && jump.nonce !== jumped) {
     setJumped(jump.nonce)
     setSelected(jump.id)
@@ -297,9 +272,9 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
   if (!data) {
     return (
       <Body>
-        <main className="panel main center">
+        <Main center>
           <p className="help">Reading macros…</p>
-        </main>
+        </Main>
       </Body>
     )
   }
@@ -336,9 +311,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
     setRemoved(null)
     return write(async (session) => {
       try {
-        const value = await change(api(session))
-        store.markPending(DAX_MACRO_IDENTIFIER)
-        return value
+        return await change(api(session))
       } catch (error) {
         const reason = refusal(macroErrorCode(error), taken)
         throw reason === null ? error : new Error(reason)
@@ -346,8 +319,6 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
     })
   }
   const edit = (change: (macros: DaxMacroApi) => Promise<void>) => void run(change)
-  const focusRail = () =>
-    requestAnimationFrame(() => (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus())
 
   const uses = (macroSlot: number) => slotUses({ keyboard, layers, others, macros: details, matches: isMacroSlot, slot: macroSlot, exceptMacro: macroSlot })
   const places = (macroSlot: number) => uses(macroSlot).keys
@@ -408,7 +379,6 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
       if (!done) return
       setRemoved({
         message: `Removed step ${index + 1}.`,
-        revision,
         undo: () => {
           setSelected(from)
           setEditing(index)
@@ -437,7 +407,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
               onSelect={() => select(each.slot)}
               detail={`${count(details.get(each.slot)?.steps.length ?? 0, 'step')}${each.unsaved ? ' · not saved yet' : ''}`}
             >
-              <span className="truncate">{each.name}</span>
+              {each.name}
             </RailItem>
           ))}
           <NewMacro
@@ -466,8 +436,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
       </Rail>
 
       {timing && (
-        <main className="panel main" aria-label="Timing">
-          <ScreenHead title="Timing">Shared by every macro on this keyboard. Applies at once. Save keeps it after a restart.</ScreenHead>
+        <Main title="Timing" help="Shared by every macro on this keyboard. Applies at once. Save keeps it after a restart." label="Timing">
           <div className="max-w-[240px]">
             <NumberField
               label="Tap time"
@@ -480,28 +449,31 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
               onCommit={(tapMs) => edit((macros) => macros.setTapMs(tapMs))}
             />
           </div>
-        </main>
+        </Main>
       )}
 
       {!timing && !macro && (
-        <main className="panel main center">
-          {/* No ScreenHead here, and a narrow window hides the rail where New macro is. */}
-          <PanelToggle side="rail" />
+        <Main center>
           <EmptyNote icon={<MacroIcon size={20} />} title="No macros yet" className="max-w-[420px] text-center">
             <span className="help">
               A macro is a list of steps, such as key taps, pauses and text, that one key plays back in order. Name one under New macro on the left to start.
             </span>
           </EmptyNote>
-        </main>
+        </Main>
       )}
 
       {macro && (
         <>
-          <main className="panel main" aria-label={`Macro ${macro.summary.name}`}>
-            <ScreenHead title={macro.summary.name}>
-              Runs these steps in order. To use it, give a key, a combo or a gesture the Runtime Macro behavior and choose <strong className="text-fg">{macro.summary.name}</strong>.{' '}
-              <span>{playedBy(macro.slot)}</span>
-            </ScreenHead>
+          <Main
+            title={macro.summary.name}
+            label={`Macro ${macro.summary.name}`}
+            help={
+              <>
+                Runs these steps in order. To use it, give a key, a combo or a gesture the Runtime Macro behavior and choose <strong className="text-fg">{macro.summary.name}</strong>.{' '}
+                <span>{playedBy(macro.slot)}</span>
+              </>
+            }
+          >
 
             <div className="max-w-[680px]">
               <TextField
@@ -639,13 +611,14 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
                     type="button"
                     className="btn"
                     disabled={busy || stillPlayed(macro.slot) !== ''}
-                    onClick={() =>
+                    onClick={() => {
+                      const next = rowAfterDelete(list.macros, list.macros.indexOf(macro.summary))
                       void run((macros) => macros.deleteMacro(macro.slot).then(() => true)).then((done) => {
                         if (done === undefined) return
-                        select(null)
+                        select(next?.slot ?? null)
                         focusRail()
                       })
-                    }
+                    }}
                   >
                     Delete
                   </button>
@@ -668,7 +641,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
                 <span className="help">A macro that comes with the firmware cannot be deleted. Edit its steps instead.</span>
               )}
             </div>
-          </main>
+          </Main>
 
           {step && editing !== null ? (
             <Inspector
@@ -707,7 +680,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
           )}
         </>
       )}
-      <UndoToast removed={removed} revision={revision} disabled={busy} onDismiss={() => setRemoved(null)} />
+      <UndoToast removed={removed} disabled={busy} onDismiss={() => setRemoved(null)} />
     </Body>
   )
 }

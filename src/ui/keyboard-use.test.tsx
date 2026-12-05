@@ -443,6 +443,117 @@ describe('driving the keymap from the keyboard', () => {
     expect(screen.getByRole('dialog', { name: 'Keymap image' })).toBeDefined()
   })
 
+  it('shows as debug text what the keyboard holds, an edited key and a written setting marked, and no serial number', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('z')
+    await screen.findByText('Unsaved changes')
+    await user.click(screen.getByRole('tab', { name: 'Trackball' }))
+    await user.click(await screen.findByRole('button', { name: /^Scroll/ }))
+    const speed = within(await screen.findByRole('region', { name: 'Scroll' })).getByRole('spinbutton', { name: 'Speed' })
+    await user.clear(speed)
+    await user.type(speed, '17.2{Enter}')
+    await vi.waitFor(() => expect(screen.getByRole('navigation', { name: 'Trackball' }).textContent).toContain('17.2 steps/cm'))
+
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'debug text{Enter}')
+    const dialog = screen.getByRole('dialog', { name: 'Debug text' })
+    const text = () => dialog.querySelector('pre')?.textContent ?? ''
+    await vi.waitFor(() => expect(text()).toMatch(/^daxial debug text\n/))
+    expect(text()).toContain('pending             dax_pointer\n')
+    expect(text()).toContain('scale_div[1]  int32  = 32  default 64  range 1..32767  [written unsaved]')
+    expect(text()).toMatch(/^\* {3}1 {2}Key Press#1 0x0007001d 0x00000000 \(Z\)$/m)
+    expect(text()).toContain('## Settings: dax_trackball\ncpi[0]')
+    // An owner without typed settings answers NOT_FOUND, which is no failure and no section.
+    expect(text()).not.toContain('## Settings: dax_combo')
+    expect(text()).not.toContain('failed:')
+    expect(text()).not.toContain((snapshot as DeviceSnapshot).identity.serialNumber)
+    expect(within(dialog).getByRole('button', { name: 'Download .txt' })).toHaveProperty('disabled', false)
+  })
+
+  it('shows the settings file with every binding by its behavior name, says it holds unsaved changes, and leaves the serial number out', async () => {
+    const user = await connect()
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('z')
+    await screen.findByText('Unsaved changes')
+
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'export settings{Enter}')
+    const dialog = screen.getByRole('dialog', { name: 'Export settings' })
+    const text = () => dialog.querySelector('pre')?.textContent ?? ''
+    await vi.waitFor(() => expect(text()).toMatch(/^\{\n {2}"format": "daxial-settings",\n/))
+    const file = JSON.parse(text()) as { keyboard: string; layers: { id: number; bindings: { behavior: string; param1: number }[] }[] }
+    expect(file.keyboard).toBe('dax6')
+    expect(file.layers[0].bindings[1]).toEqual({ behavior: 'Key Press', param1: 0x0007001d, param2: 0 })
+    expect(text()).toContain('"key": "scale_div"')
+    expect(text()).not.toContain((snapshot as DeviceSnapshot).identity.serialNumber)
+    expect(within(dialog).getByText(/The keyboard has unsaved changes/)).toBeDefined()
+    expect(within(dialog).getByRole('button', { name: 'Download .json' })).toHaveProperty('disabled', false)
+  })
+
+  it('loads an exported file back after asking, since it replaces unsaved changes, and refuses one for another keyboard', async () => {
+    const user = await connect()
+    const command = async (name: string) => {
+      await user.click(screen.getByRole('button', { name: 'Commands' }))
+      await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), `${name}{Enter}`)
+    }
+    await command('export settings')
+    const exported = screen.getByRole('dialog', { name: 'Export settings' })
+    await vi.waitFor(() => expect(exported.querySelector('pre')?.textContent).toMatch(/^\{/))
+    const text = exported.querySelector('pre')!.textContent
+    await user.keyboard('{Escape}')
+
+    await user.click(keys().getByRole('button', { name: 'Key 1: Q' }))
+    await user.keyboard('z{Escape}')
+    await screen.findByText('Unsaved changes')
+    expect(keys().getByRole('button', { name: 'Key 1: Z' })).toBeDefined()
+
+    await command('import settings')
+    const dialog = screen.getByRole('dialog', { name: 'Import settings' })
+    await user.upload(within(dialog).getByLabelText('Settings file'), new File([text.replace('"keyboard": "dax6"', '"keyboard": "daxs"')], 'other.json', { type: 'application/json' }))
+    expect(await within(dialog).findByText('The file is for a daxs, and this keyboard is a dax6.')).toBeDefined()
+    expect(keys().getByRole('button', { name: 'Key 1: Z' })).toBeDefined()
+
+    await user.upload(within(dialog).getByLabelText('Settings file'), new File([text], 'dax6.json', { type: 'application/json' }))
+    expect(await within(dialog).findByText(/The keyboard has unsaved changes\. Loading dax6\.json replaces them/)).toBeDefined()
+    expect(keys().getByRole('button', { name: 'Key 1: Z' })).toBeDefined()
+    await user.click(within(dialog).getByRole('button', { name: 'Replace and load' }))
+    expect(await within(dialog).findByText('Loaded dax6.json.')).toBeDefined()
+    await user.click(within(dialog).getByRole('button', { name: 'Done' }))
+    expect(keys().getByRole('button', { name: 'Key 1: Q' })).toBeDefined()
+  })
+
+  it('loads nothing once the import dialog is closed while the file is being checked', async () => {
+    let release = () => {}
+    const store = new KeyboardStore()
+    const user = userEvent.setup()
+    render(<App store={store} connectors={[fake]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard/ }))
+    await screen.findByRole('heading', { name: 'dax6' })
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'export settings{Enter}')
+    const exported = screen.getByRole('dialog', { name: 'Export settings' })
+    await vi.waitFor(() => expect(exported.querySelector('pre')?.textContent).toMatch(/^\{/))
+    const text = exported.querySelector('pre')!.textContent.replace(/"param1": 458772/, '"param1": 458781')
+    await user.keyboard('{Escape}')
+
+    await user.click(screen.getByRole('button', { name: 'Commands' }))
+    await user.type(screen.getByRole('searchbox', { name: 'Search commands' }), 'import settings{Enter}')
+    // The keyboard is kept busy, so the check waits until the dialog is gone.
+    void store.use(() => new Promise<void>((resolve) => (release = resolve)))
+    await user.upload(within(screen.getByRole('dialog', { name: 'Import settings' })).getByLabelText('Settings file'), new File([text], 'dax6.json', { type: 'application/json' }))
+    await screen.findByText('Checking the file against the keyboard…')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('dialog')).toBeNull()
+    release()
+    await store.settled()
+    // A load the dialog started would be queued only once the check answered.
+    await new Promise((resolve) => setTimeout(resolve, 50))
+    await store.settled()
+    expect(keys().getByRole('button', { name: 'Key 1: Q' })).toBeDefined()
+    expect(screen.queryByText('Unsaved changes')).toBeNull()
+  })
+
   it('opens another screen from the commands and lists the shortcuts on ?', async () => {
     const user = await connect()
     await user.click(screen.getByRole('button', { name: 'Commands' }))

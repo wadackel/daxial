@@ -5,10 +5,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { KeyboardStore } from '../app/keyboard-store'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
-import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
-import { fake, connect, keys, key } from './regressions-helpers'
+import { fake, connect, keys, key, withMacros } from './regressions-helpers'
 
 afterEach(cleanup)
 
@@ -231,8 +230,8 @@ describe('switching behavior in every binding editor', () => {
 
   async function open(editor: string) {
     const user = userEvent.setup()
-    render(<App store={new KeyboardStore()} connectors={[{ id: 'demo', label: 'Demo', description: 'In memory', open: openDemoKeyboard }]} />)
-    await user.click(screen.getByRole('button', { name: /Demo/ }))
+    render(<App store={new KeyboardStore()} connectors={[withMacros]} />)
+    await user.click(screen.getByRole('button', { name: /Fake keyboard with macros/ }))
     await screen.findByRole('heading', { name: 'dax6' })
     await editors[editor](user)
     await screen.findByRole('combobox', { name: 'Behavior' })
@@ -352,5 +351,40 @@ describe('editing several selected keys together', () => {
     await user.selectOptions(screen.getByRole('combobox', { name: 'Behavior' }), 'Key Press')
     expect(await keys().findByRole('button', { name: 'Key 22: ;' })).toBeDefined()
     expect(key('Key 21: L')).toBeDefined()
+  })
+})
+
+describe('layers that share a name', () => {
+  const options = (name: string) => within(screen.getByRole('combobox', { name })).getAllByRole('option').map((option) => option.textContent)
+  const told = ['Layer 0', 'Dup (1)', 'Dup (2)', 'Layer 3']
+
+  it('takes a name another layer has, and tells the two apart by position wherever a layer is chosen', async () => {
+    const user = await connect()
+    const rail = () => within(screen.getByRole('navigation', { name: 'Layers' }))
+    // While only one layer has the name, it shows as it is.
+    for (const [position, heading] of [[1, 'Dup'], [2, 'Dup (2)']] as const) {
+      await user.click(rail().getByRole('button', { name: `Layer ${position}` }))
+      await user.click(screen.getByRole('button', { name: 'Rename this layer' }))
+      const field = screen.getByRole('textbox', { name: 'Layer name' })
+      await user.clear(field)
+      await user.type(field, 'Dup{Enter}')
+      await screen.findByRole('heading', { level: 1, name: heading })
+    }
+    // The rows, not their menu buttons.
+    const rows = rail().getAllByRole('button').filter((button) => !button.hasAttribute('aria-haspopup'))
+    expect(rows.map((button) => button.textContent?.replace(/\s*\d$/, '')).slice(0, 4)).toEqual(told)
+
+    await user.click(rail().getByRole('button', { name: 'Layer 0' }))
+    await user.click(key('Key 22: ;, Layer 5'))
+    expect(options('When held').slice(0, 4)).toEqual(told)
+
+    await user.click(screen.getByRole('tab', { name: 'Trackball' }))
+    await user.click(await screen.findByRole('button', { name: /^Mouse layer/ }))
+    await user.click(screen.getByRole('checkbox', { name: 'Switch to a layer while the ball moves' }))
+    await vi.waitFor(() => expect(options('Layer').slice(0, 4)).toEqual(told))
+
+    await user.click(screen.getByRole('tab', { name: 'Combos' }))
+    const chips = within(await screen.findByRole('group', { name: 'Works on layers' }))
+    expect(chips.getAllByRole('checkbox').map((chip) => chip.textContent).slice(0, 4)).toEqual(told)
   })
 })

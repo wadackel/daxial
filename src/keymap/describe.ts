@@ -10,7 +10,7 @@ export interface DescribeContext {
   layers: { id: number; label: string }[]
   /** Macro names by slot, when the keyboard has runtime macros and listed them. Without them a macro shows its number. */
   macros?: Map<number, string>
-  /** Pointer mode names by slot, when the keyboard has pointer modes. */
+  /** Pointer mode names by slot, when the keyboard has pointer modes and listed them. Without them a mode shows its number. */
   modes?: Map<number, string>
 }
 

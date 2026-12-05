@@ -1,21 +1,8 @@
 const byteLength = (text: string) => new TextEncoder().encode(text).length
 
-// Never drawn wherever they stand. Joiners (U+200C, U+200D) are kept inside a name, where they
-// join emoji into one and shape scripts, and removed only at its ends, where they join nothing.
-const ZERO_WIDTH = /[​⁠﻿]/g
-const LOOSE_ENDS = /^[\s‌‍]+|[\s‌‍]+$/g
-const NOTHING_VISIBLE = /^[\s\p{Default_Ignorable_Code_Point}]*$/u
+import { cleanName } from '../rpc/clean-name'
 
-/**
- * A name as it is written to the keyboard: in NFC, so that two names that look the same are the same,
- * without zero-width characters and the spaces around them, and empty when nothing visible is left.
- * Every name field checks and writes this, never what was typed.
- */
-export const cleanName = (text: string) => {
-  // Removed before NFC, or a zero-width character between a letter and its accent keeps them apart.
-  const name = text.replace(ZERO_WIDTH, '').normalize('NFC').replace(LOOSE_ENDS, '')
-  return NOTHING_VISIBLE.test(name) ? '' : name
-}
+export { cleanName }
 
 /** A `TextField` check for a name the firmware stores in a fixed number of bytes. */
 export const tooLongFor = (maxBytes: number) => (text: string) => {

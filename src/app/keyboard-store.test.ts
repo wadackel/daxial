@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
+import daxs from '../../fixtures/daxs.snapshot.json' with { type: 'json' }
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { withoutMacros } from '../../test/seeds'
@@ -10,12 +11,13 @@ import { DAX_ENCODER_IDENTIFIER } from '../subsystems/dax-encoder'
 import * as macro from '../gen/dax/macro/macro_pb.js'
 import * as settings from '../gen/dax/settings/settings_pb.js'
 import { DAX_SETTINGS_IDENTIFIER } from '../subsystems/dax-settings'
-import { DAX_MACRO_IDENTIFIER } from '../subsystems/dax-macro'
+import { DAX_MACRO_IDENTIFIER, type MacroStepInit, packKeyTaps } from '../subsystems/dax-macro'
+import { DAX_POINTER_IDENTIFIER } from '../subsystems/dax-pointer'
 import { defaultFakeSubsystems } from '../subsystems/fakes'
 import { openDemoKeyboard } from '../transport/demo'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { RUNTIME_COMBO_IDENTIFIER, isEmptyCombo } from '../subsystems/runtime-combo'
-import { answerOf, comboApi, comboSlots, macroApi, macroList, sharedRead } from './features'
+import { answerOf, comboApi, comboSlots, macroApi, macroList, pointerModeList, sharedRead } from './features'
 import { KeyboardStore } from './keyboard-store'
 
 const seed = () => withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))
@@ -48,7 +50,7 @@ describe('KeyboardStore', () => {
   it('says a keyboard that exists only in this page is simulated', async () => {
     const store = new KeyboardStore()
     await store.connect(openDemoKeyboard)
-    expect(store.getState().keyboard).toMatchObject({ identity: { name: 'dax6' }, simulated: true })
+    expect(store.getState().keyboard).toMatchObject({ identity: { name: 'daxs' }, simulated: true })
   })
 
   it('does not call a keyboard simulated unless its transport says so', async () => {
@@ -140,13 +142,8 @@ describe('KeyboardStore', () => {
     expect(keyboard().encoders![0].states![2].cw).toEqual({ written: false, unsaved: true })
   })
 
-  /** A macro write as the macros screen sends it: marked as waiting for Save. */
-  const writeMacro = <T,>(store: KeyboardStore, change: (macros: ReturnType<typeof macroApi>) => Promise<T>) =>
-    store.use(async (session) => {
-      const value = await change(macroApi(session))
-      store.markPending(DAX_MACRO_IDENTIFIER)
-      return value
-    })
+  /** A macro write as the macros screen sends it, which the request marks as waiting for Save. */
+  const writeMacro = <T,>(store: KeyboardStore, change: (macros: ReturnType<typeof macroApi>) => Promise<T>) => store.use((session) => change(macroApi(session)))
 
   it('reads the macro names again on discard, so a dropped macro or rename is not offered', async () => {
     const { store, keyboard } = await connected()
@@ -295,6 +292,70 @@ describe('KeyboardStore', () => {
     expect(store.getState().error).toBeNull()
   })
 
+  describe('a pointer mode list the keyboard would not give', () => {
+    const settingsRefusal = toBinary(settings.ResponseSchema, create(settings.ResponseSchema, { responseType: { case: 'error', value: { message: 'Busy' } } }))
+    const macroRefusal = toBinary(macro.ResponseSchema, create(macro.ResponseSchema, { responseType: { case: 'error', value: { message: 'Busy' } } }))
+    const listsPointer = (payload: Uint8Array) => {
+      const { requestType } = fromBinary(settings.RequestSchema, payload)
+      return requestType.case === 'list' && requestType.value.owner === DAX_POINTER_IDENTIFIER
+    }
+    /** The fake keyboard, with the pointer mode list answered by `answer` and, while `refusingMacros()`, the macro list refused. */
+    const keyboardWith = (answer: (payload: Uint8Array, handle: () => Uint8Array) => Uint8Array, refusingMacros = () => false) =>
+      createFakeKeyboard(
+        seed(),
+        defaultFakeSubsystems(seed()).map((subsystem) =>
+          subsystem.identifier === DAX_SETTINGS_IDENTIFIER
+            ? { ...subsystem, handle: (payload: Uint8Array, notify: (payload: Uint8Array) => void) => (listsPointer(payload) ? answer(payload, () => subsystem.handle(payload, notify)) : subsystem.handle(payload, notify)) }
+            : subsystem.identifier === DAX_MACRO_IDENTIFIER
+              ? { ...subsystem, handle: (payload: Uint8Array, notify: (payload: Uint8Array) => void) => (refusingMacros() && fromBinary(macro.RequestSchema, payload).requestType.case === 'listMacros' ? macroRefusal : subsystem.handle(payload, notify)) }
+              : subsystem,
+        ),
+      )
+
+    it('connects with the mode names unknown, says why, and takes that down once they arrive', async () => {
+      let refusing = true
+      const store = new KeyboardStore()
+      await store.connect(async () => keyboardWith((_, handle) => (refusing ? settingsRefusal : handle())))
+      expect(store.getState()).toMatchObject({
+        phase: 'connected',
+        keyboard: { modes: null },
+        error: 'The keyboard would not list its pointer modes, so a key that calls one shows its number. Settings request failed: Busy.',
+      })
+
+      // As the trackball screen reads the list once the keyboard gives it.
+      refusing = false
+      await store.read(pointerModeList)
+      expect(store.getState().keyboard!.modes!.length).toBeGreaterThan(0)
+      expect(store.getState().error).toBeNull()
+    })
+
+    it('counts a list that answered a problem as one it would not give', async () => {
+      const withoutMouseLayer = (_: Uint8Array, handle: () => Uint8Array) => {
+        const response = fromBinary(settings.ResponseSchema, handle())
+        if (response.responseType.case === 'list') response.responseType.value.settings = response.responseType.value.settings.filter(({ key }) => key !== 'mouse_layer')
+        return toBinary(settings.ResponseSchema, response)
+      }
+      const store = new KeyboardStore()
+      await store.connect(async () => keyboardWith(withoutMouseLayer))
+      expect(store.getState()).toMatchObject({
+        phase: 'connected',
+        keyboard: { modes: null },
+        error: expect.stringMatching(/^The keyboard would not list its pointer modes, so a key that calls one shows its number\. The keyboard lists no mouse_layer /),
+      })
+    })
+
+    it('says both when the macros would not be listed either, and keeps the one still true once the macros arrive', async () => {
+      let refusingMacros = true
+      const store = new KeyboardStore()
+      await store.connect(async () => keyboardWith(() => settingsRefusal, () => refusingMacros))
+      expect(store.getState()).toMatchObject({ keyboard: { macros: null, modes: null }, error: expect.stringMatching(/would not list its macros, so a key that plays one shows its number\. Macro request failed: Busy\. The keyboard would not list its pointer modes/) })
+
+      refusingMacros = false
+      await store.read(macroList)
+      expect(store.getState()).toMatchObject({ keyboard: { macros: [], modes: null }, error: 'The keyboard would not list its pointer modes, so a key that calls one shows its number. Settings request failed: Busy.' })
+    })
+  })
+
   it('drops the keyboard and says so when the connection ends on its own', async () => {
     const { store, transport } = await connected()
     await transport.close()
@@ -334,6 +395,14 @@ describe('KeyboardStore', () => {
     expect(keyboard().keymap.layers[2].name).toBe('Symbols')
     expect(keyboard().unsaved).toBe(true)
     expect(store.getState().error).toContain('cannot clear a layer name')
+  })
+
+  it('names first-time layer names that cannot be discarded as the screens show them', async () => {
+    const { store, keyboard } = await connected()
+    await store.setLayerName(keyboard().keymap.layers[1].id, 'Dup')
+    await store.setLayerName(keyboard().keymap.layers[2].id, 'Dup')
+    await store.discardChanges()
+    expect(store.getState().error).toContain('so Dup (1), Dup (2) stays until you save it')
   })
 
   it('shows the name the keyboard has when the answer to a rename is lost', async () => {
@@ -424,25 +493,29 @@ describe('KeyboardStore', () => {
 
   const pendingOf = (store: KeyboardStore) => [...store.getState().pending].map(([key, parts]) => [key, [...parts]])
 
-  it('shows which part of a feature holds edits, until it is taken down or the keyboard is let go', async () => {
+  it('shows a feature with edits once the keyboard took one, until it is taken down or the keyboard is let go', async () => {
     const { store } = await connected()
-    store.markPending('x', 'a')
-    expect(pendingOf(store)).toEqual([['x', ['a']]])
-    store.clearPending('x', 'a')
+    await store.use((session) => macroApi(session).createMacro('kept'))
+    expect(pendingOf(store)).toEqual([[DAX_MACRO_IDENTIFIER, ['']]])
+    store.clearPending(DAX_MACRO_IDENTIFIER)
     expect(pendingOf(store)).toEqual([])
     expect(store.getState().pendingFeatures).toBe(false)
-    store.markPending('x', 'a')
+    await store.use((session) => macroApi(session).createMacro('again'))
     await store.disconnect()
     expect(pendingOf(store)).toEqual([])
   })
 
-  it('takes one part of a feature down and still shows the other', async () => {
+  it('keeps a macro rewrite the keyboard refused partway waiting for Save, as the steps before the refusal went in', async () => {
     const { store } = await connected()
-    store.markPending('x', 'a')
-    store.markPending('x', 'b')
-    store.clearPending('x', 'a')
-    expect(pendingOf(store)).toEqual([['x', ['b']]])
-    expect(store.getState().pendingFeatures).toBe(true)
+    const slot = (await store.use((session) => macroApi(session).createMacro('long')))!
+    await store.saveChanges()
+    expect(pendingOf(store)).toEqual([])
+    // Four steps of 66 bytes are more than the 256 a macro holds: the fourth is refused.
+    const text: MacroStepInit = { step: { case: 'keyTapSequence', value: { packedKeys: packKeyTaps('a'.repeat(64))! } } }
+    await store.use((session) => macroApi(session).rewriteSteps(slot, [text, text, text, text], 0))
+    expect(store.getState().error).toMatch(/too long/i)
+    expect((await store.use((session) => macroApi(session).getMacro(slot)))!.steps).toHaveLength(3)
+    expect(pendingOf(store)).toEqual([[DAX_MACRO_IDENTIFIER, ['']]])
   })
 
   it('clears everything on a requested disconnect', async () => {
@@ -524,5 +597,95 @@ describe('a shared read a screen adds', () => {
     expect(answer()).toBe(2)
     await store.discardChanges()
     expect(answer()).toBe(3)
+  })
+})
+
+describe('KeyboardStore layers', () => {
+  async function withRoom() {
+    const store = new KeyboardStore()
+    await store.connect(async () => createFakeKeyboard(withoutMacros(fromSnapshot(daxs as DeviceSnapshot))))
+    const keyboard = () => store.getState().keyboard!
+    const transparent = keyboard().behaviors.find((behavior) => behavior.displayName === 'Transparent')!.id
+    const ids = () => keyboard().keymap.layers.map((layer) => layer.id)
+    const layer = (id: number) => keyboard().keymap.layers.find((each) => each.id === id)!
+    const turn = (sensorIndex: number, id: number) => keyboard().encoders![sensorIndex]!.layers.find((each) => each.layer === id)!
+    return { store, keyboard, transparent, ids, layer, turn }
+  }
+
+  it('adds a named layer at the end, every key falling through, and Discard takes it away', async () => {
+    const { store, keyboard, transparent, ids, layer } = await withRoom()
+    const before = ids()
+    const id = await store.addLayer('Arrows')
+    expect(id).toBe(10)
+    expect(ids()).toEqual([...before, 10])
+    expect(layer(10).name).toBe('Arrows')
+    expect(layer(10).bindings.every((binding) => binding.behaviorId === transparent)).toBe(true)
+    expect(keyboard()).toMatchObject({ unsaved: true })
+    expect(keyboard().keymap.availableLayers).toBe(5)
+    await store.discardChanges()
+    expect(ids()).toEqual(before)
+  })
+
+  it('cleans a layer on the id a removed one had: its keys, its encoder turns and its name', async () => {
+    const { store, keyboard, transparent, ids, layer, turn } = await withRoom()
+    const last = ids().at(-1)!
+    const { behaviorId, param1, param2 } = layer(ids()[0]!).bindings[0]!
+    await store.setKeyBinding(last, 0, { behaviorId, param1, param2 })
+    const keymapTurn = turn(0, last).cwBinding
+    await store.editEncoderBinding({ sensorIndex: 0, layer: last, direction: 'cw' }, (binding) => ({ ...binding, param1: binding.param1 + 1 }))
+    expect(turn(0, last).cwBinding).not.toEqual(keymapTurn)
+    await store.removeLayer(last)
+    expect(ids()).not.toContain(last)
+
+    // The removed layer's id is the lowest free one, so the next layer takes it.
+    expect(await store.addLayer('Fresh')).toBe(last)
+    expect(layer(last).name).toBe('Fresh')
+    expect(layer(last).bindings.every((binding) => binding.behaviorId === transparent)).toBe(true)
+    expect(keyboard().encoders![0]!.states![last]!.cw.written).toBe(false)
+    expect(turn(0, last).cwBinding).toEqual(keymapTurn)
+    expect(store.getState().pending.has(DAX_ENCODER_IDENTIFIER)).toBe(true)
+  })
+
+  it('duplicates a layer right below it, with its keys and encoder bindings, and not its name', async () => {
+    const { store, keyboard, ids, layer, turn } = await withRoom()
+    const source = ids()[2]!
+    const id = (await store.duplicateLayer(source, 'Copy'))!
+    expect(ids().indexOf(id)).toBe(3)
+    expect(layer(id).name).toBe('Copy')
+    expect(layer(id).bindings.map(({ behaviorId, param1, param2 }) => [behaviorId, param1, param2])).toEqual(
+      layer(source).bindings.map(({ behaviorId, param1, param2 }) => [behaviorId, param1, param2]),
+    )
+    for (const sensor of keyboard().encoders!.keys()) {
+      expect(turn(sensor, id).cwBinding).toEqual(turn(sensor, source).cwBinding)
+      expect(turn(sensor, id).ccwBinding).toEqual(turn(sensor, source).ccwBinding)
+    }
+  })
+
+  it('moves a layer anywhere below the first, and keeps the first where it is', async () => {
+    const { store, ids } = await withRoom()
+    const before = ids()
+    await store.moveLayer(before[3]!, 1)
+    expect(ids()).toEqual([before[0], before[3], before[1], before[2], ...before.slice(4)])
+    await store.moveLayer(before[0]!, 2)
+    expect(store.getState().error).toBe('The first layer stays first.')
+    await store.moveLayer(before[3]!, 0)
+    expect(ids()[0]).toBe(before[0])
+  })
+
+  it('removes a layer, and never the first', async () => {
+    const { store, ids } = await withRoom()
+    const before = ids()
+    await store.removeLayer(before[0]!)
+    expect(store.getState().error).toBe('The first layer cannot be deleted.')
+    expect(ids()).toEqual(before)
+    await store.removeLayer(before[4]!)
+    expect(ids()).toEqual(before.filter((id) => id !== before[4]))
+  })
+
+  it('says no room is left when every layer is in use', async () => {
+    const store = new KeyboardStore()
+    await store.connect(async () => createFakeKeyboard(seed()))
+    expect(await store.addLayer('More')).toBeUndefined()
+    expect(store.getState().error).toBe('add_layer failed: NO_SPACE')
   })
 })

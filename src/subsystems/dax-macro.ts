@@ -1,6 +1,7 @@
 import type { MessageInitShape } from '@bufbuild/protobuf'
 import * as macro from '../gen/dax/macro/macro_pb.js'
-import { type OneofCall, oneofCaller, type SubsystemChannel, SubsystemError } from './channel'
+import { cleanName } from '../rpc/clean-name'
+import { leavesNothing, type OneofCall, oneofCaller, type SubsystemChannel, SubsystemError, type UnsavedBy } from './channel'
 
 export const DAX_MACRO_IDENTIFIER = 'dax_macro'
 
@@ -101,6 +102,25 @@ const checkStep = (step: MacroStepInit) => {
   }
 }
 
+const macroUnsaved = () => DAX_MACRO_IDENTIFIER
+
+/** What each macro request leaves for Save: every change waits for it, creating and deleting included. */
+export const MACRO_UNSAVED: UnsavedBy<macro.Request> = {
+  listMacros: leavesNothing,
+  getMacro: leavesNothing,
+  getMacroGlobalSettings: leavesNothing,
+  createMacro: macroUnsaved,
+  renameMacro: macroUnsaved,
+  deleteMacro: macroUnsaved,
+  resetMacro: macroUnsaved,
+  setMacroStep: macroUnsaved,
+  appendMacroStep: macroUnsaved,
+  setMacroStepCount: macroUnsaved,
+  setTapMs: macroUnsaved,
+  saveMacros: leavesNothing,
+  discardMacros: leavesNothing,
+}
+
 /**
  * Macros live in fixed slots, the number a key binding plays. Every change, creating, renaming and
  * deleting a macro included, is written to RAM, then persisted by `save` or reverted by `discard`.
@@ -114,6 +134,7 @@ export class DaxMacroApi {
       prefix: PREFIX,
       request: macro.RequestSchema,
       response: macro.ResponseSchema,
+      unsaved: MACRO_UNSAVED,
       refusal: ({ code, message }) => new DaxMacroError(code, message),
     })
   }
@@ -136,13 +157,15 @@ export class DaxMacroApi {
   }
 
   /** Resolves to the slot the keyboard gave the new macro. */
-  async createMacro(name: string): Promise<number> {
+  async createMacro(typed: string): Promise<number> {
+    const name = cleanName(typed)
     checkName(name)
     return (await this.call({ case: 'createMacro', value: { name } }, 'status')).affectedCount
   }
 
   /** The macro keeps its slot, so whatever plays it keeps playing it. */
-  async renameMacro(slot: number, name: string): Promise<void> {
+  async renameMacro(slot: number, typed: string): Promise<void> {
+    const name = cleanName(typed)
     checkName(name)
     await this.call({ case: 'renameMacro', value: { slot, name } }, 'status')
   }

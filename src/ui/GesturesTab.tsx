@@ -5,7 +5,6 @@ import { bindingPhrase } from '../keymap/describe'
 import { nodeLabel } from '../keymap/names'
 import { type BindingValue, sameBinding } from '../keymap/params'
 import {
-  DAX_GESTURE_IDENTIFIER,
   DaxGestureApi,
   GESTURE_DIRECTIONS,
   type Gesture,
@@ -17,11 +16,12 @@ import {
   isValidPattern,
   MAX_STROKES,
 } from '../subsystems/dax-gesture'
+import { useUntilSettled } from './until-settled'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, layerLabels } from './context'
 import { GestureShape } from './GestureShape'
 import { GestureIcon, LiveViewIcon, RecognitionIcon, RecordIcon } from './icons'
-import { Body, EmptyNote, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, type Removed, ScreenHead, Section, Switch, UndoToast } from './kit'
+import { Body, EmptyNote, Inspector, LayerPicker, Main, NumberField, Rail, RailGroup, RailItem, type Removed, Section, Switch, UndoToast } from './kit'
 import { walkItems } from './walk'
 import { humanize } from './text'
 import { useDeviceData } from './use-device-data'
@@ -56,16 +56,12 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
   const [seen, setSeen] = useState<{ pattern: GestureDirection[]; firedSlot: number | null } | null>(null)
   /** The gesture being redrawn on the trackball, and what has been drawn so far. */
   const [capture, setCapture] = useState<{ index: number; drawn: GestureDirection[] } | null>(null)
-  const [removed, setRemoved] = useState<Removed | null>(null)
+  const [removed, setRemoved] = useUntilSettled<Removed>(revision)
   /** `operation` resolves to whether it wrote anything. */
   const write = (operation: (api: DaxGestureApi, now: GestureConfig | undefined) => Promise<boolean>) => {
     // Whatever changes next may take the slot the removed gesture had: putting it back is off the table.
     setRemoved(null)
-    return writeToKeyboard(async (session, now) => {
-      const wrote = await operation(connect(session), now)
-      if (wrote) store.markPending(DAX_GESTURE_IDENTIFIER)
-      return wrote
-    })
+    return writeToKeyboard((session, now) => operation(connect(session), now))
   }
   const writeSetting = (operation: (api: DaxGestureApi) => Promise<void>) => void write((api) => operation(api).then(() => true))
   /**
@@ -225,8 +221,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
       </Rail>
 
       {view === 'set' && (
-        <main className="panel main">
-          <ScreenHead title={setName}>Draw on the trackball while this set applies to run one of its gestures.</ScreenHead>
+        <Main title={setName} help="Draw on the trackball while this set applies to run one of its gestures.">
 
           <Section title="When it applies" className="max-w-[760px]">
             <LayerPicker
@@ -288,12 +283,11 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
               {gestures.length === 0 && <li className="help">This set has no gestures yet.</li>}
             </ul>
           </Section>
-        </main>
+        </Main>
       )}
 
       {view === 'recognition' && (
-        <main className="panel main">
-          <ScreenHead title="Recognition">How the keyboard reads a movement as a gesture. These apply to every set. Applies at once. Save keeps it after a restart.</ScreenHead>
+        <Main title="Recognition" help="How the keyboard reads a movement as a gesture. These apply to every set. Applies at once. Save keeps it after a restart.">
           <section aria-label="Recognition" className="stack max-w-[760px] gap-5">
             <div className="two gap-x-6 gap-y-5">
               <NumberField
@@ -347,12 +341,11 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
               <span className="help">When off, every gesture waits for the pause.</span>
             </div>
           </section>
-        </main>
+        </Main>
       )}
 
       {view === 'live' && (
-        <main className="panel main">
-          <ScreenHead title="Live view">Watch the strokes as the keyboard reads them, to see why a gesture does or does not run.</ScreenHead>
+        <Main title="Live view" help="Watch the strokes as the keyboard reads them, to see why a gesture does or does not run.">
           <section aria-label="Live view" className="stack max-w-[760px] gap-5">
             <Switch label="Show what the keyboard recognizes" checked={live} disabled={busy} onChange={toggleLive} />
             {live && (
@@ -375,7 +368,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
               </div>
             )}
           </section>
-        </main>
+        </Main>
       )}
 
       {view === 'set' &&
@@ -409,7 +402,6 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
                         if (!done) return
                         setRemoved({
                           message: `Removed the gesture ${arrows(gone.gesture.pattern)}.`,
-                          revision,
                           undo: () => {
                             setProfileIndex(held.profile)
                             setSlotIndex(gone.index)
@@ -522,7 +514,7 @@ export function GesturesTab({ keyboard, store, busy, revision, jump }: Props) {
             }
           />
         ))}
-      <UndoToast removed={removed} revision={revision} disabled={busy} onDismiss={() => setRemoved(null)} />
+      <UndoToast removed={removed} disabled={busy} onDismiss={() => setRemoved(null)} />
     </Body>
   )
 }

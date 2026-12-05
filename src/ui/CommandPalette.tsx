@@ -97,8 +97,8 @@ export function CommandPalette({ commands, onClose }: Props) {
                   onClick={() => run(command)}
                   className={`opt ${index === active ? 'on' : ''}`}
                 >
-                  {command.label}
-                  {command.detail && <small>{command.detail}</small>}
+                  <span className="truncate">{command.label}</span>
+                  {command.detail && <small className="truncate">{command.detail}</small>}
                   {command.shortcut && (
                     <span className="right">
                       <Kbd>{command.shortcut}</Kbd>

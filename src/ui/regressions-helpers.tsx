@@ -15,6 +15,14 @@ export const fake: Connector = {
   open: async () => createFakeKeyboard(withoutMacros(fromSnapshot(snapshot as DeviceSnapshot))),
 }
 
+/** The dax6 with the macros its devicetree gives, which its keymap plays. */
+export const withMacros: Connector = {
+  id: 'fake-macros',
+  label: 'Fake keyboard with macros',
+  description: 'In memory',
+  open: async () => createFakeKeyboard(fromSnapshot(snapshot as DeviceSnapshot)),
+}
+
 export async function connect(tab?: string) {
   const user = userEvent.setup()
   render(<App store={new KeyboardStore()} connectors={[fake]} />)

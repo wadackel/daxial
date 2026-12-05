@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { Connector } from '../app/connectors'
@@ -9,6 +10,7 @@ import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { withoutMacros } from '../../test/seeds'
 import { createFakeKeyboard } from '../transport/fake-keyboard'
 import { App } from './App'
+import { Body, Main, Rail, RailItem } from './kit'
 
 // The width rules live in index.css, which jsdom never loads: these tests watch the open and closed
 // state the CSS reads, not whether a panel is laid over the page.
@@ -138,11 +140,23 @@ describe('the panels laid over a narrow window', () => {
 
   it('keeps both buttons in the keymap heading while a layer is renamed', async () => {
     const user = await connect('Keymap')
+    // A key selected, so the inspector has something to show and its button is there.
+    await user.click(await screen.findByRole('button', { name: 'Key 1: Q' }))
     await user.click(screen.getByRole('button', { name: /^Rename this layer/ }))
     await screen.findByRole('textbox', { name: 'Layer name' })
     expect(inspectorButton()).toBeTruthy()
     await user.click(listButton())
     expect(railOpen()).toBe(true)
+  })
+
+  it("offers a panel's button only while the panel is there", async () => {
+    const user = await connect('Encoders')
+    // The encoders have no list, and their inspector shows nothing until a turn is selected.
+    expect(screen.queryByRole('button', { name: /^(Show|Hide) the list$/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /^(Show|Hide) the inspector$/ })).toBeNull()
+    await user.click(screen.getByRole('button', { name: /^Left encoder, Layer 2, Clockwise/ }))
+    expect(inspectorButton().getAttribute('aria-expanded')).toBe('true')
+    expect(screen.queryByRole('button', { name: /^(Show|Hide) the list$/ })).toBeNull()
   })
 
   it('offers the list on the macros screen while it has no macro and so no heading', async () => {
@@ -232,6 +246,42 @@ describe('a panel laid over a narrow window is a drawer', () => {
 
     await user.keyboard('{Escape}')
     expect(drawer()).toBeUndefined()
+    expect(document.activeElement).toBe(listButton())
+  })
+
+  it('gives the focus back to the list button of a main area with no title, as a view still reading what it shows', async () => {
+    // No screen has such a view behind its list now; this one stands in for the Sensor view that had.
+    function Screen() {
+      const [view, setView] = useState<'titled' | 'reading'>('titled')
+      return (
+        <Body>
+          <Rail label="Views">
+            <RailItem selected={view === 'titled'} onSelect={() => setView('titled')}>
+              Titled
+            </RailItem>
+            <RailItem selected={view === 'reading'} onSelect={() => setView('reading')}>
+              Reading
+            </RailItem>
+          </Rail>
+          {view === 'titled' && <Main title="Titled" />}
+          {view === 'reading' && (
+            <Main center>
+              <p className="help">Reading…</p>
+            </Main>
+          )}
+        </Body>
+      )
+    }
+    const user = userEvent.setup()
+    render(<Screen />)
+    await user.click(listButton())
+    expect(drawer()).toBe('rail')
+    within(screen.getByRole('navigation', { name: 'Views' }))
+      .getByRole('button', { name: 'Reading' })
+      .focus()
+    await user.keyboard('{Enter}')
+    expect(railOpen()).toBe(false)
+    expect(within(screen.getByRole('main')).queryByRole('heading', { level: 1 })).toBeNull()
     expect(document.activeElement).toBe(listButton())
   })
 

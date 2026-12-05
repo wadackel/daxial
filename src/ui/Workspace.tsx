@@ -18,13 +18,19 @@ import { useFocusKeeper } from './focus-keeper'
 import { GesturesTab } from './GesturesTab'
 import { CheckIcon, ComboIcon, EncoderIcon, GestureIcon, HelpIcon, KeymapIcon, MacroIcon, SearchIcon, TrackballIcon, UndoIcon, UnplugIcon } from './icons'
 import { KeymapTab } from './KeymapTab'
+import type { UsePlace } from './layer-uses'
 import { reveal, takesText } from './drawer-focus'
 import { Kbd } from './kit'
 import { MacrosTab } from './MacrosTab'
+import type { FastBeforeOff } from './ModeSpeed'
+import { DebugTextDialog } from './DebugTextDialog'
 import { ExportDialog } from './ExportDialog'
+import { SettingsExportDialog } from './SettingsExportDialog'
+import { SettingsImportDialog } from './SettingsImportDialog'
 import { ShortcutsDialog } from './ShortcutsDialog'
 import { cleanName } from './text'
-import { TrackballTab } from './TrackballTab'
+import { MOUSE_LAYER_JUMP, TrackballTab } from './TrackballTab'
+import { useUntilSettled } from './until-settled'
 
 interface Props {
   keyboard: ConnectedKeyboard
@@ -47,7 +53,7 @@ const SCREENS = [
   { name: 'Macros', subsystem: DAX_MACRO_IDENTIFIER, Icon: MacroIcon },
 ] as const
 type Tab = (typeof SCREENS)[number]['name']
-type Overlay = 'commands' | 'shortcuts' | 'export' | 'leaving' | null
+type Overlay = 'commands' | 'shortcuts' | 'export' | 'debug' | 'settings-export' | 'settings-import' | 'leaving' | null
 
 const isTyping = (target: EventTarget | null) =>
   target instanceof HTMLInputElement || target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement
@@ -63,7 +69,10 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
   const [keymapLayer, setKeymapLayer] = useState(layers[0]?.id ?? 0)
   const [keyClipboard, setKeyClipboard] = useState<Map<number, BindingValue> | null>(null)
   const [encoderTurn, setEncoderTurn] = useState<EncoderTurn | null>(null)
+  // The Trackball screen's, kept here so it outlives leaving the screen.
+  const [fastBeforeOff, setFastBeforeOff] = useUntilSettled<ReadonlyMap<number, FastBeforeOff>>(revision)
   const [jump, setJump] = useState<(Jump & { tab: Tab }) | null>(null)
+  const [deletingLayer, setDeletingLayer] = useState<number | null>(null)
   // Counted apart from `jump`, which a tab click clears: a screen left on show still remembers the last number it saw.
   const jumps = useRef(0)
   // A Reset is counted here rather than as a new store revision, which would also make every screen
@@ -84,6 +93,14 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     setJump({ tab: to, id, nonce: ++jumps.current })
   }
   const jumpTo = (to: Tab) => (jump?.tab === to ? jump : undefined)
+  const openUse = (place: Exclude<UsePlace, { screen: 'Keymap' }>) => {
+    if (place.screen === 'Encoders') {
+      setEncoderTurn(place.turn)
+      return setTab('Encoders')
+    }
+    if (place.screen === 'Trackball') return show('Trackball', 'mode' in place ? place.mode : MOUSE_LAYER_JUMP)
+    show(place.screen, place.screen === 'Gestures' ? place.set : place.slot)
+  }
   const screens = SCREENS.filter((screen) => screen.subsystem === null || keyboard.subsystems.includes(screen.subsystem))
   const tabs = screens.map((screen) => screen.name)
   const unsaved = keyboard.unsaved || pendingFeatures
@@ -254,6 +271,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
         ? [{ id: `combo-${slot}`, group: 'Go to', label: cleanName(combo.name) || 'Unnamed', detail: `Combo · ${comboKeys(combo.keyPositions)}`, run: () => show('Combos', slot) }]
         : [],
     ),
+    ...((tabs.includes('Trackball') && keyboard.modes) || []).map((mode) => ({ id: `mode-${mode.slot}`, group: 'Go to', label: mode.name, detail: 'Pointer mode', run: () => show('Trackball', mode.slot) })),
     ...((tabs.includes('Macros') && keyboard.macros) || []).map((macro) => ({ id: `macro-${macro.slot}`, group: 'Go to', label: macro.name, detail: 'Macro', run: () => show('Macros', macro.slot) })),
     ...(tabs.includes('Gestures') ? namedSets : []).map((set) => ({ id: `set-${set.index}`, group: 'Go to', label: nodeLabel(set.name), detail: 'Gesture set', run: () => show('Gestures', set.index) })),
     ...(canSave
@@ -263,6 +281,9 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
         ]
       : []),
     { id: 'export', group: 'Do', label: 'Export keymap image', detail: 'Every layer as one PNG', run: () => openOverlay('export') },
+    { id: 'settings-export', group: 'Do', label: 'Export settings', detail: 'Everything daxial can change, as a file to load onto a keyboard', run: () => openOverlay('settings-export') },
+    { id: 'settings-import', group: 'Do', label: 'Import settings', detail: 'Load a file Export settings made onto this keyboard', run: () => openOverlay('settings-import') },
+    { id: 'debug', group: 'Do', label: 'Export debug text', detail: 'Every setting the keyboard holds, to paste into an issue', run: () => openOverlay('debug') },
     { id: 'shortcuts', group: 'Do', label: 'Keyboard shortcuts', shortcut: '?', run: () => openOverlay('shortcuts') },
     { id: 'disconnect', group: 'Do', label: 'Disconnect', run: disconnect },
     ...(overlay === 'commands' ? keyCommands() : []),
@@ -351,10 +372,10 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       )}
 
       {tab === 'Keymap' && (
-        <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} clipboard={keyClipboard} onCopy={setKeyClipboard} onExport={() => openOverlay('export')} jump={jumpTo('Keymap')} />
+        <KeymapTab keyboard={keyboard} store={store} busy={busy} layerId={keymapLayer} onLayerChange={setKeymapLayer} suspended={overlay !== null} clipboard={keyClipboard} onCopy={setKeyClipboard} onExport={() => openOverlay('export')} jump={jumpTo('Keymap')} revision={revision} deleting={deletingLayer} onDeletingChange={setDeletingLayer} onOpen={openUse} />
       )}
       {tab === 'Encoders' && <EncodersTab keyboard={keyboard} store={store} busy={busy} selection={encoderTurn} onSelect={setEncoderTurn} />}
-      {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} />}
+      {tab === 'Trackball' && <TrackballTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Trackball')} fastBeforeOff={fastBeforeOff} onFastBeforeOff={setFastBeforeOff} />}
       {tab === 'Gestures' && <GesturesTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Gestures')} />}
       {tab === 'Combos' && <CombosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Combos')} />}
       {tab === 'Macros' && <MacrosTab keyboard={keyboard} store={store} busy={busy} revision={revision} jump={jumpTo('Macros')} />}
@@ -365,6 +386,9 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
       {overlay === 'commands' && <CommandPalette commands={commands} onClose={() => setOverlay(null)} />}
       {overlay === 'shortcuts' && <ShortcutsDialog onClose={() => setOverlay(null)} />}
       {overlay === 'export' && <ExportDialog keyboard={keyboard} onClose={() => setOverlay(null)} />}
+      {overlay === 'debug' && <DebugTextDialog keyboard={keyboard} store={store} revision={revision} onClose={() => setOverlay(null)} />}
+      {overlay === 'settings-export' && <SettingsExportDialog keyboard={keyboard} store={store} revision={revision} onClose={() => setOverlay(null)} />}
+      {overlay === 'settings-import' && <SettingsImportDialog keyboard={keyboard} store={store} busy={busy} onClose={() => setOverlay(null)} />}
       {overlay === 'leaving' && (
         <div className="scrim !fixed z-50" onMouseDown={(event) => event.target === event.currentTarget && setOverlay(null)}>
           <div className="dialog !w-[520px]" role="alertdialog" aria-modal="true" aria-label="Unsaved changes">

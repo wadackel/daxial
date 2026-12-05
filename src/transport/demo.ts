@@ -6,7 +6,7 @@ import { createFakeKeyboard } from './fake-keyboard'
 
 /** An in-browser keyboard for trying the app without hardware. Nothing persists past a reload. */
 export async function openDemoKeyboard(): Promise<Transport> {
-  const { default: snapshot } = await import('../../fixtures/dax6.snapshot.json')
+  const { default: snapshot } = await import('../../fixtures/daxs.snapshot.json')
   const model = fromSnapshot(snapshot as DeviceSnapshot)
   return { ...createFakeKeyboard(model, defaultFakeSubsystems(model)), simulated: true }
 }

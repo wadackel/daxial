@@ -33,6 +33,7 @@ export const SHORTCUT_GROUPS: { title: string; lines: [string, string[]][] }[] =
     lines: [
       ['Previous, next item in a list', ['↑', '↓']],
       ['Move across the turns of an encoder', ['←', '↑', '↓', '→']],
+      ['Previous, next option in a row of choices', ['←', '→']],
       ['Leave a search or a text field as it was', ['Esc']],
     ],
   },
@@ -42,6 +43,7 @@ export const SHORTCUT_GROUPS: { title: string; lines: [string, string[]][] }[] =
       ['One step up or down', ['↑', '↓']],
       ['Ten steps', ['⇧↑', '⇧↓']],
       ['Apply', ['Enter']],
+      ['Move a point on a speed graph', ['↑', '↓']],
     ],
   },
 ]

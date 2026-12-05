@@ -236,6 +236,19 @@ const CHECKS: Record<string, Record<string, Check>> = {
         expect(moved, arrow).toBe(true)
       }
     },
+    'Previous, next option in a row of choices': async ({ user, keys: [previous, next], press }) => {
+      await user.click(screen.getByRole('tab', { name: 'Trackball' }))
+      await user.click(await screen.findByRole('button', { name: /^Scroll/ }))
+      const radio = (name: string) => within(screen.getByRole('radiogroup', { name: 'By itself' })).getByRole('radio', { name })
+      const checked = () => within(screen.getByRole('radiogroup', { name: 'By itself' })).getAllByRole('radio').find((each) => each.getAttribute('aria-checked') === 'true')?.textContent
+      radio('On layers').focus()
+      await press(next)
+      await waitFor(() => expect(checked()).toBe('When called'))
+      await idle()
+      await waitFor(() => expect(document.activeElement).toBe(radio('When called')))
+      await press(previous)
+      await waitFor(() => expect(checked()).toBe('On layers'))
+    },
     'Leave a search or a text field as it was': async ({ user, keys: [leave], press }) => {
       await selectKey(user)
       const search = screen.getByRole('searchbox', { name: 'Search keys' })
@@ -277,6 +290,19 @@ const CHECKS: Record<string, Record<string, Check>> = {
       await press(apply)
       expect(await screen.findByText('Unsaved changes')).toBeDefined()
       expect(field.getAttribute('aria-valuenow')).toBe('41')
+    },
+    'Move a point on a speed graph': async ({ user, keys: [up, down], press }) => {
+      await user.click(screen.getByRole('tab', { name: 'Trackball' }))
+      const point = () => screen.getByRole('slider', { name: 'Speed' })
+      const field = () => within(screen.getByRole('region', { name: 'Pointer' })).getByRole('spinbutton', { name: 'Speed' })
+      await screen.findByRole('slider', { name: 'Speed' })
+      point().focus()
+      // Written once the key is up.
+      await press(up)
+      await waitFor(() => expect(field()).toHaveProperty('value', '1410'))
+      point().focus()
+      await press(down)
+      await waitFor(() => expect(field()).toHaveProperty('value', '1400'))
     },
   },
 }

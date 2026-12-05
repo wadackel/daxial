@@ -142,11 +142,32 @@
   .row.add{color:#646a7a}
   .main{flex:999 1 560px;min-width:0;box-sizing:border-box;padding:26px 28px;display:flex;flex-direction:column;gap:26px}
   .main.center{align-items:center;justify-content:center}
-  .head{display:flex;flex-direction:column;gap:2px;min-width:0}
-  .head h1{margin:0;font-size:20px;font-weight:700;overflow-wrap:anywhere}
+  .head{display:flex;flex-direction:column;gap:2px;min-width:0;overflow-wrap:anywhere}
+  .head h1{margin:0;font-size:20px;font-weight:700}
   .help{font-size:12px;color:#646a7a}
   .jump{display:inline;padding:0;border:0;border-radius:3px;background:none;font:inherit;color:#3d4150;text-decoration:underline;text-decoration-color:#8b90a0;text-underline-offset:2px}
   .jump:hover{color:#1b1d27;text-decoration-color:currentColor}
+  /* A layer's row: a grip to drag it by on the left, its menu button on the right, over the row. */
+  .lrow{position:relative;display:flex;align-items:center;border-radius:6px;background:#fff}
+  .lrow .row{flex:1;min-width:0;padding-left:22px;padding-right:42px}
+  .lrow .lgrip{position:absolute;left:4px;top:0;bottom:0;width:16px;z-index:1;justify-content:center;opacity:0}
+  .lrow .more{position:absolute;right:3px;width:32px;height:32px;opacity:0}
+  .lrow:hover .lgrip,.lrow.lifted .lgrip,.lrow:hover .more,.lrow:focus-within .more,.lrow.on .more,.lrow .more[aria-expanded=true]{opacity:1}
+  .lrow.on .more{color:#5b5bd6}
+  .lrow.lifted{box-shadow:0 0 0 1px rgba(27,29,39,.06),0 8px 20px rgba(27,29,39,.16)}
+  @media (hover:none){.lrow .lgrip,.lrow .more{opacity:1}}
+  .lmenu{position:fixed;z-index:30;width:232px;padding:6px;box-sizing:border-box;background:#fff;border-radius:8px;box-shadow:0 0 0 1px rgba(27,29,39,.06),0 12px 30px rgba(27,29,39,.2);display:flex;flex-direction:column;gap:2px}
+  .lmenu .opt{min-height:34px;font-size:13px}
+  .lmenu .opt small{font-size:11px;text-align:right}
+  .lmenu .opt[aria-disabled=true],.lmenu .opt[aria-disabled=true] small{color:#9ba0ad;cursor:default}
+  .lmenu .opt:not([aria-disabled=true]):hover,.lmenu .opt:focus-visible{background:#f4f5f8}
+  .lmenu .opt.danger:not([aria-disabled=true]){color:#b3261e}
+  .pick-banner{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin-top:6px;padding:8px 8px 8px 16px;border-radius:6px;background:rgba(91,91,214,.12);color:#5b5bd6;font-weight:600}
+  .pick-banner .btn{color:#5b5bd6;margin-left:auto}
+  .pick-select{height:30px;max-width:100%;margin:0 2px;padding:0 8px;border:0;border-radius:5px;background:#fff;color:#1b1d27;font:inherit;font-weight:600;box-shadow:0 0 0 1px rgba(91,91,214,.3)}
+  .blocked{display:flex;flex-direction:column;gap:8px;margin-top:6px;padding:12px 14px;border-radius:6px;background:#f7f8fa;color:#3d4150;font-size:13px}
+  .blocked p{margin:0}
+  .blocked ul{margin:0;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:4px 14px}
   .section{display:flex;flex-direction:column;gap:12px}
   .hstack{display:flex;align-items:center;gap:8px}
   .stack{display:flex;flex-direction:column;gap:10px}
@@ -157,7 +178,7 @@
 
   /* inspector */
   .insp{width:380px;flex:1 1 380px;max-width:420px;box-sizing:border-box;display:flex;flex-direction:column}
-  .ihead{padding:22px 24px 6px;display:flex;flex-direction:column;gap:2px}
+  .ihead{padding:22px 24px 6px;display:flex;flex-direction:column;gap:2px;overflow-wrap:anywhere}
   .ihead b{font-size:18px;font-weight:700}
   .ihead span{font-size:12px;color:#646a7a}
   .ibody{padding:18px 24px;display:flex;flex-direction:column;gap:22px;flex:1}
@@ -179,7 +200,7 @@
   .chip.on{background:#1b1d27;color:#fff}
   .chip.part{box-shadow:inset 0 0 0 1.5px #1b1d27;color:#1b1d27}
   .seg{display:flex;gap:2px;padding:3px;border-radius:6px;background:#f1f2f6}
-  .seg button{flex:1;height:32px;border:0;border-radius:4px;background:none;font-weight:600;color:#646a7a;padding:0 10px}
+  .seg button{flex:1 1 auto;min-width:0;height:32px;border:0;border-radius:4px;background:none;font-weight:600;color:#646a7a;padding:0 8px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   .seg button.on{background:#fff;color:#1b1d27;box-shadow:0 1px 2px rgba(27,29,39,.12)}
   .toggle{position:relative;display:flex;align-items:center;gap:10px;font-weight:600;color:#3d4150}
   .switch{display:inline-flex;flex:none;width:34px;height:20px;border-radius:10px;background:#c9cdd8;padding:2px;box-sizing:border-box}
@@ -229,9 +250,25 @@
   .cell .warn{color:#b3261e;font-weight:600}
   .cell.on .warn{color:#fff}
   .cell.on{background:#5b5bd6;color:#fff;box-shadow:0 6px 16px rgba(91,91,214,.3)}
-  .preview{display:grid;grid-template-columns:auto auto auto;align-items:center;gap:10px;padding:12px;border-radius:6px;background:#fff}
-  .preview-box{display:flex;flex-direction:column;align-items:center;gap:6px;font-size:11px;font-weight:600;color:#646a7a}
-  .preview-axis{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:8px;fill:#646a7a}
+  .speed-chart{position:relative;height:clamp(300px,58vh,600px);touch-action:none}
+  .speed-chart>svg{position:absolute;inset:0}
+  .chart-axis{font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;fill:#646a7a}
+  .chart-label{font-size:12px;font-weight:700;fill:#1b1d27;paint-order:stroke;stroke:#fff;stroke-width:4px}
+  .chart-label.compare{fill:#646a7a;font-weight:600}
+  .chart-point{position:absolute;width:18px;height:18px;margin:-9px 0 0 -9px;padding:0;border-radius:50%;background:#fff;border:3px solid #1b1d27;cursor:ns-resize;touch-action:none;transition:background-color .12s,border-color .12s,box-shadow .12s}
+  .chart-point.both{cursor:move}
+  .chart-point::before{content:'';position:absolute;inset:-13px;border-radius:50%}
+  .chart-point:disabled{cursor:default;border-color:#a2a7b4}
+  .chart-point.on,.chart-point:focus-visible{border-color:#5b5bd6;background:#5b5bd6;box-shadow:0 0 0 6px rgba(91,91,214,.2);outline:none}
+  .chart-chip{position:absolute;padding:1px 5px;border-radius:3px;background:#1b1d27;color:#fff;font-family:'JetBrains Mono',ui-monospace,monospace;font-size:11px;font-weight:600;white-space:nowrap;pointer-events:none;transform:translateY(-50%)}
+  .chart-chip.x{transform:translateX(-50%)}
+  .chart-chip.on,.chart-point:focus-visible ~ .chart-chip{background:#5b5bd6}
+  .link-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+  .link-card{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0;padding:14px 16px;border:0;border-radius:6px;background:#fff;box-shadow:0 0 0 1px rgba(27,29,39,.12);font:inherit;color:inherit;text-align:left;cursor:pointer;transition:background-color .12s,box-shadow .12s}
+  .link-card:hover{background:#f7f8fa;box-shadow:0 0 0 1px rgba(27,29,39,.24)}
+  .link-card-value{display:flex;align-items:center;gap:8px;min-width:0;padding-right:44px;font-size:14px;font-weight:600}
+  .link-card-go{position:absolute;top:14px;right:16px;font-size:12px;font-weight:600;color:#646a7a}
+  .link-card:hover .link-card-go{color:#1b1d27}
   .row .detail-view{display:flex;align-items:center;gap:4px;min-width:0;overflow:hidden;white-space:nowrap;font-size:11px;font-weight:500;color:#646a7a}
   .row.on .detail-view{color:#5b5bd6}
   .keycap{display:inline-flex;flex:none;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:4px;background:#fff;box-shadow:0 0 0 1px rgba(27,29,39,.12),0 1px 0 rgba(27,29,39,.12);font-family:'JetBrains Mono',ui-monospace,monospace;font-size:10px;font-weight:600;color:#3d4150}
@@ -347,7 +384,7 @@
      mounted while what they show is replaced (another layer, another combo), and that must not fade. */
   .tab,.row,.btn,.sq,.seg button,.act,.opt,.switch,.state{transition:background-color 120ms ease,color 120ms ease,box-shadow 120ms ease,border-color 120ms ease}
   .switch i{transition:transform 120ms ease}
-  @media (prefers-reduced-motion:reduce){.tab,.row,.btn,.sq,.seg button,.act,.opt,.switch,.state,.switch i{transition:none}}
+  @media (prefers-reduced-motion:reduce){.tab,.row,.btn,.sq,.seg button,.act,.opt,.switch,.state,.switch i,.chart-point,.link-card{transition:none}}
   .banner{display:flex;align-items:center;gap:12px;padding:10px 14px 10px 16px;border-radius:6px;background:rgba(190,50,45,.09);color:#b3261e;font-weight:600}
   .note{padding:10px 12px;border-radius:6px;background:rgba(176,125,28,.12);color:#8a5f0c;font-size:12px;font-weight:600}
 
@@ -360,7 +397,9 @@
   .rail-toggle{position:relative}
   .insp-toggle{margin-left:auto}
   .screen-head > .ml-auto + .insp-toggle{margin-left:0}
-  .main.center > .rail-toggle{position:absolute;top:16px;left:16px}
+  /* Without a title the row holds only the buttons, and stays out of the way of what is centred. */
+  .main.center > .screen-head{position:absolute;top:16px;left:16px;right:16px;pointer-events:none}
+  .main.center > .screen-head > *{pointer-events:auto}
   .rail-toggle.on,.insp-toggle.on{background:rgba(91,91,214,.12);color:#5b5bd6}
   .ihead{position:relative}
   .iclose{position:absolute;top:16px;right:16px}
@@ -377,7 +416,7 @@
     .tab:not(.on) .tab-label,.top .discard-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
     .insp{position:absolute;top:0;right:0;bottom:0;z-index:5;width:min(360px,calc(100% - 48px));box-shadow:0 0 0 1px rgba(27,29,39,.06),0 20px 60px rgba(27,29,39,.28)}
     .body:not([data-inspector=open]) > .insp,.insp:has(> .empty){display:none}
-    .body:has(> .insp > .ihead) .insp-toggle{display:inline-flex}
+    .insp-toggle{display:inline-flex}
     .iclose{display:inline-flex}
     .ihead{padding-right:60px}
   }
@@ -385,10 +424,6 @@
     .rail{width:180px}
     .rail.wide{width:196px}
     .main{padding:18px 16px}
-    .rail.slim{width:56px;padding:18px 8px}
-    .rail.slim .caps,.rail.slim .lbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-    .rail.slim .row{justify-content:center;padding:4px 0;gap:4px}
-    .rail.slim .row .kbd{margin:0}
   }
   /* The tabs take a row of their own, where their names fit again. */
   @media (max-width:799px){
@@ -399,16 +434,16 @@
     .tabs .tab .tab-label{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
   }
   @media (max-width:719px){
-    .rail:not(.slim){position:absolute;top:0;left:0;bottom:0;z-index:6;width:min(280px,calc(100% - 48px));box-shadow:0 0 0 1px rgba(27,29,39,.06),0 20px 60px rgba(27,29,39,.28)}
-    .body:not([data-rail=open]) > .rail:not(.slim){display:none}
-    .body:has(> .rail:not(.slim)) .rail-toggle{display:inline-flex}
+    .rail{position:absolute;top:0;left:0;bottom:0;z-index:6;width:min(280px,calc(100% - 48px));box-shadow:0 0 0 1px rgba(27,29,39,.06),0 20px 60px rgba(27,29,39,.28)}
+    .body:not([data-rail=open]) > .rail{display:none}
+    .rail-toggle{display:inline-flex}
     /* The open rail covers the corner its toggle sits in: the toggle stays above it, so it can close
        the rail again, and the rail's top keeps clear of it. */
     .body[data-rail=open] .rail-toggle{z-index:7}
-    .rail:not(.slim){padding-top:72px}
+    .rail{padding-top:72px}
     /* Both panels are laid over the page now and would cover each other: the open rail hides the
        inspector, which comes back when the rail closes. */
-    .body[data-rail=open]:has(> .rail:not(.slim)) > .insp{display:none}
+    .body[data-rail=open]:has(> .rail) > .insp{display:none}
   }
   @media (max-width:639px){
     .tabs .tab:not(.on){flex:none;width:40px;padding:0}
@@ -419,14 +454,6 @@
     .top{gap:8px}
     .actions{gap:2px}
     .main{padding:16px}
-    .rail.slim{position:absolute;top:0;left:0;bottom:0;z-index:6;width:min(240px,calc(100% - 48px));padding:72px 10px 18px;box-shadow:0 0 0 1px rgba(27,29,39,.06),0 20px 60px rgba(27,29,39,.28)}
-    .rail.slim .caps,.rail.slim .lbl{position:static;width:auto;height:auto;overflow:visible;clip-path:none}
-    .rail.slim .row{justify-content:flex-start;padding:4px 12px;gap:10px}
-    .rail.slim .row .kbd{margin-left:auto}
-    .body:not([data-rail=open]) > .rail.slim{display:none}
-    .body:has(> .rail.slim) .rail-toggle{display:inline-flex}
-    .body[data-rail=open] .rail-toggle{z-index:7}
-    .body[data-rail=open] > .insp{display:none}
     .keys-list{grid-template-columns:minmax(0,1fr)}
     .tbl{grid-template-columns:88px minmax(0,1fr) minmax(0,1fr)}
   }

@@ -1,5 +1,5 @@
 import * as settings from '../gen/dax/settings/settings_pb.js'
-import { type OneofCall, oneofCaller, type SubsystemChannel, SubsystemError } from './channel'
+import { leavesNothing, type OneofCall, oneofCaller, type SubsystemChannel, SubsystemError } from './channel'
 
 /** The typed settings of every dax feature, by owner (the feature's subsystem identifier) and key. */
 export const DAX_SETTINGS_IDENTIFIER = 'dax_settings'
@@ -62,6 +62,8 @@ const MAX_SETTINGS = 1024
 /** Writes and resets go to RAM; `save` and `discard` cover every setting of one owner. */
 export class DaxSettingsApi {
   private readonly call: OneofCall<settings.Request, settings.Response>
+  /** A write or reset through this instance went through: what failed after it still left that in RAM. */
+  changed = false
   constructor(channel: SubsystemChannel) {
     this.call = oneofCaller({
       channel,
@@ -69,6 +71,8 @@ export class DaxSettingsApi {
       prefix: PREFIX,
       request: settings.RequestSchema,
       response: settings.ResponseSchema,
+      // A setting waits for Save under its owner, which is the subsystem a screen saves.
+      unsaved: { list: leavesNothing, write: ({ owner }) => owner ?? '', reset: ({ owner }) => owner ?? '', save: leavesNothing, discard: leavesNothing },
       refusal: ({ code, message }) => new DaxSettingsError(code, message),
     })
   }
@@ -100,11 +104,13 @@ export class DaxSettingsApi {
 
   async write(owner: string, key: string, slot: number, value: Uint8Array): Promise<void> {
     await this.call({ case: 'write', value: { owner, key, slot, value } }, 'status')
+    this.changed = true
   }
 
   /** Forgets what was written, so the default shows again. Discard brings back what was saved. */
   async reset(owner: string, key: string, slot: number): Promise<void> {
     await this.call({ case: 'reset', value: { owner, key, slot } }, 'status')
+    this.changed = true
   }
 
   /** How many slots it wrote. */

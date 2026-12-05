@@ -2,13 +2,13 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ConnectedKeyboard } from '../app/keyboard-store'
 import { layoutSheet, type Sheet } from '../keymap/sheet'
 import { describeContext } from './context'
+import { download as save, fileNameFor } from './download'
 import { Kbd } from './kit'
 import { paintSheet } from './paint-sheet'
 
 const png = (canvas: HTMLCanvasElement) =>
   new Promise<Blob>((resolve, reject) => canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('The browser could not make the image.'))), 'image/png'))
 
-const fileName = (name: string) => `${name.trim().replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^-+|-+$/g, '') || 'keyboard'}-keymap.png`
 
 /** The whole keymap as one picture to keep beside the keyboard. It shows what the keyboard does now, saved or not. */
 export function ExportDialog({ keyboard, onClose }: { keyboard: ConnectedKeyboard; onClose: () => void }) {
@@ -44,13 +44,7 @@ export function ExportDialog({ keyboard, onClose }: { keyboard: ConnectedKeyboar
   const download = async () => {
     if (!canvas.current) return
     try {
-      const url = URL.createObjectURL(await png(canvas.current))
-      const link = document.createElement('a')
-      link.href = url
-      link.download = fileName(keyboard.identity.name)
-      link.click()
-      // The download reads the address after the click returns.
-      setTimeout(() => URL.revokeObjectURL(url), 1000)
+      save(await png(canvas.current), fileNameFor(keyboard.identity.name, 'keymap.png'))
       setNote('Downloaded.')
     } catch (error) {
       setNote(error instanceof Error ? error.message : String(error))

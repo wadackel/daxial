@@ -9,16 +9,17 @@ import {
   comboConfigOf,
   ComboSource,
   isEmptyCombo,
-  RUNTIME_COMBO_IDENTIFIER,
   RuntimeComboApi,
   SlowReleaseOverride,
 } from '../subsystems/runtime-combo'
+import { useUntilSettled } from './until-settled'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, keyLegends, layerLabels } from './context'
 import { neighborKey } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { ArrowIcon, ClockIcon } from './icons'
-import { Body, Inspector, LayerPicker, NumberField, Rail, RailGroup, RailItem, ResetButton, ScreenHead, Section, SelectField, Switch, TextField } from './kit'
+import { Body, Inspector, LayerPicker, Main, NumberField, Rail, RailGroup, RailItem, ResetButton, Section, SelectField, Switch, TextField } from './kit'
+import { rowAfterDelete, useFocusRailRow } from './rail-focus'
 import { cleanName, fitBytes, tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
 
@@ -31,10 +32,6 @@ interface Props {
   jump?: Jump
 }
 
-/** After something is deleted or reset its button is gone; the focus goes to what the list now shows. */
-const focusSelected = () =>
-  requestAnimationFrame(() => (document.querySelector<HTMLElement>('.rail .row.on') ?? document.querySelector<HTMLElement>('.rail .row'))?.focus())
-
 const SOURCE_TEXT: Record<ComboSource, string> = {
   [ComboSource.EMPTY]: 'New combo · not added yet',
   [ComboSource.DEFAULT]: 'Comes with the firmware · unchanged',
@@ -42,7 +39,7 @@ const SOURCE_TEXT: Record<ComboSource, string> = {
   [ComboSource.RUNTIME]: 'Added by you',
 }
 
-/** The combo's layer mask counts layers by their place in the keymap, not by layer id. */
+/** The combo's layer mask: bit n is the layer with id n. */
 const MASK_BITS = 32
 
 const bindingText = bindingPhrase
@@ -52,18 +49,13 @@ const COPY_SUFFIX = ' copy'
 /** The source is cut rather than the whole, so a long name does not lose the word that tells the two apart. */
 const copyName = (name: string) => (name ? `${fitBytes(name, COMBO_LIMITS.nameBytes - COPY_SUFFIX.length).trimEnd()}${COPY_SUFFIX}` : '')
 
-/**
- * A draft nothing was put into yet: `config` null stands for the starting values. `revision` is the
- * store's when the draft began; a Save or a Discard since then has settled the keyboard, and the draft
- * goes with it.
- */
+/** A draft nothing was put into yet: `config` null stands for the starting values. */
 interface Draft {
   slot: number
-  revision: number
   name: string
   config: ComboConfig | null
 }
-const blankDraft = (slot: number, revision: number): Draft => ({ slot, revision, name: '', config: null })
+const blankDraft = (slot: number): Draft => ({ slot, name: '', config: null })
 
 /** Two key presses landing inside the window a combo waits for. A picture of the number below it. */
 function TimingPicture({ ms }: { ms: number }) {
@@ -125,11 +117,13 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   const { data, write: writeToKeyboard } = useDeviceData(store, revision, comboSlots)
   const [selected, setSelected] = useState<number | 'timing'>(0)
   // A free slot has nothing on the keyboard to edit yet, so the combo collects here until added.
-  const [draft, setDraft] = useState(blankDraft(0, revision))
+  const [draft, setDraft] = useUntilSettled<Draft>(revision)
   // Taking a key out of a two-key combo leaves something the keyboard would refuse. The keys are held
   // here, off the keyboard, until there are enough again.
-  const [loose, setLoose] = useState<{ slot: number; revision: number; keyPositions: number[] } | null>(null)
+  const [loose, setLoose] = useUntilSettled<{ slot: number; keyPositions: number[] }>(revision)
   const [jumped, setJumped] = useState(0)
+  // After something is deleted, reset or added its button is gone; the focus goes to what the list now shows.
+  const focusSelected = useFocusRailRow()
   if (jump && jump.nonce !== jumped) {
     setJumped(jump.nonce)
     setSelected(jump.id)
@@ -161,7 +155,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   const starterBinding: BindingValue = starter
     ? normalizeBinding(starter, { behaviorId: starter.id, param1: 0, param2: 0 }, { layerIds: layers.map((layer) => layer.id) })
     : { behaviorId: 0, param1: 0, param2: 0 }
-  const drafted = draft.slot === slot && draft.revision === revision ? draft : blankDraft(slot, revision)
+  const drafted = draft?.slot === slot ? draft : blankDraft(slot)
 
   const config: ComboConfig =
     combo && !empty
@@ -179,11 +173,24 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   const write = (change: (combos: RuntimeComboApi) => Promise<void>) =>
     writeToKeyboard(async (session) => {
       await change(api(session))
-      store.markPending(RUNTIME_COMBO_IDENTIFIER)
     })
   const reset = () => {
     setLoose(null)
     return write((combos) => combos.resetCombo(slot)).then(focusSelected)
+  }
+  /** Deleting empties the slot; the next combo in the list, or the one before the last, is selected in its place. */
+  const remove = () => {
+    const rows = slots.flatMap((each, index) => (each && !isEmptyCombo(each) ? [index] : []))
+    const next = rowAfterDelete(rows, rows.indexOf(slot))
+    setLoose(null)
+    void writeToKeyboard(async (session) => {
+      await api(session).resetCombo(slot)
+      return true
+    }).then((done) => {
+      if (!done) return
+      if (next !== undefined) select(next)
+      focusSelected()
+    })
   }
   /**
    * A combo on the keyboard changes from what the keyboard holds when the write runs, not from what
@@ -199,17 +206,16 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
       const after = patched(before)
       if (JSON.stringify(after) === JSON.stringify(before)) return
       await api(session).setCombo(slot, after)
-      store.markPending(RUNTIME_COMBO_IDENTIFIER)
     })
   }
   // A Save or a Discard settles what is on the keyboard, and keys held off it go with that.
-  const held = !empty && loose?.slot === slot && loose.revision === revision ? loose.keyPositions : null
+  const held = !empty && loose?.slot === slot ? loose.keyPositions : null
   const shownKeys = held ?? config.keyPositions
   const toggleKey = (position: number) => {
     const picked = shownKeys.includes(position)
     const keyPositions = picked ? shownKeys.filter((each) => each !== position) : [...shownKeys, position]
     if (keyPositions.length > COMBO_LIMITS.maxKeyPositions) return
-    if (!empty && keyPositions.length < COMBO_LIMITS.minKeyPositions) return setLoose({ slot, revision, keyPositions })
+    if (!empty && keyPositions.length < COMBO_LIMITS.minKeyPositions) return setLoose({ slot, keyPositions })
     setLoose(null)
     apply({ keyPositions })
   }
@@ -228,7 +234,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
   // Two live combos on the same keys would fight, so the copy is a draft until its keys are changed and it is added.
   const duplicate = () => {
     if (!combo || full) return
-    setDraft({ slot: firstEmpty, revision, name: copyName(combo.name), config: { ...comboConfigOf(combo), enabled: true } })
+    setDraft({ slot: firstEmpty, name: copyName(combo.name), config: { ...comboConfigOf(combo), enabled: true } })
     select(firstEmpty)
     focusSelected()
   }
@@ -283,8 +289,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
 
       {timing ? (
         <>
-          <main className="panel main">
-            <ScreenHead title="Timing">These apply to every combo that does not set its own. Select a combo to give it its own. Applies at once. Save keeps it after a restart.</ScreenHead>
+          <Main title="Timing" help="These apply to every combo that does not set its own. Select a combo to give it its own. Applies at once. Save keeps it after a restart.">
             <div className="stack max-w-[560px] gap-[22px]">
               <TimingPicture ms={settings.timeoutMs} />
               <div className="two">
@@ -319,16 +324,18 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                 <span className="help">When off, the action ends as soon as one of the combo's keys is let go.</span>
               </div>
             </div>
-          </main>
+          </Main>
         </>
       ) : (
         <>
-          <main className="panel main">
-            <ScreenHead title={empty ? 'New combo' : cleanName(combo?.name ?? '') || 'Unnamed'}>
-              {empty
+          <Main
+            title={empty ? 'New combo' : cleanName(combo?.name ?? '') || 'Unnamed'}
+            help={
+              empty
                 ? `Pick ${COMBO_LIMITS.minKeyPositions} to ${COMBO_LIMITS.maxKeyPositions} keys, choose what they do together, then add the combo.`
-                : 'Press these keys together to run the combo. Click a key to add it or take it out.'}
-            </ScreenHead>
+                : 'Press these keys together to run the combo. Click a key to add it or take it out.'
+            }
+          >
             {legendLayer && (
               // The arrows walk the keys as they do on the keymap; here they move the focus only, and Space or Enter takes the key.
               <div
@@ -371,7 +378,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
               </KeyboardView>
               </div>
             )}
-          </main>
+          </Main>
 
           <Inspector
             key={slot}
@@ -392,13 +399,11 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                         void write(async (combos) => {
                           await combos.setCombo(slot, config)
                           added = true
-                          // It is on the keyboard from here on: a name refused next must not leave it uncounted as unsaved.
-                          store.markPending(RUNTIME_COMBO_IDENTIFIER)
                           if (drafted.name) await combos.setComboName(slot, drafted.name)
                         }).then(() => {
                           // A combo the keyboard refused is still a draft to correct.
                           if (!added) return
-                          setDraft(blankDraft(slot, revision))
+                          setDraft(null)
                           focusSelected()
                         })
                       }}
@@ -411,7 +416,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                         className="btn"
                         disabled={busy}
                         onClick={() => {
-                          setDraft(blankDraft(slot, revision))
+                          setDraft(null)
                           focusSelected()
                         }}
                       >
@@ -431,7 +436,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                       <ResetButton disabled={busy} onReset={reset} />
                     )}
                     {source === ComboSource.RUNTIME && (
-                      <button type="button" className="btn" disabled={busy} onClick={() => void reset()}>
+                      <button type="button" className="btn" disabled={busy} onClick={remove}>
                         Delete
                       </button>
                     )}
@@ -492,7 +497,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
               label="Works on layers"
               hint="A combo looks only at the highest active layer. None chosen means every layer."
               mask={config.layerMask}
-              layers={layers.slice(0, MASK_BITS)}
+              layers={layers.filter((layer) => layer.id < MASK_BITS)}
               disabled={busy}
               onChange={(layerMask) => apply({ layerMask })}
             />

@@ -69,16 +69,10 @@ describe('what each screen puts where', () => {
     expect(within(screen.getByRole('main')).getByRole('textbox', { name: 'Layer name' })).toBeDefined()
   })
 
-  it('lists the trackball modes in the rail, with the mouse layer and the sensor as items for every mode', async () => {
+  it('lists the trackball modes in the rail with their speeds, and the mouse layer as an item for every mode', async () => {
     const user = await connect('Trackball')
     const rail = await screen.findByRole('navigation', { name: 'Trackball' })
-    expect(within(rail).getAllByRole('button').map((button) => button.textContent)).toEqual([
-      'Pointer×1 · always on',
-      'Scroll×0.0156 · on Layer 6',
-      '+ New mode',
-      'Mouse layerOff',
-      'SensorResolution',
-    ])
+    expect(within(rail).getAllByRole('button').map((button) => button.textContent)).toEqual(['Pointer1400 CPI · always on', 'Scroll8.6 steps/cm · on Layer 6', '+ New mode', 'Mouse layerOff'])
     // The mouse layer is one setting of the whole trackball, not part of a mode.
     expect(within(screen.getByRole('region', { name: 'Pointer' })).queryByText(/layer while the ball moves/)).toBeNull()
     await user.click(within(rail).getByRole('button', { name: /^Mouse layer/ }))
@@ -89,11 +83,10 @@ describe('what each screen puts where', () => {
     const user = userEvent.setup()
     render(<App store={new KeyboardStore()} connectors={[{ id: 'demo', label: 'Demo', description: 'In memory', open: openDemoKeyboard }]} />)
     await user.click(screen.getByRole('button', { name: /Demo/ }))
-    await screen.findByRole('heading', { name: 'dax6' })
-    expect(key('Key 41: esc_lang2, Layer 4')).toBeDefined()
+    await screen.findByRole('heading', { name: 'daxs' })
     expect(keys().queryByRole('button', { name: /No macro/ })).toBeNull()
     await user.click(screen.getByRole('tab', { name: 'Macros' }))
-    expect(await screen.findByRole('heading', { name: 'Macros · 1 of 8' })).toBeDefined()
+    expect(await screen.findByRole('heading', { name: 'Macros · 2 of 8' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Step 1: Tap keys Esc' })).toBeDefined()
     expect(screen.getByRole('button', { name: 'Step 2: Tap Lang2' })).toBeDefined()
   })
@@ -103,7 +96,7 @@ describe('what each screen puts where', () => {
     const demo: Connector = { id: 'demo', label: 'Demo keyboard', description: 'In memory', open: openDemoKeyboard }
     const view = render(<App store={new KeyboardStore()} connectors={[demo]} />)
     await user.click(screen.getByRole('button', { name: /Demo keyboard/ }))
-    const heading = await screen.findByRole('heading', { name: 'dax6' })
+    const heading = await screen.findByRole('heading', { name: 'daxs' })
     const mark = screen.getByRole('note', { name: 'Demo', description: 'A simulated keyboard. Changes are lost on reload.' })
     expect(mark.textContent).toBe('Demo')
     expect(heading.parentElement!.contains(mark)).toBe(true)

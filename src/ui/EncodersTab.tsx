@@ -2,13 +2,14 @@ import { useRef } from 'react'
 import type { ConnectedKeyboard, KeyboardStore } from '../app/keyboard-store'
 import { describeBinding, type DescribeContext, phraseOf } from '../keymap/describe'
 import { sensorLabel } from '../keymap/names'
+import { isModeSlot, paramEditors } from '../keymap/params'
 import { isTwoAxisBehavior, twoAxisKind } from '../keymap/two-axis'
 import { splitModifiers } from '../keys/keycodes'
 import { ENCODER_MAX_TAP_MS, type EncoderBinding, type EncoderTurn } from '../subsystems/dax-encoder'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, layerLabels } from './context'
-import { BrightnessIcon, ClockwiseIcon, CounterclockwiseIcon, EncoderIcon, PointerIcon, VolumeIcon, WheelIcon } from './icons'
-import { Body, EmptyNote, Inspector, NumberField, ResetButton, ScreenHead } from './kit'
+import { BrightnessIcon, ClockwiseIcon, CounterclockwiseIcon, EncoderIcon, PointerIcon, TrackballIcon, VolumeIcon, WheelIcon } from './icons'
+import { Body, EmptyNote, Inspector, Main, NumberField, ResetButton } from './kit'
 
 interface Props {
   keyboard: ConnectedKeyboard
@@ -33,11 +34,14 @@ const phrase = phraseOf
 const VOLUME = new Set([0x0c00e9, 0x0c00ea, 0x0c00e2, 0x07007f, 0x070080, 0x070081])
 const BRIGHTNESS = new Set([0x0c006f, 0x0c0070])
 
-/** A picture of what a turn does, where one helps: scrolling, the pointer, volume, brightness. */
+/** A picture of what a turn does, where one helps: scrolling, the pointer, a pointer mode, volume, brightness. */
 function turnIcon(binding: EncoderBinding, context: DescribeContext) {
-  const name = context.behaviors.get(binding.behaviorId)?.displayName ?? ''
+  const behavior = context.behaviors.get(binding.behaviorId)
+  const name = behavior?.displayName ?? ''
   const twoAxis = twoAxisKind(name)
   if (twoAxis) return twoAxis.label === 'Scroll' ? <WheelIcon size={14} className="shrink-0" /> : <PointerIcon size={14} className="shrink-0" />
+  const first = behavior && paramEditors(behavior, binding, { layerIds: context.layers.map((layer) => layer.id) }).param1
+  if (first?.kind === 'described' && first.descriptors.some(isModeSlot)) return <TrackballIcon size={14} className="shrink-0" />
   if (name !== 'Key Press') return null
   const { usage } = splitModifiers(binding.param1)
   if (VOLUME.has(usage)) return <VolumeIcon size={14} className="shrink-0" />
@@ -51,11 +55,11 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
   if (!keyboard.encoders) {
     return (
       <Body>
-        <main className="panel main center">
+        <Main center>
           <p className="help max-w-[420px] text-center">
             This firmware has no runtime encoder bindings. Build it with the encoder behavior of zmk-dax-modules to edit them here.
           </p>
-        </main>
+        </Main>
       </Body>
     )
   }
@@ -80,8 +84,7 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
 
   return (
     <Body>
-      <main className="panel main">
-        <ScreenHead title="Encoders">What each turn does, layer by layer. Turns that match {layers[0].label} are greyed. Select a turn to change it.</ScreenHead>
+      <Main title="Encoders" help={`What each turn does, layer by layer. Turns that match ${layers[0].label} are greyed. Select a turn to change it.`}>
         <div
           ref={table}
           className="grid grid-cols-[repeat(auto-fit,minmax(min(360px,100%),1fr))] gap-[14px]"
@@ -178,7 +181,7 @@ export function EncodersTab({ keyboard, store, busy, selection, onSelect }: Prop
             </section>
           ))}
         </div>
-      </main>
+      </Main>
 
       {selection && current ? (
         <Inspector

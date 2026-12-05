@@ -5,6 +5,8 @@ import type { GenMessage } from '@bufbuild/protobuf/codegenv2'
 export interface SubsystemChannel {
   call(payload: Uint8Array): Promise<Uint8Array>
   onNotification(listener: (payload: Uint8Array) => void): () => void
+  /** Told, once the keyboard took a request, which part of it waits for Save now (an owner, a subsystem). */
+  unsaved?(part: string): void
 }
 
 /** A custom subsystem refused a request, or answered with something its client cannot use. */
@@ -30,6 +32,19 @@ type RequestTypeOf<Req extends OneofRequest> = NonNullable<MessageInitShape<GenM
 type ResponseTypeOf<Res extends OneofResponse> = MessageShape<GenMessage<Res>>['responseType']
 type RefusalOf<Res extends OneofResponse> = Extract<ResponseTypeOf<Res>, { case: 'error' }>['value']
 type AnswerOf<Res extends OneofResponse> = Exclude<ResponseTypeOf<Res>, { case: 'error' } | { case: undefined }>
+type RequestCase<Req extends OneofRequest> = Exclude<RequestTypeOf<Req>['case'], undefined>
+
+/**
+ * For every request a subsystem takes, the part of the keyboard it leaves waiting for Save, or null
+ * when it leaves nothing: a read, a save, a discard. Every request is listed, so a request added to
+ * the `.proto` does not compile until it says whether it marks the keyboard unsaved.
+ */
+export type UnsavedBy<Req extends OneofRequest> = {
+  [C in RequestCase<Req>]: (value: Extract<RequestTypeOf<Req>, { case: C }>['value']) => string | null
+}
+
+/** For a request that leaves nothing for Save. */
+export const leavesNothing = () => null
 
 /** Sends one request and resolves with the value of the answer it names; a refusal or any other answer throws. */
 export type OneofCall<Req extends OneofRequest, Res extends OneofResponse> = <C extends AnswerOf<Res>['case']>(
@@ -49,9 +64,10 @@ export function oneofCaller<Req extends OneofRequest, Res extends OneofResponse>
   prefix: string
   request: GenMessage<Req>
   response: GenMessage<Res>
+  unsaved: UnsavedBy<Req>
   refusal?: (refused: RefusalOf<Res>) => SubsystemError
 }): OneofCall<Req, Res> {
-  const { channel, subsystem, prefix, request, response, refusal } = options
+  const { channel, subsystem, prefix, request, response, unsaved, refusal } = options
   return async (requestType, answer) => {
     const message = create(request, { requestType } as MessageInitShape<GenMessage<Req>>)
     const { responseType } = fromBinary(response, await channel.call(toBinary(request, message)))
@@ -60,6 +76,9 @@ export function oneofCaller<Req extends OneofRequest, Res extends OneofResponse>
       const refused = (responseType as { value: RefusalOf<Res> & { message: string } }).value
       throw refusal ? refusal(refused) : new SubsystemError(subsystem, prefix, refused.message)
     }
+    // Marked as soon as the keyboard took it: a change of several requests that fails later left this one in RAM.
+    const part = (unsaved as Record<string, (value: unknown) => string | null>)[requestType.case as string]!(requestType.value)
+    if (part !== null) channel.unsaved?.(part)
     if (responseType.case !== answer) {
       throw new SubsystemError(subsystem, prefix, `expected a ${answer} answer, got ${responseType.case ?? 'one this app cannot read'}`)
     }

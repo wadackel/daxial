@@ -3,6 +3,7 @@ import * as behaviors from '../gen/behaviors_pb.js'
 import * as core from '../gen/core_pb.js'
 import * as custom from '../gen/custom_pb.js'
 import * as keymap from '../gen/keymap_pb.js'
+import { cleanName } from './clean-name'
 import type { RpcClient } from './client'
 
 export class UnexpectedResponseError extends Error {
@@ -30,6 +31,9 @@ function pick<T extends Oneof, C extends NonNullable<T['case']>>(oneof: T, kind:
 }
 
 export type Binding = Pick<keymap.BehaviorBinding, 'behaviorId' | 'param1' | 'param2'>
+
+/** The firmware narrows a layer id and a key position to uint8 before its bounds check, so 256 + n reaches n. */
+const fitsByte = (value: number) => Number.isInteger(value) && value >= 0 && value <= 0xff
 
 export interface LayerBindingTarget {
   layerId: number
@@ -71,10 +75,7 @@ export class StudioApi {
 
   /** Changes RAM only; `saveChanges` persists and `discardChanges` reverts. */
   async setLayerBinding({ layerId, keyPosition, binding }: LayerBindingTarget): Promise<void> {
-    // The firmware narrows key_position to uint8 before its bounds check, so 256 + n silently edits key n.
-    if (!Number.isInteger(keyPosition) || keyPosition < 0 || keyPosition > 0xff) {
-      throw new StudioRequestError('set_layer_binding', 'INVALID_LOCATION')
-    }
+    if (!fitsByte(layerId) || !fitsByte(keyPosition)) throw new StudioRequestError('set_layer_binding', 'INVALID_LOCATION')
     const request = create(keymap.SetLayerBindingRequestSchema, { layerId, keyPosition, binding })
     const result = pick(await this.keymap({ case: 'setLayerBinding', value: request }), 'setLayerBinding')
     if (result !== keymap.SetLayerBindingResponse.SET_LAYER_BINDING_RESP_OK) {
@@ -88,7 +89,9 @@ export class StudioApi {
    * the firmware refuses a name of exactly that many bytes, does not answer at all for a longer one,
    * and treats an empty name as "leave it unchanged". All three are rejected here instead.
    */
-  async setLayerName(layerId: number, name: string, maxLength: number): Promise<void> {
+  async setLayerName(layerId: number, typed: string, maxLength: number): Promise<void> {
+    if (!fitsByte(layerId)) throw new StudioRequestError('set_layer_props', 'INVALID_ID')
+    const name = cleanName(typed)
     const bytes = new TextEncoder().encode(name).length
     if (bytes === 0 || bytes >= maxLength) throw new StudioRequestError('set_layer_props', 'INVALID_NAME')
     const request = create(keymap.SetLayerPropsRequestSchema, { layerId, name })
@@ -96,6 +99,42 @@ export class StudioApi {
     if (result !== keymap.SetLayerPropsResponse.SET_LAYER_PROPS_RESP_OK) {
       const code = keymap.SetLayerPropsResponse[result]?.replace('SET_LAYER_PROPS_RESP_ERR_', '') ?? String(result)
       throw new StudioRequestError('set_layer_props', code)
+    }
+  }
+
+  /**
+   * Changes RAM only. Turns on the reserved layer with the lowest free id, at the end. The firmware
+   * leaves what the layer held: an id a removed layer had brings back its keys and its name.
+   */
+  async addLayer(): Promise<{ index: number; layer: keymap.Layer }> {
+    const { result } = pick(await this.keymap({ case: 'addLayer', value: create(keymap.AddLayerRequestSchema) }), 'addLayer')
+    if (result.case !== 'ok' || !result.value.layer) {
+      const code = result.case === 'err' ? (keymap.AddLayerErrorCode[result.value]?.replace('ADD_LAYER_ERR_', '') ?? String(result.value)) : 'GENERIC'
+      throw new StudioRequestError('add_layer', code)
+    }
+    return { index: result.value.index, layer: result.value.layer }
+  }
+
+  /** Changes RAM only. The layer keeps its id and what it holds, for a discard or the next add. */
+  async removeLayer(layerIndex: number): Promise<void> {
+    const request = create(keymap.RemoveLayerRequestSchema, { layerIndex })
+    const { result } = pick(await this.keymap({ case: 'removeLayer', value: request }), 'removeLayer')
+    if (result.case === 'err') {
+      throw new StudioRequestError('remove_layer', keymap.RemoveLayerErrorCode[result.value]?.replace('REMOVE_LAYER_ERR_', '') ?? String(result.value))
+    }
+  }
+
+  /**
+   * Changes RAM only. Positions in keymap order. The firmware checks both against every layer it
+   * has, reserved ones included, so a position past the listed layers is refused here instead.
+   */
+  async moveLayer(startIndex: number, destIndex: number, layerCount: number): Promise<void> {
+    const inside = (index: number) => Number.isInteger(index) && index >= 0 && index < layerCount
+    if (!inside(startIndex) || !inside(destIndex)) throw new StudioRequestError('move_layer', 'INVALID_INDEX')
+    const request = create(keymap.MoveLayerRequestSchema, { startIndex, destIndex })
+    const { result } = pick(await this.keymap({ case: 'moveLayer', value: request }), 'moveLayer')
+    if (result.case === 'err') {
+      throw new StudioRequestError('move_layer', keymap.MoveLayerErrorCode[result.value]?.replace('MOVE_LAYER_ERR_', '') ?? String(result.value))
     }
   }
 

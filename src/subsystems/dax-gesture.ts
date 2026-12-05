@@ -28,7 +28,7 @@ export interface GestureTuning {
 export interface GestureProfile {
   index: number
   name: string
-  /** Bit n is the nth layer in keymap order. The profile applies while one of them is active. */
+  /** Bit n is the layer with id n. The profile applies while one of them is active. */
   layers: number
   /** Layers that must all be active as well. */
   requireLayers: number

@@ -92,6 +92,18 @@ describe('DaxSettingsApi against the fake', () => {
     expect(await codeOf(api.list('dax_none'))).toBe(NOT_FOUND)
   })
 
+  it('says whether a write or reset went through, a refused one not counted', async () => {
+    const { api } = connect()
+    await api.list(OWNER)
+    expect(await codeOf(api.write(OWNER, 'level', 0, encodeInt32(6)))).toBe(DaxSettingsErrorCode.INVALID)
+    expect(api.changed).toBe(false)
+    await api.write(OWNER, 'level', 0, encodeInt32(3))
+    expect(api.changed).toBe(true)
+    const { api: resetting } = connect()
+    await resetting.reset(OWNER, 'level', 0)
+    expect(resetting.changed).toBe(true)
+  })
+
   it('shows the default in place of a stored value its kind does not accept', async () => {
     const { api, fake } = connect()
     fake.storeRaw(OWNER, 'level', 0, Uint8Array.of(1, 2))

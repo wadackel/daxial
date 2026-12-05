@@ -3,11 +3,13 @@ import {
   type ReactNode,
   type Ref,
   type SyntheticEvent,
+  useCallback,
   useContext,
   useEffect,
   useEffectEvent,
   useId,
   useImperativeHandle,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -16,6 +18,7 @@ import { FOCUSABLE, focusIn, REVEAL, takesText } from './drawer-focus'
 import { FieldEpoch } from './field-epoch'
 import { CloseIcon, InspectorPanelIcon, ListPanelIcon, ResetIcon } from './icons'
 import type { LayerLabel } from './context'
+import { cleanName } from './text'
 
 /**
  * A shortcut shown next to the thing it triggers. On a control it is a visual hint and stays out
@@ -70,17 +73,19 @@ export function ResetButton(props: { className?: string; disabled: boolean; onRe
   )
 }
 
-/** What a removal that is not saved yet leaves behind: one press puts the thing back, without a Discard that drops everything else. */
+/**
+ * What a removal that is not saved yet leaves behind: one press puts the thing back, without a
+ * Discard that drops everything else. A screen holds it with `useUntilSettled`: a Save or a Discard
+ * has settled it.
+ */
 export interface Removed {
   message: string
   undo: () => void
-  /** The store's revision when it was removed. A save or discard since then has settled it. */
-  revision: number
 }
 
 /** Stays until it is used, dismissed, or overtaken by the next change. It never takes the focus. */
-export function UndoToast(props: { removed: Removed | null; revision: number; disabled: boolean; onDismiss: () => void }) {
-  const shown = props.removed && props.removed.revision === props.revision ? props.removed : null
+export function UndoToast(props: { removed: Removed | null; disabled: boolean; onDismiss: () => void }) {
+  const shown = props.removed
   return (
     <div role="status" className="pointer-events-none fixed inset-x-0 bottom-6 z-40 flex justify-center">
       {shown && (
@@ -115,6 +120,8 @@ interface NumberFieldProps {
    * even when it equals `value`. Leaving the field with nothing typed still commits nothing.
    */
   borrowed?: boolean
+  /** Digits after the point it takes, 0 for whole numbers. An arrow key steps by the last of them. */
+  decimals?: number
   onCommit: (value: number) => void
 }
 
@@ -123,7 +130,7 @@ interface NumberFieldProps {
  * out of range stays with its reason; one the keyboard normalizes is replaced by the real value.
  * Up or Down steps by one, with Shift by ten; Escape puts the real value back.
  */
-export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, borrowed, onCommit }: NumberFieldProps) {
+export function NumberField({ label, value, min, max, unit, defaultValue, hint, disabled, borrowed, decimals = 0, onCommit }: NumberFieldProps) {
   const id = useId()
   const [typed, setTyped] = useState<string | null>(null)
   const [focused, setFocused] = useState(false)
@@ -137,7 +144,7 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
   const parse = (text: string) => {
     // Full-width digits and minus, as an input method types them, read as the plain ones.
     const digits = text.normalize('NFKC').trim()
-    if (!/^-?\d+$/.test(digits)) return null
+    if (!(decimals === 0 ? /^-?\d+$/ : new RegExp(`^-?\\d+(\\.\\d{1,${decimals}})?$`)).test(digits)) return null
     const next = Number(digits)
     return (min === undefined || next >= min) && (max === undefined || next <= max) ? next : null
   }
@@ -147,8 +154,8 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
   }
   const step = (by: number) => {
     const from = parse(typed ?? String(value ?? '')) ?? value ?? 0
-    const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, from + by))
-    setTyped(String(next))
+    const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, from + by / 10 ** decimals))
+    setTyped(String(Number(next.toFixed(decimals))))
   }
   const changed = defaultValue !== undefined && defaultValue !== null && value !== null && defaultValue !== value
   const invalid = typed !== null && parse(typed) === null
@@ -165,7 +172,7 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
         <input
           id={id}
           type="text"
-          inputMode="numeric"
+          inputMode={decimals === 0 ? 'numeric' : 'decimal'}
           role="spinbutton"
           aria-valuemin={min}
           aria-valuemax={max}
@@ -206,7 +213,7 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
         {unit && <span>{unit}</span>}
       </div>
       {invalid ? (
-        <span className="err">{min !== undefined && max !== undefined ? `A whole number between ${min} and ${max}` : 'A whole number'}</span>
+        <span className="err">{numberProblem({ min, max, decimals })}</span>
       ) : (
         (hint || changed) && (
           <span className="help">
@@ -218,6 +225,12 @@ export function NumberField({ label, value, min, max, unit, defaultValue, hint, 
       )}
     </div>
   )
+}
+
+/** What a number field takes, said when it refuses what was typed. */
+function numberProblem({ min, max, decimals }: { min?: number; max?: number; decimals: number }) {
+  const kind = decimals === 0 ? 'A whole number' : `A number with up to ${decimals === 1 ? 'one digit' : `${decimals} digits`} after the point`
+  return min !== undefined && max !== undefined ? `${kind} between ${min} and ${max}` : kind
 }
 
 interface TextFieldProps {
@@ -298,10 +311,76 @@ export function TextField({ label, value, placeholder, disabled, hint, check, au
   )
 }
 
+/**
+ * A name typed for something to be made or copied, with its button. The name is sent as `cleanName`
+ * writes it, and a name `check` refuses keeps the button off and says why, which Save sees too.
+ * After a submit that went through, the field shows `initial` again.
+ */
+export function NameForm(props: {
+  label: string
+  initial?: string
+  submit: string
+  /** Shown under the field while the name is acceptable. */
+  hint: string
+  /** Why the typed name cannot be sent, or null when it can. */
+  check: (typed: string) => string | null
+  busy: boolean
+  autoFocus?: boolean
+  /** Escape was pressed; the field shows `initial` again. */
+  onCancel: () => void
+  onSubmit: (name: string) => Promise<boolean>
+}) {
+  const id = useId()
+  const initial = props.initial ?? ''
+  const [name, setName] = useState(initial)
+  const problem = name === '' ? null : props.check(name)
+  const empty = cleanName(name) === ''
+  return (
+    <form
+      className="field px-3 pt-2 pb-1"
+      onSubmit={(event) => {
+        event.preventDefault()
+        if (empty || problem) return
+        void props.onSubmit(cleanName(name)).then((done) => done && setName(initial))
+      }}
+    >
+      <label htmlFor={id} className="label">
+        {props.label}
+      </label>
+      <div className="hstack">
+        <input
+          id={id}
+          value={name}
+          placeholder="Name"
+          autoFocus={props.autoFocus ?? true}
+          onFocus={(event) => event.currentTarget.select()}
+          disabled={props.busy}
+          aria-invalid={problem !== null}
+          aria-describedby={`${id}-hint`}
+          onChange={(event) => setName(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || event.key !== 'Escape') return
+            setName(initial)
+            props.onCancel()
+          }}
+          className="control min-w-0"
+        />
+        <button type="submit" disabled={props.busy || empty || problem !== null} className="btn primary !h-[38px] !px-3">
+          {props.submit}
+        </button>
+      </div>
+      <span id={`${id}-hint`} className={problem ? 'err' : 'help'}>
+        {problem ?? props.hint}
+      </span>
+    </form>
+  )
+}
+
 export function SelectField<T extends string | number>(props: {
   label: string
   value: T
   options: { value: T; label: string }[]
+  hint?: string
   disabled?: boolean
   onChange: (value: T) => void
 }) {
@@ -316,6 +395,7 @@ export function SelectField<T extends string | number>(props: {
         id={id}
         value={props.value}
         disabled={props.disabled}
+        aria-describedby={props.hint ? `${id}-hint` : undefined}
         onChange={(event) => props.onChange((numeric ? Number(event.target.value) : event.target.value) as T)}
         className="control"
       >
@@ -325,6 +405,11 @@ export function SelectField<T extends string | number>(props: {
           </option>
         ))}
       </select>
+      {props.hint && (
+        <span id={`${id}-hint`} className="help">
+          {props.hint}
+        </span>
+      )}
     </div>
   )
 }
@@ -336,18 +421,36 @@ export function Segmented<T extends string>(props: {
   disabled?: boolean
   onChange: (value: T) => void
 }) {
+  const chosen = props.options.findIndex((option) => option.value === props.value)
   return (
     <div className="field">
       <span className="label">{props.label}</span>
-      <div className="seg" role="group" aria-label={props.label}>
-        {props.options.map((option) => (
+      {/* A radio group: one Tab stop, the choice, and the arrows move the choice with the focus. */}
+      <div
+        className="seg"
+        role="radiogroup"
+        aria-label={props.label}
+        onKeyDown={(event) => {
+          const by = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key]
+          const radios = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('[role=radio]')]
+          const from = radios.indexOf(event.target as HTMLButtonElement)
+          if (by === undefined || from === -1) return
+          event.preventDefault()
+          const to = (from + by + radios.length) % radios.length
+          radios[to].focus()
+          props.onChange(props.options[to].value)
+        }}
+      >
+        {props.options.map((option, index) => (
           <button
             key={option.value}
             type="button"
-            aria-pressed={option.value === props.value}
+            role="radio"
+            aria-checked={index === chosen}
+            tabIndex={index === Math.max(0, chosen) ? 0 : -1}
             disabled={props.disabled}
             onClick={() => props.onChange(option.value)}
-            className={option.value === props.value ? 'on' : ''}
+            className={index === chosen ? 'on' : ''}
           >
             {option.label}
           </button>
@@ -358,8 +461,8 @@ export function Segmented<T extends string>(props: {
 }
 
 /**
- * Layers chosen as a bitmask. Bits are layer positions in keymap order, not layer ids: that is how
- * the trackball processors, the combos and the gesture sets all store them.
+ * Layers chosen as a bitmask, shown in keymap order. Bit n is the layer with id n, as the pointer
+ * modes, the combos and the gesture sets store them, so a choice follows its layer when layers move.
  */
 export function LayerPicker(props: {
   label: string
@@ -373,8 +476,8 @@ export function LayerPicker(props: {
     <fieldset className="field">
       <legend className="label pb-[7px]">{props.label}</legend>
       <div className="chips">
-        {props.layers.map((layer, position) => {
-          const bit = 2 ** position
+        {props.layers.map((layer) => {
+          const bit = 2 ** layer.id
           const on = Math.floor(props.mask / bit) % 2 === 1
           return (
             <button
@@ -414,6 +517,10 @@ interface Panels {
   inspector: boolean
   setRail: (open: boolean) => void
   setInspector: (open: boolean) => void
+  /** The panels the screen shows now: `Main` offers a panel's button only while the panel is there. */
+  present: Record<Side, boolean>
+  /** `Rail` and `Inspector` say they are there, for as long as they are. */
+  register: (side: Side) => () => void
 }
 
 const PanelsContext = createContext<Panels | null>(null)
@@ -593,7 +700,16 @@ function useDrawer({ close, show }: { close: (side: Side) => void; show: (side: 
 export function Body({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
   const [rail, setRail] = useState(false)
   const [inspector, setInspector] = useState(true)
-  const panels = useMemo(() => ({ rail, inspector, setRail, setInspector }), [rail, inspector])
+  const [counts, setCounts] = useState({ rail: 0, inspector: 0 })
+  // One function for the screen's life: a new one would make every panel register again, and render again.
+  const register = useCallback((side: Side) => {
+    setCounts((now) => ({ ...now, [side]: now[side] + 1 }))
+    return () => setCounts((now) => ({ ...now, [side]: now[side] - 1 }))
+  }, [])
+  const panels = useMemo(
+    () => ({ rail, inspector, setRail, setInspector, present: { rail: counts.rail > 0, inspector: counts.inspector > 0 }, register }),
+    [rail, inspector, counts, register],
+  )
   const { root, outside } = useDrawer({
     close: (side) => (side === 'rail' ? setRail(false) : setInspector(false)),
     // An open rail hides the inspector, so showing the inspector closes the rail.
@@ -624,7 +740,7 @@ export function Body({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDiv
  * stylesheet hides the inspector while a laid-over rail is open, so the two never cover each other;
  * the inspector comes back when the rail closes.
  */
-export function PanelToggle({ side }: { side: 'rail' | 'inspector' }) {
+function PanelToggle({ side }: { side: 'rail' | 'inspector' }) {
   const panels = useContext(PanelsContext)
   const button = useRef<HTMLButtonElement>(null)
   const setRail = panels?.setRail
@@ -662,14 +778,17 @@ export function PanelToggle({ side }: { side: 'rail' | 'inspector' }) {
 }
 
 /** The list on the left: what the screen lets you choose among. */
-export function Rail(props: { label: string; wide?: boolean; slim?: boolean; children: ReactNode }) {
+export function Rail(props: { label: string; wide?: boolean; children: ReactNode }) {
   const panels = useContext(PanelsContext)
+  const register = panels?.register
+  // Before the first paint, so the rail's button is there by the time a closing drawer gives it the focus.
+  useLayoutEffect(() => register?.('rail'), [register])
   // A row the arrows walk to is clicked too, and that click must leave a laid-over list open.
   const walking = useRef(false)
   return (
     <nav
       aria-label={props.label}
-      className={`panel rail ${props.wide ? 'wide' : ''} ${props.slim ? 'slim' : ''}`}
+      className={`panel rail ${props.wide ? 'wide' : ''}`}
       onClick={(event) => {
         if (walking.current || !(event.target instanceof Element)) return
         const row = event.target.closest('button.row')
@@ -679,14 +798,16 @@ export function Rail(props: { label: string; wide?: boolean; slim?: boolean; chi
         // Up and Down walk the list, and the selection follows the focus.
         if (event.key !== 'ArrowUp' && event.key !== 'ArrowDown') return
         if (!(event.target instanceof HTMLButtonElement) || !event.target.classList.contains('row')) return
+        // A row that opens something rather than selects, as "+ New mode", is passed over: Tab reaches it.
         const rows = [...event.currentTarget.querySelectorAll<HTMLButtonElement>('button.row:not(:disabled)')]
-        const next = rows[rows.indexOf(event.target) + (event.key === 'ArrowDown' ? 1 : -1)]
+        const step = event.key === 'ArrowDown' ? 1 : -1
+        let at = rows.indexOf(event.target) + step
+        while (rows[at]?.hasAttribute('aria-expanded')) at += step
+        const next = rows[at]
         if (!next) return
         event.preventDefault()
         event.stopPropagation()
         next.focus()
-        // A row that opens something, rather than selects, waits for Enter.
-        if (next.hasAttribute('aria-expanded')) return
         walking.current = true
         next.click()
         walking.current = false
@@ -786,6 +907,10 @@ export function Inspector(props: {
   const panels = useContext(PanelsContext)
   const setInspector = panels?.setInspector
   useEffect(() => setInspector?.(true), [props.selection, setInspector])
+  // An inspector that only asks for a selection is never laid over the page, so it gets no button.
+  const shows = props.title !== undefined
+  const register = panels?.register
+  useLayoutEffect(() => (shows ? register?.('inspector') : undefined), [shows, register])
   return (
     <section aria-label={props.label} className="panel insp">
       {props.title === undefined ? (
@@ -793,7 +918,9 @@ export function Inspector(props: {
       ) : (
         <>
           <div className="ihead">
-            <h2 className="text-[18px] font-bold">{props.title}</h2>
+            <h2 className="truncate text-[18px] font-bold" title={props.title}>
+              {props.title}
+            </h2>
             {props.subtitle && <span>{props.subtitle}</span>}
             {panels && (
               <button
@@ -816,13 +943,25 @@ export function Inspector(props: {
   )
 }
 
-/** The main area's heading. */
-export function ScreenHead(props: {
-  title: string
-  children?: ReactNode
+/**
+ * A screen's main area. Its head row starts with the rail's button and ends with the inspector's, each
+ * there only while its panel is, so a narrow window that lays a panel over the page always has the way
+ * back to it. Between them the title, its help and an action; without a title, as in an empty or a
+ * loading state, the row holds only the buttons, and `center` centres the rest in the area.
+ */
+export function Main(props: {
+  title?: string
+  help?: ReactNode
   action?: ReactNode
   /** Drawn in place of the title, its help and the action, such as a field that renames what the title names. */
   editor?: ReactNode
+  /** The area's accessible name. */
+  label?: string
+  center?: boolean
+  className?: string
+  /** For a main area without padding of its own, the head row's. */
+  headClassName?: string
+  children?: ReactNode
 }) {
   const panels = useContext(PanelsContext)
   const setRail = panels?.setRail
@@ -847,22 +986,27 @@ export function ScreenHead(props: {
     return () => cancelAnimationFrame(frame)
   }, [hasEditor, setRail, setInspector])
   return (
-    <div className="screen-head">
-      <PanelToggle side="rail" />
-      {props.editor ? (
-        <div ref={editing} className="head max-w-[320px] basis-0">
-          {props.editor}
-        </div>
-      ) : (
-        <>
-          <div className="head">
-            <h1>{props.title}</h1>
-            {props.children && <p className="help">{props.children}</p>}
+    <main aria-label={props.label} className={`panel main ${props.center ? 'center' : ''} ${props.className ?? ''}`}>
+      <div className={`screen-head ${props.headClassName ?? ''}`}>
+        {panels?.present.rail && <PanelToggle side="rail" />}
+        {props.editor ? (
+          <div ref={editing} className="head max-w-[320px] basis-0">
+            {props.editor}
           </div>
-          {props.action && <div className="ml-auto">{props.action}</div>}
-        </>
-      )}
-      <PanelToggle side="inspector" />
-    </div>
+        ) : (
+          props.title !== undefined && (
+            <>
+              <div className="head">
+                <h1>{props.title}</h1>
+                {props.help && <p className="help">{props.help}</p>}
+              </div>
+              {props.action && <div className="ml-auto">{props.action}</div>}
+            </>
+          )
+        )}
+        {panels?.present.inspector && <PanelToggle side="inspector" />}
+      </div>
+      {props.children}
+    </main>
   )
 }

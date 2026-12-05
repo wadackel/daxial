@@ -13,6 +13,8 @@
     "typescript/switch-exhaustiveness-check": "warn",
     "daxial/enter-takes-the-key-press": "error",
     "daxial/input-type-kept-as-typed": "error",
+    "daxial/field-from-kit": "error",
+    "daxial/main-from-kit": "error",
     "daxial/reset-is-reset-button": "error",
     "daxial/save-and-discard-through-workspace": "error",
     "daxial/behavior-switched-by-switch-binding": "error",
@@ -21,7 +23,7 @@
       {
         "object": "store",
         "property": "read",
-        "message": "A copy read here goes stale after a write, Save or Discard made elsewhere. Read keyboard data with useDeviceData; data several screens show is a sharedRead in src/app/features.ts, which the store keeps and reads again for everyone."
+        "message": "A copy read here goes stale after a write, Save or Discard made elsewhere. Read keyboard data with useDeviceData; data several screens show is a sharedRead in src/app/features.ts, which the store keeps and reads again for everyone. A read that keeps no copy, such as listening for gesture events, says so in the comment that turns this rule off for its line."
       }
     ]
   },
@@ -32,7 +34,20 @@
     },
     {
       "files": ["src/**"],
-      "rules": { "daxial/no-empty-on-failure": "error" }
+      "rules": {
+        "daxial/no-empty-on-failure": "error",
+        "no-restricted-imports": [
+          "error",
+          {
+            "paths": [{ "name": "lucide-react", "message": "Import icons from src/ui/icons.tsx, which makes them decorative (aria-hidden) and sizes them alike; add a missing icon there." }],
+            "patterns": [{ "group": ["**/dev", "**/dev/**"], "message": "Nothing under src/ imports dev/: it is Node-only tooling, and dev.html, the one entry that adds the hardware bridge, is not a build entry." }]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/ui/icons.tsx"],
+      "rules": { "no-restricted-imports": "off" }
     }
   ]
 }

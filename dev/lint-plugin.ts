@@ -36,8 +36,8 @@ const insideFunction = (node: AstNode, name: string) => [...enclosingFunctions(n
 const attribute = (element: AstNode, name: string) =>
   (element.attributes as AstNode[]).find((each) => each.type === 'JSXAttribute' && child(each, 'name')?.name === name)
 
-/** The browser reports these as typed, so a field sees what it shows. */
-const TYPES_KEPT_AS_TYPED = new Set(['text', 'search', 'checkbox', 'radio', 'range'])
+/** The browser reports these as typed, so a field sees what it shows. A file input holds no text, only the files chosen. */
+const TYPES_KEPT_AS_TYPED = new Set(['text', 'search', 'checkbox', 'radio', 'range', 'file'])
 
 const inputTypeKeptAsTyped = {
   create: (context: RuleContext) => ({
@@ -59,6 +59,51 @@ const inputTypeKeptAsTyped = {
       })
     },
   }),
+}
+
+/** Inputs that hold nothing to apply: a search narrows a list, a file is read once chosen. */
+const RAW_INPUT_TYPES = new Set(['search', 'file'])
+
+const fieldFromKit = {
+  create: (context: RuleContext) => {
+    const file = context.filename.replaceAll('\\', '/')
+    if (!file.includes('/src/ui/') || file.endsWith('/src/ui/kit.tsx') || /\.test\.tsx?$/.test(file)) return {}
+    return {
+      JSXOpeningElement(node: AstNode) {
+        const name = child(node, 'name')
+        if (name?.type !== 'JSXIdentifier' || name.name !== 'input') return
+        const type = attribute(node, 'type')
+        const written = type && child(type, 'value')
+        const value = written?.type === 'JSXExpressionContainer' ? child(written, 'expression') : written
+        if (value?.type === 'Literal' && typeof value.value === 'string' && RAW_INPUT_TYPES.has(value.value.toLowerCase())) return
+        context.report({
+          node,
+          message:
+            'A field is TextField, NumberField or NameForm from src/ui/kit.tsx: Workspace holds Save back by the aria-invalid they set, ' +
+            'so a raw <input> that forgets it lets Save through while it shows a value it refused. A raw <input> is only for type="search" or type="file".',
+        })
+      },
+    }
+  },
+}
+
+const mainFromKit = {
+  create: (context: RuleContext) => {
+    const file = context.filename.replaceAll('\\', '/')
+    if (!file.includes('/src/ui/') || file.endsWith('/src/ui/kit.tsx') || /\.test\.tsx?$/.test(file)) return {}
+    return {
+      JSXOpeningElement(node: AstNode) {
+        const name = child(node, 'name')
+        if (name?.type !== 'JSXIdentifier' || name.name !== 'main') return
+        context.report({
+          node,
+          message:
+            "A screen's main area is Main from src/ui/kit.tsx: it holds the buttons that bring back the list and the inspector a narrow window " +
+            'lays over the page, so a raw <main> that forgets them, as the Sensor view did while it read, leaves no way back to the list.',
+        })
+      },
+    }
+  },
 }
 
 const resetIsResetButton = {
@@ -190,17 +235,21 @@ const actsOn = (comparison: AstNode, negated: boolean): AstNode[] => {
   return whole ? [whole] : []
 }
 
-/** The keys whose press goes on to click the focused button once its keydown is over. */
+/** The keys whose press goes on to click the focused button once its keydown is over, by `key` and by `code`. */
 const ACTIVATING = new Set(['Enter', ' '])
+const ACTIVATING_CODES = new Set(['Enter', 'NumpadEnter', 'Space'])
 
 const enterTakesTheKeyPress = {
   create: (context: RuleContext) => {
     const file = context.filename.replaceAll('\\', '/')
     if (!file.includes('/src/') || /\.test\.tsx?$/.test(file)) return {}
-    // `event.key`, or the `key` the window handlers make of it, lowercased when it is one character.
-    const isKey = (node: AstNode | null | undefined) =>
-      (node?.type === 'MemberExpression' && child(node, 'property')?.name === 'key') || (node?.type === 'Identifier' && node.name === 'key')
-    const isActivating = (node: AstNode | null | undefined) => node?.type === 'Literal' && ACTIVATING.has(node.value as string)
+    // `event.key`, or the `key` the window handlers make of it, lowercased when it is one character; or `event.code`.
+    const keysOf = (node: AstNode | null | undefined) => {
+      if (node?.type === 'MemberExpression' && child(node, 'property')?.name === 'code') return ACTIVATING_CODES
+      if ((node?.type === 'MemberExpression' && child(node, 'property')?.name === 'key') || (node?.type === 'Identifier' && node.name === 'key')) return ACTIVATING
+      return null
+    }
+    const activates = (keys: Set<string> | null, node: AstNode | null | undefined) => keys !== null && node?.type === 'Literal' && keys.has(node.value as string)
     const check = (node: AstNode, acts: AstNode[]) => {
       if (acts.some(callsPreventDefault)) return
       context.report({
@@ -214,11 +263,21 @@ const enterTakesTheKeyPress = {
       BinaryExpression(node: AstNode) {
         if (!['===', '==', '!==', '!='].includes(node.operator as string)) return
         const [left, right] = [child(node, 'left'), child(node, 'right')]
-        if (!((isKey(left) && isActivating(right)) || (isKey(right) && isActivating(left)))) return
+        if (!activates(keysOf(left), right) && !activates(keysOf(right), left)) return
         check(node, actsOn(node, (node.operator as string).startsWith('!')))
       },
+      // `['Enter', ' '].includes(event.key)`
+      CallExpression(node: AstNode) {
+        const callee = child(node, 'callee')
+        const list = callee?.type === 'MemberExpression' ? child(callee, 'object') : null
+        if (child(callee ?? node, 'property')?.name !== 'includes' || list?.type !== 'ArrayExpression') return
+        const keys = keysOf((node.arguments as AstNode[])[0])
+        if (!(list.elements as AstNode[]).some((each) => activates(keys, each))) return
+        const parent = node.parent
+        check(node, actsOn(node, parent?.type === 'UnaryExpression' && parent.operator === '!'))
+      },
       SwitchCase(node: AstNode) {
-        if (!isActivating(child(node, 'test')) || !isKey(child(node.parent!, 'discriminant'))) return
+        if (!activates(keysOf(child(node.parent!, 'discriminant')), child(node, 'test'))) return
         // A case falls through to the ones below it until one leaves the switch.
         const cases = (node.parent!.cases as AstNode[]).slice((node.parent!.cases as AstNode[]).indexOf(node))
         const leaves = (each: AstNode) => ['BreakStatement', 'ReturnStatement', 'ThrowStatement'].includes((each.consequent as AstNode[]).at(-1)?.type ?? '')
@@ -234,6 +293,8 @@ export default {
   rules: {
     'enter-takes-the-key-press': enterTakesTheKeyPress,
     'input-type-kept-as-typed': inputTypeKeptAsTyped,
+    'field-from-kit': fieldFromKit,
+    'main-from-kit': mainFromKit,
     'reset-is-reset-button': resetIsResetButton,
     'save-and-discard-through-workspace': saveAndDiscardThroughWorkspace,
     'behavior-switched-by-switch-binding': behaviorSwitchedBySwitchBinding,

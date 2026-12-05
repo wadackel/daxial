@@ -3,10 +3,12 @@ import { comboApi, encoderApi, FEATURE_CHANGES, FEATURE_RELEASE, gestureApi, mac
 import { type KeyboardModel, loadKeyboard } from '../src/device/model'
 import { DeviceSession } from '../src/device/session'
 import { type DeviceSnapshot, fromSnapshot, readFeatures } from '../src/device/snapshot'
+import { readHeldSettings, type SettingsFile, settingsFileOf } from '../src/app/settings-file'
+import { applyImport, planImport } from '../src/app/settings-import'
 import { StudioRequestError } from '../src/rpc/studio'
 import type { Transport } from '../src/rpc/transport'
 import { DAX_GESTURE_IDENTIFIER, encodeGesture, type Gesture, type GestureDirection } from '../src/subsystems/dax-gesture'
-import { DAX_POINTER_IDENTIFIER, listPointerModes, nameMode, POINTER_KEYS, resetMode, resetMouseLayer, writeMode, writeMouseLayer } from '../src/subsystems/dax-pointer'
+import { ACCELERATION_KEYS, DAX_POINTER_IDENTIFIER, listPointerModes, nameMode, POINTER_KEYS, resetMode, resetMouseLayer, writeAcceleration, writeMode, writeMouseLayer } from '../src/subsystems/dax-pointer'
 import {
   DAX_SETTINGS_IDENTIFIER,
   type DaxSetting,
@@ -23,7 +25,7 @@ import { DAX_ENCODER_IDENTIFIER, ENCODER_BINDING_KEY, ENCODER_SENSOR_NAME_KEY, t
 import { DAX_SYSTEM_IDENTIFIER } from '../src/subsystems/dax-system'
 import { type ComboConfig, ComboSource, comboConfigOf, isEmptyCombo, RUNTIME_COMBO_IDENTIFIER, SlowReleaseOverride } from '../src/subsystems/runtime-combo'
 import { DAX_MACRO_IDENTIFIER, MACRO_LIMITS, MacroErrorCode, macroErrorCode, MacroSource } from '../src/subsystems/dax-macro'
-import { firmwareDeclarations, moduleForm } from './declarations'
+import { firmwareDeclarations, moduleForm, sharedForms } from './declarations'
 
 /** The snapshots the fake keyboard and the demo are seeded from, one a keyboard. */
 const SNAPSHOTS = Object.values(import.meta.glob<DeviceSnapshot>('../fixtures/*.snapshot.json', { eager: true, import: 'default' }))
@@ -162,8 +164,11 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     const lastTurn = (encoders: EncoderModel[]): EncoderTurn => ({ sensorIndex: encoders[0].sensor.index, layer: model.keymap.layers.at(-1)!.id, direction: 'cw' })
 
     /** A turn's slot as listed, so a scenario can put it back as it found it. */
-    const encoderSlotListed = async (turn: EncoderTurn) =>
-      (await settingsApi().list(DAX_ENCODER_IDENTIFIER)).find((setting) => setting.key === ENCODER_BINDING_KEY && setting.slot === encoderSlot(turn, layerCount()))!
+    const encoderSlotListed = async (turn: EncoderTurn) => {
+      const listed = await settingsApi().list(DAX_ENCODER_IDENTIFIER)
+      const sensorCount = listed.filter((setting) => setting.key === ENCODER_SENSOR_NAME_KEY).length
+      return listed.find((setting) => setting.key === ENCODER_BINDING_KEY && setting.slot === encoderSlot(turn, sensorCount))!
+    }
 
     /** Drops what a scenario left unsaved, puts the slot back as found, and saves that. */
     const restoreEncoderSlot = async (found: DaxSetting) => {
@@ -176,6 +181,10 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     /** The first pointer mode's speed as listed, so a scenario can put it back as it found it. */
     const pointerSpeed = async () =>
       (await settingsApi().list(DAX_POINTER_IDENTIFIER)).find((setting) => setting.key === POINTER_KEYS.scaleMultiplier && setting.slot === 0)!
+
+    /** A pointer mode's fast factor as listed, which says whether it is unsaved. */
+    const accelerationSetting = async (slot: number) =>
+      (await settingsApi().list(DAX_POINTER_IDENTIFIER)).find((setting) => setting.key === ACCELERATION_KEYS.fastPercent && setting.slot === slot)!
 
     /** Drops what a scenario left unsaved, puts the speed back as found, and saves that. */
     const restorePointerSpeed = async (found: DaxSetting) => {
@@ -251,6 +260,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
     it('refuses a key position outside the layout', async () => {
       const { layerId, replacement } = pickKey()
       const keyCount = model.layouts.layouts[model.layouts.activeLayoutIndex].keys.length
+      await expect(session.studio.setLayerBinding({ layerId: 256 + layerId, keyPosition: 0, binding: replacement })).rejects.toMatchObject({ code: 'INVALID_LOCATION' })
       for (const keyPosition of [keyCount, 256, -1]) {
         const attempt = session.studio.setLayerBinding({ layerId, keyPosition, binding: replacement })
         await expect(attempt).rejects.toBeInstanceOf(StudioRequestError)
@@ -264,8 +274,9 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       const index = layers.length - 1
       const { id } = layers[index]
       const max = model.keymap.maxLayerNameLength
-      // The name the app shows for an unnamed layer anyway, so hardware is left looking the same.
-      const name = `Layer ${index}`
+      // The name it has, or the one the app shows for an unnamed layer anyway, so hardware is left
+      // looking the same: a save in a later scenario keeps whatever name the layer has then.
+      const name = layers[index].name || `Layer ${index}`
       const nameOf = async () => (await session.studio.getKeymap()).layers.find((layer) => layer.id === id)!.name
 
       await session.studio.setLayerName(id, name, max)
@@ -277,8 +288,111 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       for (const invalid of ['', 'x'.repeat(max), 'x'.repeat(max + 1)]) {
         await expect(session.studio.setLayerName(id, invalid, max)).rejects.toMatchObject({ code: 'INVALID_NAME' })
       }
-      await expect(session.studio.setLayerName(9999, 'x', max)).rejects.toMatchObject({ code: 'INVALID_ID' })
+      // An id past every layer the firmware has, and one it would narrow to a layer it has.
+      const total = model.keymap.layers.length + model.keymap.availableLayers
+      await expect(session.studio.setLayerName(total, 'x', max)).rejects.toMatchObject({ code: 'INVALID_ID' })
+      await expect(session.studio.setLayerName(256 + id, 'x', max)).rejects.toMatchObject({ code: 'INVALID_ID' })
       expect(await nameOf()).toBe(name)
+    })
+
+    /** Skips a scenario on a keyboard with no reserved layer: it cannot add one. */
+    const needReserved = (skip: () => never) => {
+      if (model.keymap.availableLayers === 0) skip()
+    }
+    const idsOf = async () => (await session.studio.getKeymap()).layers.map((layer) => layer.id)
+
+    it('adds a reserved layer at the end, with the lowest free id, in RAM until a discard takes it away', async ({ skip }) => {
+      needReserved(skip)
+      const before = await session.studio.getKeymap()
+      const listed = before.layers.map((layer) => layer.id)
+      const lowest = [...Array(listed.length + before.availableLayers).keys()].find((id) => !listed.includes(id))
+      unsavedNotifications.length = 0
+
+      const added = await session.studio.addLayer()
+      expect(added.index).toBe(listed.length)
+      expect(added.layer.id).toBe(lowest)
+      expect(added.layer.bindings).toHaveLength(before.layers[0].bindings.length)
+      const after = await session.studio.getKeymap()
+      expect(after.layers.map((layer) => layer.id)).toEqual([...listed, lowest])
+      expect(after.availableLayers).toBe(before.availableLayers - 1)
+      expect(await session.studio.checkUnsavedChanges()).toBe(true)
+      await until(() => unsavedNotifications.includes(true))
+
+      await session.studio.discardChanges()
+      expect(await idsOf()).toEqual(listed)
+      expect((await session.studio.getKeymap()).availableLayers).toBe(before.availableLayers)
+      expect(await session.studio.checkUnsavedChanges()).toBe(false)
+    })
+
+    it('moves a layer and removes one by position, keeping every id, and a discard puts back the saved order', async () => {
+      const listed = await idsOf()
+      const count = listed.length
+      unsavedNotifications.length = 0
+
+      await session.studio.moveLayer(count - 1, count - 2, count)
+      expect(await idsOf()).toEqual([...listed.slice(0, -2), listed.at(-1), listed.at(-2)])
+      expect(await session.studio.checkUnsavedChanges()).toBe(true)
+      await until(() => unsavedNotifications.includes(true))
+      await expect(session.studio.moveLayer(0, count, count)).rejects.toMatchObject({ code: 'INVALID_INDEX' })
+
+      await session.studio.removeLayer(count - 2)
+      expect(await idsOf()).toEqual([...listed.slice(0, -2), listed.at(-2)])
+      expect((await session.studio.getKeymap()).availableLayers).toBe(model.keymap.availableLayers + 1)
+
+      await session.studio.discardChanges()
+      expect(await idsOf()).toEqual(listed)
+      expect(await session.studio.checkUnsavedChanges()).toBe(false)
+    })
+
+    it('gives a removed layer\'s id to the next layer added, with the keys it held', async ({ skip }) => {
+      const listed = await idsOf()
+      const last = (await session.studio.getKeymap()).layers.at(-1)!
+      // Its id is the lowest free one once it is removed, unless a reserved layer has a lower id.
+      const free = [...Array(listed.length + model.keymap.availableLayers).keys()].filter((id) => !listed.includes(id))
+      if (free.some((id) => id < last.id)) skip()
+      try {
+        await session.studio.removeLayer(listed.length - 1)
+        const added = await session.studio.addLayer()
+        expect(added.layer.id).toBe(last.id)
+        expect(added.layer.bindings.map(({ behaviorId, param1, param2 }) => ({ behaviorId, param1, param2 }))).toEqual(
+          last.bindings.map(({ behaviorId, param1, param2 }) => ({ behaviorId, param1, param2 })),
+        )
+        expect(await idsOf()).toEqual(listed)
+      } finally {
+        await session.studio.discardChanges()
+      }
+      expect(await idsOf()).toEqual(listed)
+    })
+
+    it.runIf(flashWrites)('keeps an added layer, a key on it and the order across a restart, and drops what was not saved', async ({ skip }) => {
+      needReserved(skip)
+      if (!restart) return skip()
+      const listed = await idsOf()
+      const { layer } = await session.studio.addLayer()
+      const original = layer.bindings[0]
+      // What the first layer's first key plays, which no fresh reserved layer has there.
+      const { behaviorId, param1, param2 } = pickKey().original
+      const replacement = { behaviorId, param1, param2 }
+      try {
+        await session.studio.setLayerBinding({ layerId: layer.id, keyPosition: 0, binding: replacement })
+        await session.studio.moveLayer(listed.length, 1, listed.length + 1)
+        await session.studio.saveChanges()
+        // Left unsaved, so the restart is seen to happen: it must be gone afterwards.
+        await session.studio.moveLayer(1, listed.length, listed.length + 1)
+        await restartKeyboard()
+        expect(await idsOf()).toEqual([listed[0], layer.id, ...listed.slice(1)])
+        expect(await bindingAt(layer.id, 0)).toEqual(replacement)
+        expect(await session.studio.checkUnsavedChanges()).toBe(false)
+      } finally {
+        // The layer goes back to reserved with what it held at first. Its name, had it been given
+        // one, would stay: the firmware cannot clear a name once set.
+        await session.studio.discardChanges()
+        await session.studio.setLayerBinding({ layerId: layer.id, keyPosition: 0, binding: original })
+        const at = (await idsOf()).indexOf(layer.id)
+        if (at >= 0) await session.studio.removeLayer(at)
+        await session.studio.saveChanges()
+      }
+      expect(await idsOf()).toEqual(listed)
     })
 
     it.runIf(flashWrites)('keeps a saved key edit across a discard', async () => {
@@ -316,7 +430,7 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       const original = before[0].layers[turn.layer].cwBinding!
       const changed = { ...original, param1: original.param1 + 1 }
       try {
-        await writeEncoderBinding(api, turn, layerCount(), changed)
+        await writeEncoderBinding(api, turn, before.length, changed)
         const after = await loadEncoders(api)
         expect(after[0].layers[turn.layer].cwBinding).toEqual(changed)
         expect(after[0].layers[turn.layer].ccwBinding).toEqual(before[0].layers[turn.layer].ccwBinding)
@@ -336,10 +450,10 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       const original = before[0].layers[turn.layer]
       const changed = { ...original.cwBinding!, param1: original.cwBinding!.param1 + 1 }
       try {
-        await writeEncoderBinding(encoderApi(session), turn, layerCount(), changed)
+        await writeEncoderBinding(encoderApi(session), turn, before.length, changed)
         await encoderApi(session).save(DAX_ENCODER_IDENTIFIER)
         // Left unsaved, so the restart is seen to happen: it must be gone afterwards.
-        await writeEncoderBinding(encoderApi(session), { ...turn, direction: 'ccw' }, layerCount(), { ...original.ccwBinding!, tapMs: original.ccwBinding!.tapMs + 1 })
+        await writeEncoderBinding(encoderApi(session), { ...turn, direction: 'ccw' }, before.length, { ...original.ccwBinding!, tapMs: original.ccwBinding!.tapMs + 1 })
         await restartKeyboard()
         const restarted = await loadEncoders(encoderApi(session))
         expect(restarted[0].layers[turn.layer]).toEqual({ ...original, cwBinding: changed })
@@ -368,6 +482,31 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       }
       expect(await pointerModes()).toEqual(modes)
       expect(await pointerSpeed()).toMatchObject({ unsaved: false })
+    })
+
+    it('applies a pointer mode acceleration at once, refuses one out of range, and reverts it on discard', async ({ skip }) => {
+      need(skip, DAX_POINTER_IDENTIFIER, DAX_SETTINGS_IDENTIFIER)
+      const api = trackballApi(session)
+      const modes = await pointerModes()
+      const [first] = modes
+      // A firmware from before acceleration lists none of its keys.
+      if (!first?.acceleration) return skip()
+      const { ranges } = first.acceleration
+      try {
+        const fast = first.acceleration.fastPercent === ranges.fastPercent.max ? ranges.fastPercent.max - 1 : first.acceleration.fastPercent + 1
+        await writeAcceleration(api, first.slot, 'fastPercent', fast)
+        await writeAcceleration(api, first.slot, 'fastSpeed', ranges.fastSpeed.max)
+        const curve = first.acceleration.curve === 'linear' ? 'smooth' : 'linear'
+        await writeAcceleration(api, first.slot, 'curve', curve)
+        expect((await pointerModes())[0]).toMatchObject({ written: true, acceleration: { fastPercent: fast, fastSpeed: ranges.fastSpeed.max, curve } })
+        expect(await accelerationSetting(first.slot)).toMatchObject({ unsaved: true })
+        expect(await refusal(writeAcceleration(api, first.slot, 'slowPercent', ranges.slowPercent.min - 1))).toBe(DaxSettingsErrorCode.INVALID)
+        expect(await refusal(writeAcceleration(api, first.slot, 'fastSpeed', ranges.fastSpeed.max + 1))).toBe(DaxSettingsErrorCode.INVALID)
+      } finally {
+        await api.discard(DAX_POINTER_IDENTIFIER)
+      }
+      expect(await pointerModes()).toEqual(modes)
+      expect(await accelerationSetting(first.slot)).toMatchObject({ unsaved: false })
     })
 
     it('keeps making, renaming and deleting a pointer mode in RAM, and takes each back on discard', async ({ skip }) => {
@@ -605,18 +744,70 @@ export function describeKeyboard(name: string, { open, flashWrites, requiredSubs
       const features = await readFeatures(session)
       const own = SNAPSHOTS.find((snapshot) => snapshot.identity.name === session.identity.name)
       if (own) {
-        const refresh = `${session.identity.name} no longer declares what its snapshot records: run pnpm snapshot fixtures/${session.identity.name}.snapshot.json`
-        expect(firmwareDeclarations(features), refresh).toEqual(firmwareDeclarations(fromSnapshot(own)))
+        // Both ways: a firmware that gained a setting or reserved layers leaves the fake behind as well.
+        const refresh = `${session.identity.name} declares other than its snapshot records: run pnpm snapshot fixtures/${session.identity.name}.snapshot.json`
+        const seed = fromSnapshot(own)
+        expect(firmwareDeclarations(features), refresh).toEqual(firmwareDeclarations(seed))
+        expect(layerCount(), refresh).toBe(seed.keymap.layers.length + seed.keymap.availableLayers)
         return
       }
-      // Another keyboard's devicetree fills other slots with other defaults; the dax modules give it the same keys and ranges.
+      // Another keyboard's devicetree fills other slots with other defaults; the dax modules give a key the same form on every keyboard.
       for (const snapshot of SNAPSHOTS) {
         const seed = fromSnapshot(snapshot)
         const recorded = (seed.settings ?? []).filter(({ owner }) => session.subsystemIdentifiers.includes(owner))
-        expect(moduleForm(features.settings ?? [], layerCount()), `the dax settings ${snapshot.identity.name} records`).toEqual(
-          moduleForm(recorded, seed.keymap.layers.length + seed.keymap.availableLayers),
-        )
+        const [held, other] = sharedForms(moduleForm(features.settings ?? [], layerCount())!, moduleForm(recorded, seed.keymap.layers.length + seed.keymap.availableLayers)!)
+        expect(held, `the dax settings ${snapshot.identity.name} records`).toEqual(other)
       }
+    })
+
+    it('names every binding it holds by a behavior name no other behavior has, so a settings file can be made', async () => {
+      const made = settingsFileOf(await readHeldSettings(session), { name: session.identity.name, behaviors: model.behaviors })
+      expect('problems' in made ? made.problems : []).toEqual([])
+      if (!('file' in made)) return
+      expect(made.file.layers.map((layer) => layer.id)).toEqual(model.keymap.layers.map((layer) => layer.id))
+      // Every owner the keyboard carries is in the file: a missing one would be left as it is by an import.
+      const owners = (made.file.settings ?? []).map(({ owner }) => owner)
+      for (const owner of [DAX_TRACKBALL_IDENTIFIER, DAX_POINTER_IDENTIFIER, DAX_ENCODER_IDENTIFIER, DAX_GESTURE_IDENTIFIER]) {
+        expect(owners.includes(owner), owner).toBe(session.subsystemIndex(owner) !== null && session.subsystem(DAX_SETTINGS_IDENTIFIER) !== null)
+      }
+    })
+
+    it('takes back a settings file made from it after edits to its layers, keys, settings, macros and combos, in RAM until a discard', async () => {
+      const fileOf = async () => {
+        const made = settingsFileOf(await readHeldSettings(session), { name: session.identity.name, behaviors: model.behaviors })
+        if (!('file' in made)) throw new Error(made.problems.join(' '))
+        return { ...made.file, exportedAt: '' } satisfies SettingsFile
+      }
+      const file = await fileOf()
+      try {
+        const { layerId, keyPosition, replacement } = pickKey()
+        await session.studio.setLayerBinding({ layerId, keyPosition, binding: replacement })
+        const count = (await idsOf()).length
+        if (count >= 3) await session.studio.moveLayer(count - 1, 1, count)
+        await session.studio.removeLayer(count >= 3 ? 1 : count - 1)
+        const settings = session.subsystem(DAX_SETTINGS_IDENTIFIER) ? settingsApi() : null
+        if (settings && session.subsystemIndex(DAX_POINTER_IDENTIFIER) !== null) {
+          const speed = await pointerSpeed()
+          await settings.write(DAX_POINTER_IDENTIFIER, speed.key, 0, encodeInt32(decodeInt32(speed.value) === speed.max ? speed.min : speed.max))
+        }
+        if (session.subsystem(DAX_MACRO_IDENTIFIER)) await macroApi(session).createMacro('import contract')
+        if (session.subsystem(RUNTIME_COMBO_IDENTIFIER)) {
+          const { settings: globals } = await comboApi(session).listSlots()
+          await comboApi(session).setTimeoutMs(globals.timeoutMs === 1 ? 2 : 1)
+        }
+        expect(await fileOf()).not.toEqual(file)
+
+        const planned = planImport(file, { name: session.identity.name, behaviors: model.behaviors, held: await readHeldSettings(session) })
+        expect('problems' in planned ? planned.problems : []).toEqual([])
+        if (!('plan' in planned)) return
+        const result = await applyImport(session, planned.plan, await readHeldSettings(session))
+        expect(result.keptNames).toEqual([])
+        expect(await fileOf()).toEqual(file)
+      } finally {
+        await session.studio.discardChanges()
+        expect(await discardFeatures()).toEqual([])
+      }
+      expect(await fileOf()).toEqual(file)
     })
 
     it('applies gesture edits at once and puts the defaults back on discard', async ({ skip }) => {

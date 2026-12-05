@@ -69,7 +69,7 @@ export function settingsOwnersOf(seed: KeyboardSeed): FakeSettingsOwner[] {
 export function encoderSettings({ sensors, layerCount, seed, playable }: { sensors: string[]; layerCount: number; seed?: EncoderModel[]; playable?: (behaviorId: number) => boolean }): FakeSettingsOwner {
   const turnOf = (slot: number) => {
     const place = Math.floor(slot / 2)
-    const layer = seed?.find((encoder) => encoder.sensor.index === Math.floor(place / layerCount))?.layers.find((entry) => entry.layer === place % layerCount)
+    const layer = seed?.find((encoder) => encoder.sensor.index === place % sensors.length)?.layers.find((entry) => entry.layer === Math.floor(place / sensors.length))
     return slot % 2 === 0 ? layer?.cwBinding : layer?.ccwBinding
   }
   return {
