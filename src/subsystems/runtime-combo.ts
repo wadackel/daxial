@@ -119,7 +119,7 @@ export class RuntimeComboApi {
     const { combos } = await this.call({ case: 'listCombos', value: {} }, 'listCombos')
     const slots: (Combo | null)[] = Array.from({ length: settings.maxCombo }, () => null)
     for (const each of combos) {
-      if (each.index < slots.length) slots[each.index] = each
+      if (each.index < slots.length) slots[each.index] = { ...each, name: cleanName(each.name) }
     }
     return { settings, slots }
   }

@@ -21,11 +21,11 @@ import { useUntilSettled } from './until-settled'
 import { BindingEditor } from './BindingEditor'
 import { describeContext, type Jump, type LayerLabel, layerLabels } from './context'
 import { ClockIcon, GripIcon, HelpIcon, KeysIcon, MacroIcon, PressIcon, ReleaseIcon, StepsIcon, TapIcon, TypeIcon } from './icons'
-import { Body, EmptyNote, Inspector, Main, NameForm, NumberField, Rail, RailGroup, RailItem, type Removed, ResetButton, Section, Segmented, TextField, UndoToast } from './kit'
+import { Body, EmptyNote, Inspector, Main, NameForm, NumberField, Rail, RailGroup, RailItem, type Removed, ResetButton, Section, Segmented, TextField, NameField, UndoToast } from './kit'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
 import { dropIndex, movedIndex } from './reorder'
 import { walkItems } from './walk'
-import { cleanName, tooLongFor } from './text'
+import { tooLongFor } from './text'
 import { loadOtherBindings, slotUses } from './slot-users'
 import { useDeviceData } from './use-device-data'
 
@@ -198,7 +198,7 @@ function NewMacro(props: { maxBytes: number; taken: string[]; full: boolean; bus
       label="New macro"
       submit="Create"
       hint="Applies at once. Save keeps it after a restart."
-      check={(typed) => (props.taken.includes(cleanName(typed)) ? TAKEN : tooLongFor(props.maxBytes)(typed))}
+      check={(name) => (props.taken.includes(name) ? TAKEN : tooLongFor(props.maxBytes)(name))}
       busy={props.busy}
       autoFocus={!props.startOpen}
       onCancel={() => {
@@ -413,7 +413,7 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
           <NewMacro
             key={list.macros.length === 0 ? 'first' : 'more'}
             maxBytes={nameBytes}
-            taken={list.macros.map((each) => cleanName(each.name))}
+            taken={list.macros.map((each) => each.name)}
             full={list.macros.length >= settings.maxEntries}
             busy={busy}
             startOpen={list.macros.length === 0}
@@ -476,24 +476,20 @@ export function MacrosTab({ keyboard, store, busy, revision, jump }: Props) {
           >
 
             <div className="max-w-[680px]">
-              <TextField
+              <NameField
                 key={macro.slot}
                 label="Name"
                 value={macro.summary.name}
                 disabled={busy}
                 hint="Applies at once. Save keeps it after a restart. Whatever plays the macro keeps playing it."
-                check={(typed) =>
-                  cleanName(typed) === ''
+                check={(name) =>
+                  name === ''
                     ? 'A macro needs a name.'
-                    : list.macros.some((each) => each.slot !== macro.slot && cleanName(each.name) === cleanName(typed))
+                    : list.macros.some((each) => each.slot !== macro.slot && each.name === name)
                       ? TAKEN
-                      : tooLongFor(nameBytes)(typed)
+                      : tooLongFor(nameBytes)(name)
                 }
-                onCommit={(typed) => {
-                  // The check lets a name that cleans to this one through; the keyboard would refuse it as taken.
-                  if (cleanName(typed) === macro.summary.name) return
-                  edit((macros) => macros.renameMacro(macro.slot, cleanName(typed)))
-                }}
+                onCommit={(name) => edit((macros) => macros.renameMacro(macro.slot, name))}
               />
             </div>
 

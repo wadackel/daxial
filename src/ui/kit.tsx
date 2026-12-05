@@ -18,7 +18,7 @@ import { FOCUSABLE, focusIn, REVEAL, takesText } from './drawer-focus'
 import { FieldEpoch } from './field-epoch'
 import { CloseIcon, InspectorPanelIcon, ListPanelIcon, ResetIcon } from './icons'
 import type { LayerLabel } from './context'
-import { cleanName } from './text'
+import { cleanName } from '../rpc/clean-name'
 
 /**
  * A shortcut shown next to the thing it triggers. On a control it is a visual hint and stays out
@@ -312,8 +312,28 @@ export function TextField({ label, value, placeholder, disabled, hint, check, au
 }
 
 /**
- * A name typed for something to be made or copied, with its button. The name is sent as `cleanName`
- * writes it, and a name `check` refuses keeps the button off and says why, which Save sees too.
+ * The field for a name: a `TextField` whose `check` and `onCommit` get the name as `cleanName`
+ * writes it, never as typed. Names read from the keyboard come in that form too, so a check compares
+ * them with ===. A name that cleans to `value` changes nothing and is taken as Escape would be.
+ */
+export function NameField({ check, onCommit, ...props }: TextFieldProps) {
+  return (
+    <TextField
+      {...props}
+      check={check && ((typed) => check(cleanName(typed)))}
+      onCommit={(typed) => {
+        const name = cleanName(typed)
+        if (name === props.value) props.onCancel?.()
+        else onCommit(name)
+      }}
+    />
+  )
+}
+
+/**
+ * A name typed for something to be made or copied, with its button. `check` and `onSubmit` get the
+ * name as `cleanName` writes it, as in `NameField`, and a name `check` refuses keeps the button off
+ * and says why, which Save sees too.
  * After a submit that went through, the field shows `initial` again.
  */
 export function NameForm(props: {
@@ -322,8 +342,8 @@ export function NameForm(props: {
   submit: string
   /** Shown under the field while the name is acceptable. */
   hint: string
-  /** Why the typed name cannot be sent, or null when it can. */
-  check: (typed: string) => string | null
+  /** Why the name cannot be sent, or null when it can. */
+  check: (name: string) => string | null
   busy: boolean
   autoFocus?: boolean
   /** Escape was pressed; the field shows `initial` again. */
@@ -333,15 +353,16 @@ export function NameForm(props: {
   const id = useId()
   const initial = props.initial ?? ''
   const [name, setName] = useState(initial)
-  const problem = name === '' ? null : props.check(name)
-  const empty = cleanName(name) === ''
+  const cleaned = cleanName(name)
+  const problem = name === '' ? null : props.check(cleaned)
+  const empty = cleaned === ''
   return (
     <form
       className="field px-3 pt-2 pb-1"
       onSubmit={(event) => {
         event.preventDefault()
         if (empty || problem) return
-        void props.onSubmit(cleanName(name)).then((done) => done && setName(initial))
+        void props.onSubmit(cleaned).then((done) => done && setName(initial))
       }}
     >
       <label htmlFor={id} className="label">

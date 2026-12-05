@@ -18,9 +18,9 @@ import { describeContext, type Jump, keyLegends, layerLabels } from './context'
 import { neighborKey } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { ArrowIcon, ClockIcon } from './icons'
-import { Body, Inspector, LayerPicker, Main, NumberField, Rail, RailGroup, RailItem, ResetButton, Section, SelectField, Switch, TextField } from './kit'
+import { Body, Inspector, LayerPicker, Main, NumberField, Rail, RailGroup, RailItem, ResetButton, Section, SelectField, Switch, NameField } from './kit'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
-import { cleanName, fitBytes, tooLongFor } from './text'
+import { fitBytes, tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -263,7 +263,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
                 }
                 trailing={each.enabled ? undefined : <span className="meta">Off</span>}
               >
-                {cleanName(each.name) || 'Unnamed'}
+                {each.name || 'Unnamed'}
               </RailItem>
             ),
           )}
@@ -329,7 +329,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
       ) : (
         <>
           <Main
-            title={empty ? 'New combo' : cleanName(combo?.name ?? '') || 'Unnamed'}
+            title={empty ? 'New combo' : combo?.name || 'Unnamed'}
             help={
               empty
                 ? `Pick ${COMBO_LIMITS.minKeyPositions} to ${COMBO_LIMITS.maxKeyPositions} keys, choose what they do together, then add the combo.`
@@ -452,24 +452,24 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
             }
           >
             {empty ? (
-              <TextField
+              <NameField
                 label="Name"
                 value={drafted.name}
                 placeholder="Unnamed"
                 disabled={busy}
                 check={tooLongFor(COMBO_LIMITS.nameBytes)}
-                onCommit={(name) => setDraft({ ...drafted, name: cleanName(name) })}
+                onCommit={(name) => setDraft({ ...drafted, name })}
               />
             ) : (
               <div className="two">
-                <TextField
+                <NameField
                   key={slot}
                   label="Name"
                   value={combo?.name ?? ''}
                   placeholder="Unnamed"
                   disabled={busy}
                   check={tooLongFor(COMBO_LIMITS.nameBytes)}
-                  onCommit={(name) => void write((combos) => combos.setComboName(slot, cleanName(name)))}
+                  onCommit={(name) => void write((combos) => combos.setComboName(slot, name))}
                 />
                 <div className="field">
                   {/* Takes the room of a label, so the switch lines up with the name field. */}
@@ -485,7 +485,7 @@ export function CombosTab({ keyboard, store, busy, revision, jump }: Props) {
 
             {twin && (
               <p className="note" role="status">
-                {cleanName(twin.name) || 'Another combo'} uses the same keys. On a layer both work on, only one of them can run.
+                {twin.name || 'Another combo'} uses the same keys. On a layer both work on, only one of them can run.
               </p>
             )}
 

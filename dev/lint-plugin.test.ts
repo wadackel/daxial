@@ -74,6 +74,14 @@ describe('daxial lint rules', () => {
     expect(lint({ 'src/ui/Main.test.tsx': 'export const M = () => <main />\n' })).toEqual([])
   })
 
+  it('refuses a name typed into a plain text field, as the checks that passed a look-alike name the keyboard then refused', { timeout: SLOW }, () => {
+    const field = (label: string) => `export const F = () => <TextField label=${label} value="" disabled={false} onCommit={() => {}} />\n`
+    expect(lint({ 'src/ui/MacrosTab.tsx': field('"Name"') })).toEqual(['name-field-for-names'])
+    expect(lint({ 'src/ui/KeymapTab.tsx': field('{"Layer name"}') })).toEqual(['name-field-for-names'])
+    expect(lint({ 'src/ui/MacrosTab.tsx': field('"Text to type"') })).toEqual([])
+    expect(lint({ 'src/ui/MacrosTab.tsx': field('"Renamed at"') })).toEqual([])
+  })
+
   it('refuses a Reset of its own, as the screens that left a refused value in their fields', { timeout: SLOW }, () => {
     expect(lint({ 'src/ui/SensorSettings.tsx': 'export const S = () => <button type="button">\n  Reset\n</button>\n' })).toEqual(['reset-is-reset-button'])
     expect(lint({ 'src/ui/kit.tsx': 'export function ResetButton() {\n  return <button type="button">Reset</button>\n}\n' })).toEqual([])

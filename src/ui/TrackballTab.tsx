@@ -29,12 +29,12 @@ import { useUntilSettled } from './until-settled'
 import { type Jump, type LayerLabel, layerLabels } from './context'
 import { reveal } from './drawer-focus'
 import { TrackballIcon } from './icons'
-import { Body, EmptyNote, Inspector, LayerPicker, Main, NameForm, NumberField, Rail, RailGroup, RailItem, ResetButton, Section, Segmented, SelectField, Switch, TextField } from './kit'
+import { Body, EmptyNote, Inspector, LayerPicker, Main, NameForm, NumberField, Rail, RailGroup, RailItem, ResetButton, Section, Segmented, SelectField, Switch, NameField } from './kit'
 import { type FastBeforeOff, SpeedFields, SpeedGraph } from './ModeSpeed'
 import { baseOf, keepOthers, plan, rangeText, readsOff, type Sensor, type SpeedTarget, type SpeedValues, type SpeedWrite } from './pointer-speed'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
 import { loadOtherBindings, slotUses } from './slot-users'
-import { cleanName, tooLongFor } from './text'
+import { tooLongFor } from './text'
 import { sentAs } from './trackball-preview'
 import { useDeviceData } from './use-device-data'
 
@@ -127,13 +127,9 @@ function editSection(title: string) {
   section.scrollIntoView?.({ block: 'nearest' })
 }
 
-/**
- * Why a typed name cannot be given to the mode in `slot` (null for a new one), checked as `cleanName`
- * writes it. The other names are cleaned too, so one written before names were cleaned still counts.
- */
-function modeNameProblem(typed: string, slot: number | null, { modes, reserved }: PointerModes) {
-  const cleaned = <T extends { name: string }>(each: T) => ({ ...each, name: cleanName(each.name) })
-  return tooLongFor(MODE_NAME_BYTES)(typed) ?? nameProblem(cleanName(typed), slot, { modes: modes.map(cleaned), reserved: reserved.map(cleaned) })
+/** Why a name cannot be given to the mode in `slot` (null for a new one). */
+function modeNameProblem(name: string, slot: number | null, modes: PointerModes) {
+  return tooLongFor(MODE_NAME_BYTES)(name) ?? nameProblem(name, slot, modes)
 }
 
 /** A mode needs its name first, so the row opens a field, as New macro does. */
@@ -160,7 +156,7 @@ function NewMode(props: { modes: PointerModes; full: boolean; busy: boolean; onC
       label="New mode"
       submit="Create"
       hint="It starts off unless something calls it, at the speed of the modes that are always on, so making it changes nothing yet."
-      check={(typed) => modeNameProblem(typed, null, props.modes)}
+      check={(name) => modeNameProblem(name, null, props.modes)}
       busy={props.busy}
       onCancel={() => {
         closed.current = true
@@ -508,17 +504,14 @@ export function TrackballTab({ keyboard, store, busy, revision, jump, fastBefore
             </div>
           </Main>
           <Inspector label={mode.name} title={mode.name} subtitle="Speed, acceleration, direction and when it is on" selection={mode.slot} footer={<span>{APPLIES}</span>}>
-            <TextField
+            <NameField
               key={mode.slot}
               label="Name"
               value={mode.name}
               disabled={busy}
               hint="Whatever calls the mode keeps calling it."
-              check={(typed) => modeNameProblem(typed, mode.slot, data)}
-              onCommit={(typed) => {
-                const name = cleanName(typed)
-                if (name !== mode.name) void run((settings) => nameMode(settings, mode.slot, name))
-              }}
+              check={(name) => modeNameProblem(name, mode.slot, data)}
+              onCommit={(name) => void run((settings) => nameMode(settings, mode.slot, name))}
             />
 
             {sensor && (

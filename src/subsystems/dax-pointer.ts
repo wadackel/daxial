@@ -136,7 +136,8 @@ const MOUSE_LAYER_SETTINGS = Object.keys(MOUSE_LAYER_KEYS) as MouseLayerSetting[
 
 const isMouseLayerKey = (key: string) => (Object.values(MOUSE_LAYER_KEYS) as string[]).includes(key)
 
-const decodeName = (bytes: Uint8Array | undefined) => (bytes ? new TextDecoder().decode(bytes) : '')
+/** A mode name as `nameMode` would write it, so the app compares only names in one form. */
+const decodeName = (bytes: Uint8Array | undefined) => (bytes ? cleanName(new TextDecoder().decode(bytes)) : '')
 
 /** The keyboard's firmware lacks a setting this version of the app expects: it is older or newer than the app. */
 export class MissingSettingError extends Error {}
@@ -210,7 +211,8 @@ export async function listPointerModes(api: DaxSettingsApi): Promise<PointerMode
   const modes: Mode[] = []
   const free: number[] = []
   for (const { slot, value } of named) {
-    if (decodeName(value) === '') free.push(slot)
+    // Free is the firmware's word: a name of no bytes. One of characters nothing draws still holds a mode.
+    if (value.length === 0) free.push(slot)
     // The mouse layer's settings sit in slot 0 too, but belong to no mode.
     else modes.push(modeOf(slot, listed.filter((setting) => setting.slot === slot && !isMouseLayerKey(setting.key))))
   }

@@ -9,7 +9,8 @@ const NOTHING_VISIBLE = /^[\s\p{Default_Ignorable_Code_Point}]*$/u
 /**
  * A name as it is written to the keyboard: in NFC, so that two names that look the same are the same,
  * without zero-width or control characters and the spaces around them, and empty when nothing visible is left.
- * Every request that writes a name passes it through this; a field checks this, never what was typed.
+ * A name read from the keyboard comes in this form, every request that writes one passes it through this,
+ * and `NameField` and `NameForm` hand their checks this, never what was typed.
  */
 export const cleanName = (text: string) => {
   // Removed before NFC, or a zero-width character between a letter and its accent keeps them apart.
