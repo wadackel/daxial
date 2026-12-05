@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { fc, it } from '@fast-check/vitest'
+import { describe, expect } from 'vitest'
 import type { SubsystemChannel } from './channel'
 import { DaxMacroApi, MacroErrorCode, macroErrorCode, MacroSource, type MacroStepInit, packKeyTaps, unpackKeyTaps } from './dax-macro'
 import { createFakeDaxMacro, type FakeMacroDefault } from './dax-macro-fake'
@@ -24,10 +25,21 @@ const codeOf = (request: Promise<unknown>) => request.then(() => null, macroErro
 
 const greeting: FakeMacroDefault = { slot: 2, name: 'greeting', steps: [keys('hi')] }
 
+/** Every character a US keyboard types with one key, shifted or not. */
+const PRINTABLE = Array.from({ length: 95 }, (_, index) => String.fromCharCode(0x20 + index))
+
 describe('packed key taps', () => {
+  it.prop([fc.string({ unit: fc.constantFrom(...PRINTABLE), maxLength: 64 })])('packs every printable ASCII text that fits one step, and unpacks it back', (text) => {
+    expect(unpackKeyTaps(packKeyTaps(text)!)).toBe(text)
+  })
+
+  it.prop([fc.uint8Array({ maxLength: 64 })])('packs back the taps of every sequence it unpacks', (packed) => {
+    const text = unpackKeyTaps(packed)
+    if (text !== null) expect(packKeyTaps(text)).toEqual(packed)
+  })
+
   it('packs a character as its HID usage, with bit 7 for shift', () => {
     expect([...packKeyTaps('aZ1! /?')!]).toEqual([0x04, 0x9d, 0x1e, 0x9e, 0x2c, 0x38, 0xb8])
-    expect(unpackKeyTaps(packKeyTaps('Hello, world_42 {~}')!)).toBe('Hello, world_42 {~}')
   })
 
   it('has no packing for a character outside the US key range or a text longer than one step', () => {

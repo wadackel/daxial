@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { fc, it } from '@fast-check/vitest'
+import { describe, expect } from 'vitest'
 import { layerLabelsOf, nodeLabel, sensorLabel } from './names'
 
 describe('nodeLabel', () => {
@@ -35,7 +36,14 @@ describe('layerLabelsOf', () => {
     expect(labels(['Dup', 'Dup', 'Dup (1)'])).toEqual(['Dup (0)', 'Dup (1)', 'Dup (1) (2)'])
   })
 
-  it('keeps the layer ids in keymap order', () => {
-    expect(layerLabelsOf([{ id: 7, name: 'Dup' }, { id: 3, name: 'Dup' }]).map((layer) => layer.id)).toEqual([7, 3])
-  })
+  it.prop([fc.array(fc.oneof(fc.constantFrom('', 'Dup', 'Dup (1)', 'Dup (1) (2)', 'Layer 0', 'Layer 1', 'Layer 0 (1)', 'Nav'), fc.string({ maxLength: 4 })), { maxLength: 12 })])(
+    'gives every layer a label no other layer has, starting with its name, its ids in keymap order',
+    (names) => {
+      const layers = names.map((name, index) => ({ id: 100 - index, name }))
+      const labelled = layerLabelsOf(layers)
+      expect(labelled.map((layer) => layer.id)).toEqual(layers.map((layer) => layer.id))
+      expect(new Set(labelled.map((layer) => layer.label)).size).toBe(layers.length)
+      labelled.forEach(({ label }, index) => expect(label.startsWith(names[index] || `Layer ${index}`)).toBe(true))
+    },
+  )
 })

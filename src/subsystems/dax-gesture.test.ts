@@ -1,10 +1,11 @@
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
-import { describe, expect, it } from 'vitest'
+import { fc, it } from '@fast-check/vitest'
+import { describe, expect } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import type { SubsystemChannel } from './channel'
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import * as wire from '../gen/dax/settings/settings_pb.js'
-import { DAX_GESTURE_IDENTIFIER, DaxGestureApi, decodeGesture, encodeGesture, type Gesture, type GestureEvent, isValidPattern } from './dax-gesture'
+import { DAX_GESTURE_IDENTIFIER, DaxGestureApi, decodeGesture, encodeGesture, GESTURE_DIRECTIONS, type Gesture, type GestureEvent, isValidPattern, MAX_STROKES } from './dax-gesture'
 import { createFakeDaxGesture } from './dax-gesture-fake'
 import { DaxSettingsApi } from './dax-settings'
 import { createFakeDaxSettings } from './dax-settings-fake'
@@ -55,8 +56,14 @@ describe('gesture slot encoding', () => {
     expect([...encodeGesture(sample)]).toEqual([2, 0x42, 0x01, 0, 0, 7, 0, 0x2c, 0x00, 0x07, 0x80, 3, 0, 0, 0])
   })
 
-  it('round-trips a gesture, including a parameter with the top bit set', () => {
-    expect(decodeGesture(encodeGesture(sample))).toEqual(sample)
+  it.prop([
+    fc.record({
+      profile: fc.nat(0xff),
+      pattern: fc.array(fc.constantFrom(...GESTURE_DIRECTIONS), { minLength: 1, maxLength: MAX_STROKES }).filter(isValidPattern),
+      binding: fc.record({ behaviorId: fc.nat(0xffff), param1: fc.nat(0xffffffff), param2: fc.nat(0xffffffff) }),
+    }),
+  ])('reads back every gesture a slot can hold', (gesture) => {
+    expect(decodeGesture(encodeGesture(gesture))).toEqual(gesture)
   })
 
   it('reads a free or removed slot and a malformed value as no gesture', () => {

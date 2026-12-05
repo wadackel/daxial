@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { fc, it } from '@fast-check/vitest'
+import { describe, expect } from 'vitest'
 import { cleanName, tooLongFor } from './text'
 
 describe('cleanName', () => {
@@ -35,6 +36,23 @@ describe('cleanName', () => {
     const heart = '❤️'
     expect(cleanName(family)).toBe(family)
     expect(cleanName(` ${heart} `)).toBe(heart)
+  })
+})
+
+/** Characters that show nothing, join, combine or look like a space, among plain letters. */
+const TRICKY = [' ', '\t', '\n', '\u0000', '\u0085', '\u00A0', '\u00AD', '\u115F', '\u3164', '\u200B', '\u200C', '\u200D', '\u2060', '\u3000', '\uFE0F', '\uFEFF', '\u0301', '\u0308', 'e', 'a', 'A', '\u1100', '\u1161', '\u{1F468}']
+const typed = fc.oneof(fc.string({ unit: fc.constantFrom(...TRICKY), maxLength: 10 }), fc.string({ unit: 'grapheme', maxLength: 10 }))
+
+describe('cleanName, on any text', () => {
+  it.prop([typed])('changes nothing when run again', (text) => {
+    expect(cleanName(cleanName(text))).toBe(cleanName(text))
+  })
+
+  it.prop([typed])('gives NFC with no control or zero-width character, and nothing loose at its ends', (text) => {
+    const name = cleanName(text)
+    expect(name.normalize('NFC')).toBe(name)
+    expect(name).not.toMatch(/[\p{Cc}\u200B\u2060\uFEFF]/u)
+    expect(name).not.toMatch(/^[\s\u200C\u200D]|[\s\u200C\u200D]$/u)
   })
 })
 

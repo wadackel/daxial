@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { fc, it } from '@fast-check/vitest'
+import { describe, expect } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
 import { KEYCODES, withModifiers } from '../keys/keycodes'
@@ -127,8 +128,12 @@ describe('two-axis parameters', () => {
     expect(decodeTwoAxis(4287102976)).toEqual({ x: -120, y: 0 })
   })
 
-  it('encodes back to the same unsigned parameter', () => {
-    for (const param of [120, 65416, 7864320, 4287102976]) expect(encodeTwoAxis(decodeTwoAxis(param))).toBe(param)
+  it.prop([fc.nat(0xffffffff)])('encodes back to the same unsigned parameter', (param) => {
+    expect(encodeTwoAxis(decodeTwoAxis(param))).toBe(param)
+  })
+
+  it.prop([fc.integer({ min: -0x8000, max: 0x7fff }), fc.integer({ min: -0x8000, max: 0x7fff })])('decodes back every pair of signed 16-bit amounts', (x, y) => {
+    expect(decodeTwoAxis(encodeTwoAxis({ x, y }))).toEqual({ x, y })
   })
 })
 
