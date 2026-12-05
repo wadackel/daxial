@@ -119,6 +119,29 @@ describe('importing settings', () => {
     expect(after.settings!.find(({ owner }) => owner === 'dax_pointer')!.settings.find((setting) => setting.key === 'name' && setting.slot === 0)!.value).toBe('Mode café')
   })
 
+  it('takes a layer name with nothing visible in it as no name, which keeps the name the layer has', async () => {
+    const { store, keyboard, exported } = await connected(daxs)
+    const file = await exported()
+    const named = file.layers.findIndex((layer) => layer.name !== '')
+    const changed: SettingsFile = { ...file, layers: file.layers.map((layer, index) => (index === named ? { ...layer, name: '​' } : layer)) }
+    expect(await store.checkImport(changed)).toEqual({ problems: [], unsaved: false })
+    expect(await store.importSettings(changed)).toEqual({ keptNames: [file.layers[named].name] })
+    expect(store.getState().error).toBeNull()
+    expect(keyboard().keymap.layers[named].name).toBe(file.layers[named].name)
+  })
+
+  it('refuses a macro name that is another macro name once cleaned, before writing anything', async () => {
+    const { store, keyboard, exported } = await connected(daxs)
+    const file = await exported()
+    const [first] = file.macros!.macros
+    const free = Math.max(...file.macros!.macros.map((macro) => macro.slot)) + 1
+    const changed: SettingsFile = { ...file, macros: { ...file.macros!, macros: [...file.macros!.macros, { slot: free, name: `${first.name} `, source: 'runtime', steps: [] }] } }
+    expect(await store.checkImport(changed)).toEqual({ problems: [`The file's macro ${first.name} has no name of its own.`], unsaved: false })
+    const before = keyboard().keymap
+    expect(await store.importSettings(changed)).toEqual({ problems: [`The file's macro ${first.name} has no name of its own.`] })
+    expect(keyboard().keymap).toBe(before)
+  })
+
   it('says the keyboard holds no unsaved changes when it holds none', async () => {
     const { store, exported } = await connected()
     expect(await store.checkImport(await exported())).toEqual({ problems: [], unsaved: false })
