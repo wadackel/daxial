@@ -1,12 +1,7 @@
 const byteLength = (text: string) => new TextEncoder().encode(text).length
 
-import { cleanName } from '../rpc/clean-name'
-
-export { cleanName }
-
-/** A `TextField` check for a name the firmware stores in a fixed number of bytes. */
-export const tooLongFor = (maxBytes: number) => (text: string) => {
-  const name = cleanName(text)
+/** A `NameField` or `NameForm` check for a name the firmware stores in a fixed number of bytes. */
+export const tooLongFor = (maxBytes: number) => (name: string) => {
   if (byteLength(name) <= maxBytes) return null
   // Plain letters take one place each; the limit only needs explaining when they are not all plain.
   return byteLength(name) === name.length

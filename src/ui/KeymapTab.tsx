@@ -10,11 +10,11 @@ import { reveal } from './drawer-focus'
 import { neighborKey, placeBlock } from './key-geometry'
 import { KeyboardView } from './KeyboardView'
 import { KeymapIcon } from './icons'
-import { Body, EmptyNote, Inspector, Kbd, Main, Section, Segmented, SelectField, TextField } from './kit'
+import { Body, EmptyNote, Inspector, Kbd, Main, Section, Segmented, SelectField, NameField } from './kit'
 import { LayerRail } from './LayerRail'
 import { layerUses, loadLayerUsers, type UsePlace } from './layer-uses'
 import { rowAfterDelete, useFocusRailRow } from './rail-focus'
-import { cleanName, tooLongFor } from './text'
+import { tooLongFor } from './text'
 import { useDeviceData } from './use-device-data'
 
 interface Props {
@@ -561,7 +561,7 @@ function KeymapScreen(props: Props & { layer: Layer }) {
         help="Click a key and press the one you want, or drag across several to change them together."
         editor={
           renaming && (
-            <TextField
+            <NameField
               key={layer.id}
               label="Layer name"
               value={layer.name}
@@ -571,8 +571,7 @@ function KeymapScreen(props: Props & { layer: Layer }) {
               hint={`${layer.name === '' ? `Shown as ${layerLabel} until named. ` : ''}Enter to apply. A name cannot be cleared once set.`}
               check={tooLongFor(keyboard.keymap.maxLayerNameLength - 1)}
               onCancel={endRenaming}
-              onCommit={(typed) => {
-                const name = cleanName(typed)
+              onCommit={(name) => {
                 if (name !== '') void store.setLayerName(layer.id, name)
                 endRenaming()
               }}

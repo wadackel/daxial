@@ -28,7 +28,6 @@ import { ExportDialog } from './ExportDialog'
 import { SettingsExportDialog } from './SettingsExportDialog'
 import { SettingsImportDialog } from './SettingsImportDialog'
 import { ShortcutsDialog } from './ShortcutsDialog'
-import { cleanName } from './text'
 import { MOUSE_LAYER_JUMP, TrackballTab } from './TrackballTab'
 import { useUntilSettled } from './until-settled'
 
@@ -268,7 +267,7 @@ export function Workspace({ keyboard, store, busy, error, pendingFeatures, recon
     // An unnamed combo is called what its row in the rail calls it, with its keys to tell it apart.
     ...(tabs.includes('Combos') ? namedCombos : []).flatMap((combo, slot) =>
       combo && !isEmptyCombo(combo)
-        ? [{ id: `combo-${slot}`, group: 'Go to', label: cleanName(combo.name) || 'Unnamed', detail: `Combo · ${comboKeys(combo.keyPositions)}`, run: () => show('Combos', slot) }]
+        ? [{ id: `combo-${slot}`, group: 'Go to', label: combo.name || 'Unnamed', detail: `Combo · ${comboKeys(combo.keyPositions)}`, run: () => show('Combos', slot) }]
         : [],
     ),
     ...((tabs.includes('Trackball') && keyboard.modes) || []).map((mode) => ({ id: `mode-${mode.slot}`, group: 'Go to', label: mode.name, detail: 'Pointer mode', run: () => show('Trackball', mode.slot) })),

@@ -106,6 +106,28 @@ const mainFromKit = {
   },
 }
 
+/** A field labelled as a name, in the words the screens use: "Name", "Layer name". */
+const NAMES_A_NAME = /\bname\b/i
+
+const nameFieldForNames = {
+  create: (context: RuleContext) => ({
+    JSXOpeningElement(node: AstNode) {
+      const name = child(node, 'name')
+      if (name?.type !== 'JSXIdentifier' || name.name !== 'TextField') return
+      const label = attribute(node, 'label')
+      const written = label && child(label, 'value')
+      const value = written?.type === 'JSXExpressionContainer' ? child(written, 'expression') : written
+      if (value?.type !== 'Literal' || typeof value.value !== 'string' || !NAMES_A_NAME.test(value.value)) return
+      context.report({
+        node,
+        message:
+          'A name is typed into NameField from src/ui/kit.tsx: its check and onCommit get the name as cleanName writes it, as names read from the keyboard come, ' +
+          'so a check compares them with ===. A TextField hands them what was typed, and a look-alike name passes the check and is refused when it is written.',
+      })
+    },
+  }),
+}
+
 const resetIsResetButton = {
   create: (context: RuleContext) => ({
     JSXText(node: AstNode) {
@@ -295,6 +317,7 @@ export default {
     'input-type-kept-as-typed': inputTypeKeptAsTyped,
     'field-from-kit': fieldFromKit,
     'main-from-kit': mainFromKit,
+    'name-field-for-names': nameFieldForNames,
     'reset-is-reset-button': resetIsResetButton,
     'save-and-discard-through-workspace': saveAndDiscardThroughWorkspace,
     'behavior-switched-by-switch-binding': behaviorSwitchedBySwitchBinding,

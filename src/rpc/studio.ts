@@ -65,8 +65,10 @@ export class StudioApi {
     return pick(await this.behaviors({ case: 'getBehaviorDetails', value: request }), 'getBehaviorDetails')
   }
 
+  /** Each layer name comes as `setLayerName` would write it, so the app compares only names in one form. */
   async getKeymap(): Promise<keymap.Keymap> {
-    return pick(await this.keymap({ case: 'getKeymap', value: true }), 'getKeymap')
+    const read = pick(await this.keymap({ case: 'getKeymap', value: true }), 'getKeymap')
+    return { ...read, layers: read.layers.map((layer) => ({ ...layer, name: cleanName(layer.name) })) }
   }
 
   async getPhysicalLayouts(): Promise<keymap.PhysicalLayouts> {

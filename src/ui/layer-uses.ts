@@ -10,7 +10,6 @@ import type { GestureDirection } from '../subsystems/dax-gesture'
 import type { PointerModes } from '../subsystems/dax-pointer'
 import { comboConfigOf, isEmptyCombo } from '../subsystems/runtime-combo'
 import { loadOtherBindings, type OtherBindings } from './slot-users'
-import { cleanName } from './text'
 
 /**
  * What uses a layer: what switches to it, and the settings limited to it. A layer is deleted only
@@ -93,7 +92,7 @@ export function layerUses(params: { keyboard: ConnectedKeyboard; context: Descri
   users.combos?.slots.forEach((combo, slot) => {
     if (!combo || isEmptyCombo(combo)) return
     const config = comboConfigOf(combo)
-    const name = `the combo ${cleanName(combo.name) || `in slot ${slot}`}`
+    const name = `the combo ${combo.name || `in slot ${slot}`}`
     if (switches(config.binding)) uses.push({ text: `${name}, which switches to it`, place: { screen: 'Combos', slot } })
     else if (hasBit(config.layerMask, layerId)) uses.push({ text: `${name}, which works only on chosen layers`, place: { screen: 'Combos', slot } })
   })

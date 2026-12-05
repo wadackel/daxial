@@ -1,6 +1,7 @@
 import { fc, it } from '@fast-check/vitest'
 import { describe, expect } from 'vitest'
-import { cleanName, tooLongFor } from './text'
+import { cleanName } from '../rpc/clean-name'
+import { tooLongFor } from './text'
 
 describe('cleanName', () => {
   it('leaves nothing of a name with nothing visible in it', () => {
@@ -59,10 +60,9 @@ describe('cleanName, on any text', () => {
 describe('tooLongFor', () => {
   const check = tooLongFor(8)
 
-  it('counts the name as it will be written', () => {
-    expect(check('​'.repeat(20))).toBeNull()
-    expect(check('é'.repeat(4))).toBeNull()
-    expect(check('é'.repeat(5))).not.toBeNull()
+  it('counts the bytes the name takes', () => {
+    expect(check('\u00E9'.repeat(4))).toBeNull()
+    expect(check('\u00E9'.repeat(5))).not.toBeNull()
   })
 
   it('explains the limit in characters when they are all plain', () => {

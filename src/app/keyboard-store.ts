@@ -4,7 +4,6 @@ import { DeviceSession } from '../device/session'
 import { BehaviorBindingSchema, type Keymap, KeymapSchema, type Layer } from '../gen/keymap_pb.js'
 import { layerLabelsOf } from '../keymap/names'
 import { type BindingEdit, type BindingValue, sameBinding } from '../keymap/params'
-import { cleanName } from '../rpc/clean-name'
 import { ClosedError } from '../rpc/client'
 import { ConnectCancelled, type Transport } from '../rpc/transport'
 import { type EncoderBinding, type EncoderTurn, resetEncoderBinding, writeEncoderBinding } from '../subsystems/dax-encoder'
@@ -583,8 +582,8 @@ export class KeyboardStore {
     for (const layer of (await session.studio.getKeymap()).layers) {
       const saved = this.savedLayerNames.get(layer.id) ?? ''
       if (layer.name === saved) continue
-      // A name of only spaces or marks that show nothing is cleaned to nothing, which no name can be set to.
-      if (cleanName(saved) === '') stuckIds.push(layer.id)
+      // A saved name of only spaces or marks that show nothing is read as no name, which no name can be set to.
+      if (saved === '') stuckIds.push(layer.id)
       else await session.studio.setLayerName(layer.id, saved, keyboard.keymap.maxLayerNameLength)
     }
     const restored = await session.studio.getKeymap()

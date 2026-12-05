@@ -141,13 +141,13 @@ export class DaxMacroApi {
 
   async listMacros(): Promise<MacroList> {
     const { macros, maxMacroBytes, maxNameLength, slotCount } = await this.call({ case: 'listMacros', value: {} }, 'listMacros')
-    return { macros, maxMacroBytes, maxNameLength, slotCount }
+    return { macros: macros.map((each) => ({ ...each, name: cleanName(each.name) })), maxMacroBytes, maxNameLength, slotCount }
   }
 
   async getMacro(slot: number): Promise<MacroDetail> {
     const { macro: detail } = await this.call({ case: 'getMacro', value: { slot } }, 'getMacro')
     if (!detail) throw fail('the keyboard sent no macro')
-    return detail
+    return { ...detail, name: cleanName(detail.name) }
   }
 
   async getGlobalSettings(): Promise<MacroGlobalSettings> {
