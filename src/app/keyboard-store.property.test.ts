@@ -50,9 +50,11 @@ async function perform(store: KeyboardStore, step: Command): Promise<void> {
     case 'rename':
       return layer && store.setLayerName(layer.id, step.name)
     case 'add':
-      return void (await store.addLayer(step.name))
+      await store.addLayer(step.name)
+      return
     case 'duplicate':
-      return layer && void (await store.duplicateLayer(layer.id, step.name))
+      if (layer) await store.duplicateLayer(layer.id, step.name)
+      return
     case 'move':
       return layer && store.moveLayer(layer.id, step.to % Math.max(1, layers.length))
     case 'remove':
