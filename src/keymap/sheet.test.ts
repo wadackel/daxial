@@ -1,7 +1,9 @@
-import { describe, expect, it } from 'vitest'
+import { create } from '@bufbuild/protobuf'
+import { fc, it } from '@fast-check/vitest'
+import { describe, expect } from 'vitest'
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
-import type { KeyPhysicalAttrs } from '../gen/keymap_pb.js'
+import { type KeyPhysicalAttrs, KeyPhysicalAttrsSchema } from '../gen/keymap_pb.js'
 import { layoutSheet, type SheetKey, type SheetLabel } from './sheet'
 
 const model = fromSnapshot(snapshot as DeviceSnapshot)
@@ -61,6 +63,39 @@ describe('the keymap as one sheet', () => {
       expect(each.x).toBeGreaterThanOrEqual(32)
       expect(each.x + each.w).toBeLessThanOrEqual(sheet.width - 32 + 0.001)
       expect(each.y + each.h).toBeLessThanOrEqual(sheet.height)
+    }
+  })
+
+  it.prop([
+    fc.array(
+      fc.record({
+        x: fc.integer({ min: -300, max: 1500 }),
+        y: fc.integer({ min: -300, max: 600 }),
+        width: fc.integer({ min: 50, max: 300 }),
+        height: fc.integer({ min: 50, max: 300 }),
+        r: fc.oneof(fc.constant(0), fc.integer({ min: -18000, max: 18000 })),
+        rx: fc.integer({ min: -300, max: 1500 }),
+        ry: fc.integer({ min: -300, max: 600 }),
+      }),
+      { minLength: 1, maxLength: 12 },
+    ),
+  ])('keeps every key of any layout inside the margins of the sheet, turned keys included', (layout) => {
+    const sheet = layoutSheet({ ...input, keys: layout.map((key) => create(KeyPhysicalAttrsSchema, key)) })
+    for (const key of keysOf(sheet)) {
+      const angle = ((key.rotation?.deg ?? 0) * Math.PI) / 180
+      const { ox, oy } = key.rotation ?? { ox: 0, oy: 0 }
+      const corners = [
+        [key.x, key.y],
+        [key.x + key.w, key.y],
+        [key.x, key.y + key.h],
+        [key.x + key.w, key.y + key.h],
+      ].map(([x, y]) => [ox + (x - ox) * Math.cos(angle) - (y - oy) * Math.sin(angle), oy + (x - ox) * Math.sin(angle) + (y - oy) * Math.cos(angle)])
+      for (const [x, y] of corners) {
+        expect(x).toBeGreaterThanOrEqual(32 - 0.001)
+        expect(x).toBeLessThanOrEqual(sheet.width - 32 + 0.001)
+        expect(y).toBeGreaterThanOrEqual(32 - 0.001)
+        expect(y).toBeLessThanOrEqual(sheet.height - 32 + 0.001)
+      }
     }
   })
 })

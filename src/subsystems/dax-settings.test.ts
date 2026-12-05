@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { fc, it } from '@fast-check/vitest'
+import { describe, expect } from 'vitest'
 import type { SubsystemChannel } from './channel'
 import {
   DaxSettingKind,
@@ -46,11 +47,20 @@ const codeOf = (request: Promise<unknown>) =>
 describe('dax settings values', () => {
   it('encodes INT32 little-endian and BOOL as one byte', () => {
     expect([...encodeInt32(-2)]).toEqual([0xfe, 0xff, 0xff, 0xff])
-    expect(decodeInt32(encodeInt32(4826))).toBe(4826)
     expect([...encodeBool(true)]).toEqual([1])
     expect(decodeBool(Uint8Array.of(0))).toBe(false)
     expect(decodeInt32(Uint8Array.of(1))).toBeNull()
     expect(decodeBool(new Uint8Array())).toBeNull()
+  })
+})
+
+describe('dax settings values, any of them', () => {
+  it.prop([fc.integer({ min: -0x80000000, max: 0x7fffffff })])('reads back every INT32 written', (value) => {
+    expect(decodeInt32(encodeInt32(value))).toBe(value)
+  })
+
+  it.prop([fc.boolean()])('reads back both BOOL values', (value) => {
+    expect(decodeBool(encodeBool(value))).toBe(value)
   })
 })
 

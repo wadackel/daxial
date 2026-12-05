@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest'
+import { fc, it } from '@fast-check/vitest'
+import { describe, expect } from 'vitest'
 import { findKeycode, KEYCODES, keycodeLabel, legendGlyph, splitModifiers, withModifiers } from './keycodes'
 
 const value = (name: string) => {
@@ -42,6 +43,10 @@ describe('keycodes', () => {
     const packed = withModifiers(value('A'), 0x80)
     expect(packed).toBe(0x80070004)
     expect(splitModifiers(packed)).toEqual({ mods: 0x80, usage: 0x070004 })
+  })
+
+  it.prop([fc.nat(0xffffff), fc.nat(0xff)])('splits back every usage and modifier byte', (usage, mods) => {
+    expect(splitModifiers(withModifiers(usage, mods))).toEqual({ mods, usage })
   })
 
   it('files keys under the category a picker would show them in', () => {

@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { fc, it } from '@fast-check/vitest'
+import { describe, expect } from 'vitest'
 import type { SubsystemChannel } from './channel'
-import { DAX_ENCODER_IDENTIFIER, type EncoderBinding, type EncoderModel, encoderSlot, loadEncoders, resetEncoderBinding, writeEncoderBinding } from './dax-encoder'
+import { DAX_ENCODER_IDENTIFIER, decodeEncoderBinding, type EncoderBinding, type EncoderModel, encodeEncoderBinding, encoderSlot, loadEncoders, resetEncoderBinding, writeEncoderBinding } from './dax-encoder'
 import { DaxSettingsApi, type DaxSettingsError, DaxSettingsErrorCode } from './dax-settings'
 import { createFakeDaxSettings } from './dax-settings-fake'
 import { encoderSettings } from './fakes'
@@ -23,6 +24,12 @@ function connect() {
   }
   return new DaxSettingsApi(channel)
 }
+
+describe('an encoder binding record', () => {
+  it.prop([fc.record({ behaviorId: fc.nat(0xffff), param1: fc.nat(0xffffffff), param2: fc.nat(0xffffffff), tapMs: fc.nat(0xffff) })])('reads back every binding a record can hold', (binding) => {
+    expect(decodeEncoderBinding(encodeEncoderBinding(binding))).toEqual(binding)
+  })
+})
 
 describe('the encoder bindings', () => {
   it('number a slot by sensor, layer id and direction', () => {
