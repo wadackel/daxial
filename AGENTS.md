@@ -28,6 +28,13 @@ Run all three; each sees something the others cannot.
      browser's own dialog. This is the only check that covers `src/transport/web-serial.ts`,
      including disconnect and reconnect.
 
+Properties (`it.prop` from `@fast-check/vitest`) run in `pnpm test`. A failing one prints its seed,
+and `DAXIAL_FC_SEED=<seed> pnpm test <file>` draws the same inputs again. CI takes the seed from the
+commit, so a re-run of one commit draws the same inputs and cannot pass by luck. A pull request
+whose properties fail is not merged until the counterexample is fixed, in that pull request or in a
+fix that lands first, even when the counterexample has nothing to do with the change; the
+counterexample then stays as an example test.
+
 A change under `.github/` also needs `jactionlint` (pinned in `mise.toml`), and a new or changed
 `uses:` needs `gh actions-lock` to update `actions.lock`.
 

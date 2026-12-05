@@ -9,5 +9,6 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   test: {
     exclude: [...configDefaults.exclude, 'test/device/**'],
+    setupFiles: ['test/fast-check-seed.ts'],
   },
 })

@@ -199,6 +199,7 @@ function planSettings(file: SettingsFile, held: HeldSettings, resolver: Resolver
       continue
     }
     const wanted = new Map(settings.map((setting) => [settingKey(setting.key, setting.slot), setting]))
+    const modes: ModeName[] = []
     for (const target of listed) {
       if (target.readOnly) continue
       const key = settingKey(target.key, target.slot)
@@ -220,6 +221,7 @@ function planSettings(file: SettingsFile, held: HeldSettings, resolver: Resolver
         problems.push(`The file's ${owner} ${key} is a name longer than ${MODE_NAME_BYTES} bytes.`)
         continue
       }
+      const writes = plan.writes.length
       if (setting.written) {
         if (target.written && sameBytes(bytes, target.value)) continue
         if (unique && target.written) plan.resets.push(at)
@@ -230,12 +232,38 @@ function planSettings(file: SettingsFile, held: HeldSettings, resolver: Resolver
         // A slot without a default shows nothing, as an unnamed mode or a free gesture slot does.
         if (!sameBytes(bytes, target.defaultValue ?? new Uint8Array())) plan.writes.push({ ...at, bytes })
       }
+      if (unique) modes.push({ slot: target.slot, shown: bytes, given: target.defaultValue, written: plan.writes.length > writes })
     }
+    problems.push(...modeNameProblems(owner, modes))
     for (const key of wanted.keys()) problems.push(`The file has the setting ${owner} ${key}, which this keyboard does not have or cannot change.`)
   }
   // Names first, as a mode is made before it is changed.
   plan.writes.sort((a, b) => Number(b.key === POINTER_NAME_KEY && b.owner === DAX_POINTER_IDENTIFIER) - Number(a.key === POINTER_NAME_KEY && a.owner === DAX_POINTER_IDENTIFIER))
   return plan
+}
+
+interface ModeName {
+  slot: number
+  /** The name the slot shows once the file is loaded. */
+  shown: Uint8Array
+  /** The name the devicetree gives the slot, if any. */
+  given: Uint8Array | null
+  written: boolean
+}
+
+/**
+ * The names the keyboard would refuse: an empty one, and one another slot shows or has from the
+ * devicetree, which the firmware refuses even while that slot shows another name.
+ */
+function modeNameProblems(owner: string, modes: ModeName[]): string[] {
+  return modes
+    .filter((mode) => mode.written)
+    .flatMap(({ slot, shown }) => {
+      const where = `The file's ${owner} ${settingKey(POINTER_NAME_KEY, slot)}`
+      if (shown.length === 0) return [`${where} is empty, and a mode needs a name.`]
+      const other = modes.find((each) => each.slot !== slot && (sameBytes(shown, each.shown) || sameBytes(shown, each.given)))
+      return other ? [`${where} is the name of mode ${other.slot}.`] : []
+    })
 }
 
 const macroStepOf = (step: FileMacroStep, resolver: Resolver): MacroStepInit | string => {
@@ -563,24 +591,33 @@ async function applyMacros(api: DaxMacroApi, plan: MacroPlan, held: NonNullable<
       renamed.add(macro.slot)
     }
   }
+  const reset = new Set<number>()
   for (const macro of list.macros) {
     const resets = macro.source === MacroSource.OVERRIDDEN || renamed.has(macro.slot)
-    if (resets && wanted.get(macro.slot)?.source === 'default') await step(`Resetting macro ${macro.name}`, () => api.resetMacro(macro.slot))
+    if (!resets || wanted.get(macro.slot)?.source !== 'default') continue
+    await step(`Resetting macro ${macro.name}`, () => api.resetMacro(macro.slot))
+    reset.add(macro.slot)
   }
   const details = new Map(held.details.map((detail) => [detail.slot, detail]))
   const sameSteps = (slot: number, steps: MacroStepInit[]) => {
     const now = details.get(slot)?.steps
     return now !== undefined && now.length === steps.length && now.every((each, index) => equals(MacroStepSchema, each, create(MacroStepSchema, steps[index])))
   }
-  for (const macro of plan.macros.filter((each) => each.source !== 'runtime')) {
+  const written = plan.macros.flatMap((macro) => {
+    if (macro.source === 'runtime') return []
     const now = list.macros.find((each) => each.slot === macro.slot)
     if (macro.source === 'default') {
       // One edited over its default was reset above, to the default it hid, which cannot be read.
-      if (now?.source !== MacroSource.DEFAULT) continue
+      if (now?.source !== MacroSource.DEFAULT) return []
       // Only a build whose default is another macro gets the file's written over it.
-      if (now.name === macro.name && sameSteps(macro.slot, macro.steps)) continue
+      if (now.name === macro.name && sameSteps(macro.slot, macro.steps)) return []
     }
-    if (renamed.has(macro.slot) || now?.name !== macro.name) await step(`Renaming macro ${macro.name}`, () => api.renameMacro(macro.slot, macro.name))
+    return [{ macro, renames: renamed.has(macro.slot) || now?.name !== macro.name }]
+  })
+  // A reset gives a slot back the name its default has, which another slot may be about to take.
+  for (const { macro, renames } of written) if (renames && reset.has(macro.slot)) await step(`Renaming macro ${macro.name}`, () => api.renameMacro(macro.slot, spareName()))
+  for (const { macro, renames } of written) {
+    if (renames) await step(`Renaming macro ${macro.name}`, () => api.renameMacro(macro.slot, macro.name))
     await step(`Writing the steps of macro ${macro.name}`, () => api.rewriteSteps(macro.slot, macro.steps, 0))
   }
   const shown = new Map(list.macros.filter((macro) => macro.source !== MacroSource.RUNTIME).map((macro) => [macro.slot, macro]))
