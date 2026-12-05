@@ -8,7 +8,8 @@ export default defineConfig({
   base: process.env.BASE_PATH ?? '/',
   plugins: [react(), tailwindcss()],
   test: {
-    exclude: [...configDefaults.exclude, 'test/device/**'],
+    // Other checkouts live in dot folders (.claude/worktrees and the like), and their files are not this tree's.
+    exclude: [...configDefaults.exclude, 'test/device/**', '.*/**'],
     setupFiles: ['test/fast-check-seed.ts'],
   },
 })
