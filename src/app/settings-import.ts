@@ -208,16 +208,14 @@ function planSettings(file: SettingsFile, held: HeldSettings, resolver: Resolver
         problems.push(`This keyboard has the setting ${owner} ${key}, which the file does not have.`)
         continue
       }
-      const read = settingBytes(owner, target, setting.value, resolver)
-      if (typeof read === 'string') {
-        problems.push(`The file's ${owner} ${key} ${read}.`)
+      const bytes = settingBytes(owner, target, setting.value, resolver)
+      if (typeof bytes === 'string') {
+        problems.push(`The file's ${owner} ${key} ${bytes}.`)
         continue
       }
       const at = { owner, key: target.key, slot: target.slot }
       // A name another mode shows is refused, so a mode's name is forgotten before any is written.
-      const unique = owner === DAX_POINTER_IDENTIFIER && target.key === POINTER_NAME_KEY
-      // A mode's name is a setting's bytes, which nameMode does not see: it is cleaned here, as every name written is.
-      const bytes = unique ? new TextEncoder().encode(cleanName(new TextDecoder().decode(read))) : read
+      const unique = isModeName(owner, target.key)
       if (unique && bytes.length > MODE_NAME_BYTES) {
         problems.push(`The file's ${owner} ${key} is a name longer than ${MODE_NAME_BYTES} bytes.`)
         continue
@@ -374,6 +372,30 @@ function planLayers(file: SettingsFile, held: HeldSettings, resolver: Resolver, 
   return { layers }
 }
 
+const isModeName = (owner: string, key: string) => owner === DAX_POINTER_IDENTIFIER && key === POINTER_NAME_KEY
+
+const cleanBytes = (value: FileSettingValue): FileSettingValue => (isBytes(value) ? cleanName(new TextDecoder().decode(bytesOf(value))) : value)
+
+/**
+ * The file with every name as the keyboard will hold it. Each request that writes a name cleans it
+ * first, so a check of the name as the file spells it passes a name the write then refuses or turns
+ * into another's. A mode's name is a setting's bytes, which no name request sees.
+ */
+function withCleanNames(file: SettingsFile): SettingsFile {
+  return {
+    ...file,
+    layers: file.layers.map((layer) => ({ ...layer, name: cleanName(layer.name) })),
+    settings:
+      file.settings &&
+      file.settings.map((group) => ({
+        ...group,
+        settings: group.settings.map((setting) => (isModeName(group.owner, setting.key) ? { ...setting, value: cleanBytes(setting.value) } : setting)),
+      })),
+    macros: file.macros && { ...file.macros, macros: file.macros.macros.map((macro) => ({ ...macro, name: cleanName(macro.name) })) },
+    combos: file.combos && { ...file.combos, combos: file.combos.combos.map((combo) => ({ ...combo, name: cleanName(combo.name) })) },
+  }
+}
+
 export interface ImportPlan {
   layers: LayerPlan
   settings: SettingsPlan
@@ -385,7 +407,8 @@ export interface ImportPlan {
  * Everything the file asks of this keyboard, or every reason it cannot take it. Nothing is written
  * until this says the whole file fits: a keyboard left with part of a file serves no purpose.
  */
-export function planImport(file: SettingsFile, target: ImportTarget): { plan: ImportPlan } | { problems: string[] } {
+export function planImport(typed: SettingsFile, target: ImportTarget): { plan: ImportPlan } | { problems: string[] } {
+  const file = withCleanNames(typed)
   if (file.keyboard !== target.name) return { problems: [`The file is for a ${file.keyboard}, and this keyboard is a ${target.name}.`] }
   const resolver = new Resolver(target.behaviors)
   const problems: string[] = []
