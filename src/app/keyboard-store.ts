@@ -4,6 +4,7 @@ import { DeviceSession } from '../device/session'
 import { BehaviorBindingSchema, type Keymap, KeymapSchema, type Layer } from '../gen/keymap_pb.js'
 import { layerLabelsOf } from '../keymap/names'
 import { type BindingEdit, type BindingValue, sameBinding } from '../keymap/params'
+import { cleanName } from '../rpc/clean-name'
 import { ClosedError } from '../rpc/client'
 import { ConnectCancelled, type Transport } from '../rpc/transport'
 import { type EncoderBinding, type EncoderTurn, resetEncoderBinding, writeEncoderBinding } from '../subsystems/dax-encoder'
@@ -187,6 +188,8 @@ export class KeyboardStore {
   private queue: Promise<void> = Promise.resolve()
   /** The error on show came from a read, so the next read may replace it. */
   private errorFromRead = false
+  /** A write failed since the keymap was last read, so the next write reads it first. */
+  private keymapUnread = false
   /** What a connect put in the banner for each list of names the keyboard would not give, until the names arrive. */
   private readonly unlisted = new Map<SharedRead<unknown>, string>()
   // The firmware does not count a renamed layer as unsaved and does not undo it on discard, so the
@@ -308,11 +311,12 @@ export class KeyboardStore {
       } catch (error) {
         // Some keys may have been written before the one that failed: show what the keyboard has.
         const read = await settle(session.studio.getKeymap())
-        if (!read.ok) throw refusedAndNotReadBack(error, read.error)
-        await this.patchKeymap(session, read.value)
+        const unread = read.ok ? await this.patchKeymap(session, read.value) : read.error
+        if (unread !== null) throw refusedAndNotReadBack(error, unread)
         throw error
       }
-      await this.patchKeymap(session, keymap)
+      const unread = await this.patchKeymap(session, keymap)
+      if (unread !== null) throw new ReadBackError(`Applied, but ${notReadBack(unread)}`)
     })
   }
 
@@ -324,11 +328,13 @@ export class KeyboardStore {
       } catch (error) {
         // The keyboard may have taken the name and only its answer was lost: show what it has.
         const read = await settle(session.studio.getKeymap())
-        if (!read.ok) throw refusedAndNotReadBack(error, read.error)
-        await this.patchKeymap(session, read.value)
+        const unread = read.ok ? await this.patchKeymap(session, read.value) : read.error
+        if (unread !== null) throw refusedAndNotReadBack(error, unread)
         throw error
       }
-      await this.patchKeymap(session, await session.studio.getKeymap())
+      const read = await settle(session.studio.getKeymap())
+      const unread = read.ok ? await this.patchKeymap(session, read.value) : read.error
+      if (unread !== null) throw new ReadBackError(`Applied, but ${notReadBack(unread)}`)
     })
   }
 
@@ -426,8 +432,7 @@ export class KeyboardStore {
         async () => {
           const read = await settle(session.studio.getKeymap())
           if (!read.ok) return read.error
-          await this.patchKeymap(session, read.value)
-          return this.rereadEncoders(session)
+          return (await this.patchKeymap(session, read.value)) ?? this.rereadEncoders(session)
         },
       )
       if (unread !== null) throw new ReadBackError(`Applied, but ${notReadBack(unread)}`)
@@ -488,14 +493,14 @@ export class KeyboardStore {
     return this.run(async (session, keyboard) => {
       await session.studio.saveChanges()
       this.savedLayerNames = namesOf(keyboard.keymap)
-      await this.patchKeymap(session, keyboard.keymap)
+      const keymapUnread = await this.patchKeymap(session, keyboard.keymap)
       this.patchKeyboard({ savedKeymap: keyboard.keymap })
       // Only what this visit edited: a save also fixes a feature's current values in flash, where
       // they would outlive a later change to the firmware's defaults.
       const unread = await readingBack(
         () => this.settleFeatures([...this.pendingParts.keys()], (changes) => changes.save(session)),
         () => this.rereadKept(session),
-      )
+      ) ?? keymapUnread
       if (unread !== null) throw new ReadBackError(`Saved, but ${notReadBack(unread)}`)
     })
   }
@@ -558,8 +563,8 @@ export class KeyboardStore {
         )
       }
       const read = await settle(session.studio.getKeymap())
-      const unread = read.ok ? await this.rereadKept(session) : read.error
-      if (read.ok) await this.patchKeymap(session, read.value)
+      let unread = read.ok ? await this.rereadKept(session) : read.error
+      if (read.ok) unread = (await this.patchKeymap(session, read.value)) ?? unread
       // Every screen reads its own data again, as after a discard.
       this.update({ revision: this.state.revision + 1 })
       result = { keptNames: applied.value.keptNames }
@@ -578,13 +583,14 @@ export class KeyboardStore {
     for (const layer of (await session.studio.getKeymap()).layers) {
       const saved = this.savedLayerNames.get(layer.id) ?? ''
       if (layer.name === saved) continue
-      if (saved === '') stuckIds.push(layer.id)
+      // A name of only spaces or marks that show nothing is cleaned to nothing, which no name can be set to.
+      if (cleanName(saved) === '') stuckIds.push(layer.id)
       else await session.studio.setLayerName(layer.id, saved, keyboard.keymap.maxLayerNameLength)
     }
     const restored = await session.studio.getKeymap()
     // By the labels the screens show, so two stuck layers named alike are told apart there too.
     const stuck = layerLabelsOf(restored.layers).filter((layer) => stuckIds.includes(layer.id)).map((layer) => layer.label)
-    await this.patchKeymap(session, restored)
+    const keymapUnread = await this.patchKeymap(session, restored)
     this.patchKeyboard({ savedKeymap: restored })
     // Every feature the keyboard has: edits left by an earlier visit are still on it, and the
     // firmware does not tell whether trackball or combo edits are waiting.
@@ -592,7 +598,7 @@ export class KeyboardStore {
       () => this.settleFeatures(keyboard.subsystems, (changes) => changes.discard(session)),
       () => this.rereadKept(session),
     )
-    return { stuck, unread }
+    return { stuck, unread: unread ?? keymapUnread }
   }
 
   /**
@@ -684,9 +690,12 @@ export class KeyboardStore {
       this.update(clears ? { busy: true, error: null, readBack: false } : { busy: true })
       if (clears) this.errorFromRead = false
       try {
-        await operation(session, keyboard)
+        if (!readOnly && this.keymapUnread) await this.rereadKeymap(session)
+        await operation(session, this.state.keyboard ?? keyboard)
       } catch (error) {
         if (this.session !== session) return
+        // A failed write may have gone through in part, or only its read back failed.
+        if (!readOnly) this.keymapUnread = true
         this.errorFromRead = readOnly
         this.update({ error: message(error), readBack: error instanceof ReadBackError })
       } finally {
@@ -709,13 +718,28 @@ export class KeyboardStore {
   private reset(error: string | null): void {
     this.pendingParts.clear()
     this.errorFromRead = false
+    this.keymapUnread = false
     this.unlisted.clear()
     this.update({ ...DISCONNECTED, error })
   }
 
-  private async patchKeymap(session: DeviceSession, keymap: Keymap): Promise<void> {
-    const unsaved = (await session.studio.checkUnsavedChanges()) || this.namesDiffer(keymap)
-    this.patchKeyboard({ keymap, unsaved })
+  /**
+   * Shows `keymap`, which the keyboard holds, and asks whether it waits for Save. Resolves to the
+   * failure of asking, or null: the keymap is on show either way, and an answer that did not come
+   * shows it as unsaved, since a write that went through must not look saved.
+   */
+  private async patchKeymap(session: DeviceSession, keymap: Keymap): Promise<unknown> {
+    const asked = await settle(session.studio.checkUnsavedChanges())
+    this.patchKeyboard({ keymap, unsaved: !asked.ok || asked.value || this.namesDiffer(keymap) })
+    return asked.ok ? null : asked.error
+  }
+
+  /** Before a write that follows a failed one: the keymap on show may be from before what the keyboard took. */
+  private async rereadKeymap(session: DeviceSession): Promise<void> {
+    const read = await settle(session.studio.getKeymap())
+    const unread = read.ok ? await this.patchKeymap(session, read.value) : read.error
+    if (unread !== null) throw new Error(`The keyboard would not read its keymap back, so nothing was changed. ${message(unread)}`)
+    this.keymapUnread = false
   }
 
   private namesDiffer(keymap: Keymap): boolean {
