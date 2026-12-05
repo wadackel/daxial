@@ -19,6 +19,15 @@ const RECORDED = [dax6, daxs] as unknown as DeviceSnapshot[]
 const NAME_CHARACTERS = [' ', '​', '‍', '　', '́', '\u{1F468}', 'a', 'B', 'c', '1', '_']
 const nameOf = fc.oneof(fc.constant(''), fc.string({ unit: fc.constantFrom(...NAME_CHARACTERS), maxLength: 12 }), fc.string({ maxLength: 24 }))
 
+const byteLength = (text: string) => new TextEncoder().encode(text).length
+
+/** `name` cut to fewer than `limit` bytes, as a firmware that keeps a name in a buffer of that size holds it. */
+const fitting = (name: string, limit: number) => {
+  let fitted = name
+  while (byteLength(fitted) >= limit) fitted = [...fitted].slice(0, -1).join('')
+  return fitted
+}
+
 const subarray = <T>(items: readonly T[], minLength = 0) => fc.subarray([...items], { minLength: Math.min(minLength, items.length) })
 
 function keyboardFrom(recorded: DeviceSnapshot): fc.Arbitrary<DeviceSnapshot> {
@@ -49,7 +58,7 @@ function keyboardFrom(recorded: DeviceSnapshot): fc.Arbitrary<DeviceSnapshot> {
       // Ids follow keymap order from 0, so every listed id is one of the keyboard's ids.
       const layers = shape.layers.map((layer, id) => {
         const bindings = layer.bindings as Json[]
-        return { ...layer, id, name: shape.layerNames[id % 16], bindings: keys.map((_, position) => bindings[position % bindings.length]) }
+        return { ...layer, id, name: fitting(shape.layerNames[id % 16], shape.maxLayerNameLength), bindings: keys.map((_, position) => bindings[position % bindings.length]) }
       })
       const total = layers.length + shape.free
       const encoders =
@@ -60,12 +69,14 @@ function keyboardFrom(recorded: DeviceSnapshot): fc.Arbitrary<DeviceSnapshot> {
             }))
           : null
       const owners = shape.owners && settings.flatMap((owner, index) => (shape.owners![index] ? [{ ...owner, settings: shape.owners![index]! }] : []))
+      const kept = recorded.macros && shape.macros?.kept ? (recorded.macros.macros as { slot: number; name: string }[]).filter((macro) => macro.slot < shape.macros!.slotCount) : []
+      // A macro the keyboard holds has a name within its limit.
       const macros =
         recorded.macros && shape.macros
           ? {
-              list: { ...recorded.macros.list, slotCount: shape.macros.slotCount, maxNameLength: shape.macros.maxNameLength },
+              list: { ...recorded.macros.list, slotCount: shape.macros.slotCount, maxNameLength: Math.max(shape.macros.maxNameLength, ...kept.map((macro) => byteLength(macro.name))) },
               settings: recorded.macros.settings,
-              macros: shape.macros.kept ? (recorded.macros.macros as { slot: number }[]).filter((macro) => macro.slot < shape.macros!.slotCount) : [],
+              macros: kept,
             }
           : null
       const combos =

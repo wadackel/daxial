@@ -6,12 +6,6 @@ import * as keymap from '../gen/keymap_pb.js'
 import { cleanName } from './clean-name'
 import type { RpcClient } from './client'
 
-/** Whether `setLayerName` gives a layer exactly `name`: not a name it would clean first, nor one it refuses. */
-export const takesLayerName = (name: string, maxLength: number): boolean => {
-  const bytes = new TextEncoder().encode(name).length
-  return cleanName(name) === name && bytes > 0 && bytes < maxLength
-}
-
 export class UnexpectedResponseError extends Error {
   constructor(expected: string, actual: string | undefined) {
     super(`Expected a ${expected} response, got ${actual ?? 'an empty one'}`)
@@ -98,7 +92,8 @@ export class StudioApi {
   async setLayerName(layerId: number, typed: string, maxLength: number): Promise<void> {
     if (!fitsByte(layerId)) throw new StudioRequestError('set_layer_props', 'INVALID_ID')
     const name = cleanName(typed)
-    if (!takesLayerName(name, maxLength)) throw new StudioRequestError('set_layer_props', 'INVALID_NAME')
+    const bytes = new TextEncoder().encode(name).length
+    if (bytes === 0 || bytes >= maxLength) throw new StudioRequestError('set_layer_props', 'INVALID_NAME')
     const request = create(keymap.SetLayerPropsRequestSchema, { layerId, name })
     const result = pick(await this.keymap({ case: 'setLayerProps', value: request }), 'setLayerProps')
     if (result !== keymap.SetLayerPropsResponse.SET_LAYER_PROPS_RESP_OK) {

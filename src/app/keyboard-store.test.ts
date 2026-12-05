@@ -435,22 +435,21 @@ describe('KeyboardStore', () => {
     expect(store.getState().error).toContain('cannot clear a layer name')
   })
 
-  it('discards the keys and says so when a layer cannot get back a devicetree name longer than the keyboard takes', async () => {
-    // A devicetree name is not held to the limit of a name set at run time.
-    const short = fromSnapshot(daxs as DeviceSnapshot)
-    short.keymap = clone(KeymapSchema, short.keymap)
-    short.keymap.maxLayerNameLength = 5
+  it('discards the keys and says so when a layer cannot get back a devicetree name of only a space', async () => {
+    const spaced = fromSnapshot(daxs as DeviceSnapshot)
+    spaced.keymap = clone(KeymapSchema, spaced.keymap)
+    spaced.keymap.layers[8].name = ' '
     const store = new KeyboardStore()
-    await store.connect(async () => createFakeKeyboard(short))
+    await store.connect(async () => createFakeKeyboard(spaced))
     const keyboard = () => store.getState().keyboard!
-    const gesture = keyboard().keymap.layers.find((layer) => layer.name === 'MacGesture')!
+    const { id } = keyboard().keymap.layers[8]
     const before = bindingAt(keyboard(), 0, 0)
     await store.setKeyBinding(0, 0, { ...before, param1: before.param1 + 1 })
-    await store.setLayerName(gesture.id, 'Mac')
+    await store.setLayerName(id, 'Mac')
     await store.discardChanges()
     expect(bindingAt(keyboard(), 0, 0)).toEqual(before)
-    expect(keyboard().keymap.layers.find((layer) => layer.id === gesture.id)!.name).toBe('Mac')
-    expect(store.getState().error).toContain('will not take back a layer name it cannot hold as a new one, so Mac stays')
+    expect(keyboard().keymap.layers[8].name).toBe('Mac')
+    expect(store.getState().error).toContain('cannot clear a layer name once set, so Mac stays')
   })
 
   it('names first-time layer names that cannot be discarded as the screens show them', async () => {

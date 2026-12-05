@@ -4,8 +4,8 @@ import { DeviceSession } from '../device/session'
 import { BehaviorBindingSchema, type Keymap, KeymapSchema, type Layer } from '../gen/keymap_pb.js'
 import { layerLabelsOf } from '../keymap/names'
 import { type BindingEdit, type BindingValue, sameBinding } from '../keymap/params'
+import { cleanName } from '../rpc/clean-name'
 import { ClosedError } from '../rpc/client'
-import { takesLayerName } from '../rpc/studio'
 import { ConnectCancelled, type Transport } from '../rpc/transport'
 import { type EncoderBinding, type EncoderTurn, resetEncoderBinding, writeEncoderBinding } from '../subsystems/dax-encoder'
 import { conditionOf } from '../subsystems/dax-pointer'
@@ -141,11 +141,7 @@ const release = async (session: DeviceSession, subsystems: readonly string[]) =>
   clearTimeout(timer)
 }
 
-/** The sentences for the layers a discard leaves renamed: those with no name to go back to, and those whose name the keyboard will not take. */
-const stuckSentences = ({ cleared, untaken }: { cleared: string[]; untaken: string[] }) => [
-  ...(cleared.length > 0 ? [`The firmware cannot clear a layer name once set, so ${cleared.join(', ')} stays until you save it or restart the keyboard.`] : []),
-  ...(untaken.length > 0 ? [`The keyboard will not take back a layer name it cannot hold as a new one, so ${untaken.join(', ')} stays until you save it or restart the keyboard.`] : []),
-]
+const stuckSentence = (labels: string[]) => `The firmware cannot clear a layer name once set, so ${labels.join(', ')} stays until you save it or restart the keyboard.`
 
 const namesOf = (keymap: Keymap) => new Map(keymap.layers.map((layer) => [layer.id, layer.name]))
 
@@ -513,7 +509,7 @@ export class KeyboardStore {
     return this.run(async (session, keyboard) => {
       const { stuck, unread } = await this.discardAll(session, keyboard)
       const notBack = unread === null ? '' : `Discarded, but ${notReadBack(unread)}`
-      if (stuck.length > 0) throw new Error([...stuck, notBack].filter(Boolean).join(' '))
+      if (stuck.length > 0) throw new Error([stuckSentence(stuck), notBack].filter(Boolean).join(' '))
       if (unread !== null) throw new ReadBackError(notBack)
     })
   }
@@ -559,7 +555,7 @@ export class KeyboardStore {
         throw new Error(
           [
             `${stopped} Everything was discarded back to the last save.`,
-            ...stuck,
+            stuck.length > 0 && stuckSentence(stuck),
             unread !== null && `The keyboard would not read it back, so some screens may be out of date. ${message(unread)}`,
           ]
             .filter(Boolean)
@@ -578,25 +574,22 @@ export class KeyboardStore {
 
   /**
    * Drops every unsaved edit the keyboard holds: the keymap, the layer names the app can put back,
-   * and every feature. Resolves to what to say of the layers that keep a name the discard could not
-   * undo, and to the failure of reading back, or null.
+   * and every feature. Resolves to the labels of the layers whose names the firmware kept, and to
+   * the failure of reading back, or null.
    */
   private async discardAll(session: DeviceSession, keyboard: ConnectedKeyboard): Promise<{ stuck: string[]; unread: unknown }> {
     await session.studio.discardChanges()
-    const cleared: number[] = []
-    const untaken: number[] = []
+    const stuckIds: number[] = []
     for (const layer of (await session.studio.getKeymap()).layers) {
       const saved = this.savedLayerNames.get(layer.id) ?? ''
       if (layer.name === saved) continue
-      if (saved === '') cleared.push(layer.id)
-      // A devicetree name may be longer than a name the keyboard takes at run time.
-      else if (!takesLayerName(saved, keyboard.keymap.maxLayerNameLength)) untaken.push(layer.id)
+      // A name of only spaces or marks that show nothing is cleaned to nothing, which no name can be set to.
+      if (cleanName(saved) === '') stuckIds.push(layer.id)
       else await session.studio.setLayerName(layer.id, saved, keyboard.keymap.maxLayerNameLength)
     }
     const restored = await session.studio.getKeymap()
     // By the labels the screens show, so two stuck layers named alike are told apart there too.
-    const labels = (ids: number[]) => layerLabelsOf(restored.layers).filter((layer) => ids.includes(layer.id)).map((layer) => layer.label)
-    const stuck = stuckSentences({ cleared: labels(cleared), untaken: labels(untaken) })
+    const stuck = layerLabelsOf(restored.layers).filter((layer) => stuckIds.includes(layer.id)).map((layer) => layer.label)
     const keymapUnread = await this.patchKeymap(session, restored)
     this.patchKeyboard({ savedKeymap: restored })
     // Every feature the keyboard has: edits left by an earlier visit are still on it, and the
