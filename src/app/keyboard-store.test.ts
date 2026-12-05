@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from 'vitest'
-import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
+import { clone, create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import daxs from '../../fixtures/daxs.snapshot.json' with { type: 'json' }
 import snapshot from '../../fixtures/dax6.snapshot.json' with { type: 'json' }
 import { type DeviceSnapshot, fromSnapshot } from '../device/snapshot'
+import { refusingKeyboard } from '../../test/answering-keyboard'
 import { withoutMacros } from '../../test/seeds'
+import { KeymapSchema } from '../gen/keymap_pb.js'
+import type * as studio from '../gen/studio_pb.js'
 import type { BindingValue } from '../keymap/params'
 import { StudioApi } from '../rpc/studio'
 import { ConnectCancelled } from '../rpc/transport'
@@ -29,6 +32,18 @@ async function connected() {
   const keyboard = () => store.getState().keyboard!
   const transparent = keyboard().behaviors.find((behavior) => behavior.displayName === 'Transparent')!
   return { store, transport, keyboard, replacement: { behaviorId: transparent.id, param1: 0, param2: 0 } }
+}
+
+/** A keyboard of `seed` that refuses the keymap requests of kind `kind` while `refusing.on` is set. */
+async function refusingKeymap(kind: 'getKeymap' | 'checkUnsavedChanges') {
+  const refusing = { on: false }
+  const refuses = (request: studio.Request) => refusing.on && request.subsystem.case === 'keymap' && request.subsystem.value.requestType.case === kind
+  const { transport } = refusingKeyboard(createFakeKeyboard(seed()), refuses)
+  const store = new KeyboardStore()
+  await store.connect(async () => transport)
+  const keyboard = () => store.getState().keyboard!
+  const transparent = keyboard().behaviors.find((behavior) => behavior.displayName === 'Transparent')!
+  return { store, keyboard, refusing, replacement: { behaviorId: transparent.id, param1: 0, param2: 0 } }
 }
 
 const bindingAt = (keyboard: ReturnType<KeyboardStore['getState']>['keyboard'], layerId: number, position: number) => {
@@ -210,6 +225,29 @@ describe('KeyboardStore', () => {
     await store.discardChanges()
     expect(store.getState().keyboard!.macros).toEqual([{ slot: created, name: 'zed' }])
     expect(store.getState()).toMatchObject({ error: 'Discarded, but the keyboard would not read it back, so some screens may be out of date. Macro request failed: Busy', readBack: true })
+  })
+
+  it('shows a key the keyboard took when only asking whether it waits for Save failed, and calls it unsaved', async () => {
+    const { store, keyboard, refusing, replacement } = await refusingKeymap('checkUnsavedChanges')
+    const layerId = keyboard().keymap.layers[0].id
+    refusing.on = true
+    await store.setKeyBinding(layerId, 3, replacement)
+    expect(bindingAt(keyboard(), layerId, 3)).toEqual(replacement)
+    expect(keyboard().unsaved).toBe(true)
+    expect(store.getState()).toMatchObject({ readBack: true, error: expect.stringContaining('Applied, but the keyboard would not read it back') })
+  })
+
+  it('reads the keymap again before the next write when the last write was not read back', async () => {
+    const { store, keyboard, refusing } = await refusingKeymap('getKeymap')
+    const { id } = keyboard().keymap.layers[2]
+    refusing.on = true
+    await store.setLayerName(id, 'Sym')
+    expect(store.getState().readBack).toBe(true)
+    refusing.on = false
+    // A write of what the key already holds sends nothing of its own.
+    await store.setKeyBinding(id, 0, bindingAt(keyboard(), id, 0))
+    expect(keyboard().keymap.layers[2].name).toBe('Sym')
+    expect(store.getState().error).toBeNull()
   })
 
   it('says a save went through when only reading back failed, and keeps that apart from a refusal', async () => {
@@ -395,6 +433,24 @@ describe('KeyboardStore', () => {
     expect(keyboard().keymap.layers[2].name).toBe('Symbols')
     expect(keyboard().unsaved).toBe(true)
     expect(store.getState().error).toContain('cannot clear a layer name')
+  })
+
+  it('discards the keys and says so when a layer cannot get back a devicetree name longer than the keyboard takes', async () => {
+    // A devicetree name is not held to the limit of a name set at run time.
+    const short = fromSnapshot(daxs as DeviceSnapshot)
+    short.keymap = clone(KeymapSchema, short.keymap)
+    short.keymap.maxLayerNameLength = 5
+    const store = new KeyboardStore()
+    await store.connect(async () => createFakeKeyboard(short))
+    const keyboard = () => store.getState().keyboard!
+    const gesture = keyboard().keymap.layers.find((layer) => layer.name === 'MacGesture')!
+    const before = bindingAt(keyboard(), 0, 0)
+    await store.setKeyBinding(0, 0, { ...before, param1: before.param1 + 1 })
+    await store.setLayerName(gesture.id, 'Mac')
+    await store.discardChanges()
+    expect(bindingAt(keyboard(), 0, 0)).toEqual(before)
+    expect(keyboard().keymap.layers.find((layer) => layer.id === gesture.id)!.name).toBe('Mac')
+    expect(store.getState().error).toContain('will not take back a layer name it cannot hold as a new one, so Mac stays')
   })
 
   it('names first-time layer names that cannot be discarded as the screens show them', async () => {

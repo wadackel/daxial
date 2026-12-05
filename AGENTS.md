@@ -41,9 +41,12 @@ A change under `.github/` also needs `jactionlint` (pinned in `mise.toml`), and 
 When a change alters what the fake keyboard must do, change `test/keyboard-scenarios.ts` first and
 make both the fake and the hardware run pass; a fake that drifts from the firmware hides bugs. What
 a keyboard has (its keymap, its settings' forms and defaults, its macros and combos) is never typed
-into the fake: the fake and the demo play `fixtures/<keyboard>.snapshot.json`. A test that needs
-what a newer firmware declares plays the snapshot that records it; nothing in `test/` adds a
-setting or a layer to a snapshot by hand.
+into the fake that stands for a real keyboard: the demo, the keyboard contract and the tests of a
+real keyboard's behavior play `fixtures/<keyboard>.snapshot.json`, and a test that needs what a
+newer firmware declares plays the snapshot that records it. Apart from those, properties check that
+the app holds up on any keyboard the protocol can describe, with the keyboards
+`test/generated-keyboard.ts` makes; a counterexample found there stays as an example test on a
+keyboard of the same shape, made from a snapshot inside that test.
 
 To put a new firmware on the keyboard without its bootloader key, run `pnpm flash <file.uf2>` (the
 keyboard name comes from the file name; `--keyboard` overrides it), and to restart it,
