@@ -33,7 +33,7 @@ jobs:
           persist-credentials: false
       # jactionlint checks `run:` scripts with the shellcheck on PATH; pinning it here keeps CI and a
       # local run on the same version instead of the runner image's.
-      - uses: jdx/mise-action@v5.3.0
+      - uses: jdx/mise-action@v5.4.0
         with:
           minimum_release_age: 7d
           install_args: jactionlint shellcheck
