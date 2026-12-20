@@ -1,4 +1,4 @@
-name: jactionlint
+name: arbitre
 
 on:
   pull_request:
@@ -20,21 +20,21 @@ permissions:
   contents: read
 
 concurrency:
-  group: jactionlint-${{ github.ref }}
+  group: arbitre-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
-  jactionlint:
+  arbitre:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7.0.1
         with:
           persist-credentials: false
-      # jactionlint checks `run:` scripts with the shellcheck on PATH; pinning it here keeps CI and a
+      # arbitre checks `run:` scripts with the shellcheck on PATH; pinning it here keeps CI and a
       # local run on the same version instead of the runner image's.
       - uses: jdx/mise-action@v5.6.0
         with:
           minimum_release_age: 7d
-          install_args: jactionlint shellcheck
-      - run: jactionlint --format github
+          install_args: arbitre shellcheck
+      - run: arbitre --format github
