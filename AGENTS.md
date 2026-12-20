@@ -35,7 +35,7 @@ whose properties fail is not merged until the counterexample is fixed, in that p
 fix that lands first, even when the counterexample has nothing to do with the change; the
 counterexample then stays as an example test.
 
-A change under `.github/` also needs `jactionlint` (pinned in `mise.toml`), and a new or changed
+A change under `.github/` also needs `arbitre` (pinned in `mise.toml`), and a new or changed
 `uses:` needs `gh actions-lock` to update `actions.lock`.
 
 When a change alters what the fake keyboard must do, change `test/keyboard-scenarios.ts` first and
