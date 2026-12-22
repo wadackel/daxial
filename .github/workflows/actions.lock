@@ -5,7 +5,7 @@ version: 'v0.0.3'
 workflows:
     '.github/workflows/arbitre.yaml':
         - 'actions/checkout@v7.0.1'
-        - 'jdx/mise-action@v5.6.0'
+        - 'jdx/mise-action@v5.6.1'
     '.github/workflows/automerge-gate.yaml':
         - 'pkgdeps/automerge-gate@v5.1.0'
     '.github/workflows/ci.yaml':
@@ -14,7 +14,7 @@ workflows:
         - 'actions/setup-node@v7.2.0'
         - 'actions/upload-artifact@v7.0.2'
         - 'actions/upload-pages-artifact@v5.0.0'
-        - 'jdx/mise-action@v5.6.0'
+        - 'jdx/mise-action@v5.6.1'
     '.github/workflows/verify-lockfile.yaml':
         - 'actions/checkout@v7.0.1'
 dependencies:
@@ -50,9 +50,9 @@ dependencies:
         repo_id: 496012378
         uses:
             - 'actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f'
-    'jdx/mise-action@v5.6.0':
-        ref: 'v5.6.0'
-        commit: 'sha1-138657d3802327733c2c415677eb495ff96a46ca'
+    'jdx/mise-action@v5.6.1':
+        ref: 'v5.6.1'
+        commit: 'sha1-ea69a564b0fc6275e517b0f8e00bb1c5cb3cbedd'
         owner_id: 216188
         repo_id: 738284564
     'pkgdeps/automerge-gate@v5.1.0':
